@@ -17,6 +17,7 @@ import database as db
 import trade_database as td
 import trade_scores as ts
 import trade_timeline as tl
+from strategy_rules import RSI_PROXIMITY_RULE_SET_ID, evaluate_strategy
 import market_data as md
 from trade_models import TradeCloseInput
 
@@ -66,6 +67,19 @@ class TradeScoreTests(unittest.TestCase):
         self.assertEqual(score['summary']['max_points'],5)
         self.assertIsNotNone(result['saved_at'])
         self.assertEqual(td.fetch_trade(record['id'])['entry'],record['entry'])
+
+    def test_open_trade_keeps_v7_after_the_default_changes(self):
+        def score_v7(snapshot, **kwargs):
+            return evaluate_strategy(snapshot, RSI_PROXIMITY_RULE_SET_ID, **kwargs)
+
+        record = self.create()
+        with patch('today.evaluate_strategy', side_effect=score_v7):
+            original = self.scores(record)
+        refreshed = self.scores(record)
+        self.assertEqual(refreshed['rule_set']['id'], RSI_PROXIMITY_RULE_SET_ID)
+        self.assertEqual(refreshed['entry_score'], original['entry_score'])
+        self.assertTrue(refreshed['full_trade']['candles'])
+        self.assertEqual(refreshed['full_trade']['candles'], original['full_trade']['candles'])
 
     def test_full_average_only_includes_closes_after_entry_and_by_exit(self):
         Clock.value=at('2026-11-10T18:00:00-05:00'); self.market.side_effect=provider(Clock.value)

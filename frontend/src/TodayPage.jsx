@@ -63,7 +63,7 @@ export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, o
   return <section id="today-panel" aria-label="Today" hidden={!active} tabIndex={0} className="today-page">
     {active && <>
       <header className="today-heading"><div><h2>Today</h2>
-        <p>EUR/USD · H4 · Four-factor v7</p></div>
+        <p>EUR/USD · H4 · Four-factor v8</p></div>
         <button className="jv-button" type="button" onClick={refresh} disabled={fetching || busy}>{fetching ? 'Refreshing…' : 'Refresh data'}</button>
       </header>
       {dataError && <p role="alert" className="jv-error" ref={!view ? breakdownRef : undefined} tabIndex={-1}>{dataError} {view && 'Showing the last successful snapshot; it may be outdated.'}</p>}
@@ -93,7 +93,7 @@ export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, o
         </details>
         {!view.market_data && <div className="today-empty"><h3 ref={breakdownRef} tabIndex={-1}>Waiting for the first completed candle</h3><p>The first H4 candle closes at {clock(view.slots[0].close_time)}. Scores and an AI review become available after that close. Previous-session candles provide indicator history only.</p></div>}
         <MarketReview snapshot={view.market_data ?? {analysis_kind:'intraday', session:{...view.session,start_utc:view.session.start,end_utc:view.session.end}, candles:[]}}
-          evaluation={view.rule_evaluation} breakdownRef={breakdownRef} formingAt={view.slots.some(slot => slot.status === 'forming') ? view.as_of : null} />
+          evaluation={view.rule_evaluation} guideRuleSet={view.chart_rule_set} breakdownRef={breakdownRef} formingAt={view.slots.some(slot => slot.status === 'forming') ? view.as_of : null} />
       </>}
       <section className="today-ai" aria-labelledby="today-ai-heading"><div><p className="jv-eyebrow">YOUR SESSION REVIEW</p><h3 id="today-ai-heading">Generate when you’re ready</h3>
         <p>The AI receives the completed candles, Python scores, and current coverage. Saving keeps this exact review in Saved journals, labeled with its cutoff.</p></div>

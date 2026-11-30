@@ -8,7 +8,7 @@ import ChartContextStatus from './ChartContextStatus.jsx'
 
 const MarketChart = lazy(() => import('./MarketChart.jsx'))
 
-export default function MarketReview({ snapshot, evaluation, setupZones, includeAfter = false, formingAt = null, breakdownRef }) {
+export default function MarketReview({ snapshot, evaluation, guideRuleSet, setupZones, includeAfter = false, formingAt = null, breakdownRef }) {
   const [chosenTime, setChosenTime] = useState(null)
   const [zoneId, setZoneId] = useState(null)
   const [showCloses, setShowCloses] = useState(false)
@@ -33,7 +33,7 @@ export default function MarketReview({ snapshot, evaluation, setupZones, include
     <ChartContextStatus {...extra} includeAfter={includeAfter} onRefresh={extra.refresh} />
     {selectionNotice && <p role="status" className="mc-help">{selectionNotice}</p>}
     <Suspense fallback={<p className="ss-help" role="status">Loading market chart…</p>}>
-      <MarketChart snapshot={extra.chart} evaluation={evaluation} selectedTime={selectedTime} onSelect={setChosenTime}
+      <MarketChart snapshot={extra.chart} evaluation={evaluation} guideRuleSet={guideRuleSet} selectedTime={selectedTime} onSelect={setChosenTime}
         zoneOverlay={selectedZone} showZoneCloses={showCloses} showZonePatterns={showPatterns} frozen={setupZones !== undefined} />
     </Suspense>
     </div>

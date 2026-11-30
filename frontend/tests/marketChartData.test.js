@@ -51,6 +51,11 @@ test('RSI guide levels follow saved rule versions and proximity settings', () =>
   assert.deepEqual(buildChartData(snapshot, version1).guides.map(guide => guide.value), [30, 70])
   const version7 = { rule_set: { version: 7, factors: [{ id: 'rsi_extreme', source: 'rsi14_sma14',
     trend: { lower_threshold: 40, upper_threshold: 60 }, trend_reduction: { bearish_max: 44, bullish_min: 56 } }] } }
+  const version8 = { rule_set: { version: 8, factors: [{ id: 'rsi_extreme', source: 'rsi14_sma14',
+    trend: { lower_threshold: 36, upper_threshold: 64 }, trend_reduction: { bearish_max: 40, bullish_min: 60 } }] } }
+  assert.deepEqual(buildChartData(snapshot, version8).guides.map(guide => [guide.label, guide.value]), [
+    ['Oversold', 36], ['Overbought', 64], ['Near oversold', 40], ['Near overbought', 60],
+  ])
   const result = buildChartData(snapshot, version7)
   assert.equal(result.rsiSource, 'RSI MA')
   assert.deepEqual(result.guides.map(guide => guide.value), [40, 60, 44, 56])

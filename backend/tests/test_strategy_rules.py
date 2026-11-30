@@ -161,7 +161,7 @@ class StrategyRulesTests(unittest.TestCase):
 
     def test_definition_is_a_fresh_versioned_snapshot(self):
         definition = rule_set_definition()
-        self.assertEqual((definition["version"], definition["max_points"]), (7, 5))
+        self.assertEqual((definition["version"], definition["max_points"]), (8, 5))
         definition["factors"][0]["points"] = 100
         self.assertEqual(rule_set_definition()["factors"][0]["points"], 1)
 

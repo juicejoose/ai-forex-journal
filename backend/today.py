@@ -10,7 +10,7 @@ import hashlib
 import json
 
 import market_data as md
-from strategy_rules import evaluate_strategy
+from strategy_rules import evaluate_strategy, rule_set_definition
 
 POLL_SECONDS = 60
 SNAPSHOT_TTL = 1800
@@ -50,6 +50,7 @@ def build_today_view(now, *, include_source=False):
                         "candle_count": count, "expected_candle_count": 6},
             "slots": slots, "snapshot_id": None, "market_data": None, "rule_evaluation": None}
     if count == 0:
+        view["chart_rule_set"] = rule_set_definition()
         return view
     cutoff = min(now, end)
     raw = md._fetch_candles(cutoff)

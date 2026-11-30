@@ -17,7 +17,7 @@ from tests.test_market_data import ENVIRONMENT
 from tests.test_scored_journal import valid_scored_commentary
 from journal_grounding import InvalidJournalEvidence, build_evidence_catalog
 from scored_journal import build_summary_context, render_scored_journal
-from strategy_rules import evaluate_strategy
+from strategy_rules import evaluate_strategy, rule_set_definition
 import today
 import market_data as md
 import database as db
@@ -58,6 +58,8 @@ class TodayMarketTests(unittest.TestCase):
         with patch.object(md, '_fetch_candles') as fetch:
             view = today.build_today_view(instant('2026-10-22T18:00:00'))
         self.assertIsNone(view['market_data']); self.assertIsNone(view['snapshot_id'])
+        self.assertIsNone(view['rule_evaluation'])
+        self.assertEqual(view['chart_rule_set'], rule_set_definition())
         self.assertEqual([s['status'] for s in view['slots']], ['forming'] + ['upcoming'] * 5)
         fetch.assert_not_called()
 

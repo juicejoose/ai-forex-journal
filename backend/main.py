@@ -85,7 +85,7 @@ class RangeJournalInput(BaseModel):
     end_date: date
     pair: Literal["EURUSD"] = "EURUSD"
     timeframe: Literal["4h"] = "4h"
-    rule_set_id: Literal["four_factor_v7"] = RULE_SET_ID
+    rule_set_id: Literal["four_factor_v7", "four_factor_v8"] = RULE_SET_ID
     notes: str = Field(default="", max_length=10000)
 
 class TodayJournalInput(BaseModel):
@@ -349,7 +349,7 @@ def generate_today_journal(entry: TodayJournalInput):
     except InvalidJournalEvidence:
         raise HTTPException(status_code=502, detail="Today's market evidence could not be validated.") from None
     entry_data = {"pair": "EURUSD", "timeframe": "4h", "journal_date": view["journal_date"],
-                  "rule_set_id": RULE_SET_ID, "strategy": evaluation["rule_set"]["rules"], "notes": entry.notes}
+                  "rule_set_id": evaluation["rule_set"]["id"], "strategy": evaluation["rule_set"]["rules"], "notes": entry.notes}
     return _generate_draft(entry_data, snapshot, catalog, evaluation)
 
 
@@ -361,7 +361,7 @@ def generate_range_journal(entry: RangeJournalInput):
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from None
     try:
         catalog = build_range_evidence_catalog(snapshot)
-        evaluation = evaluate_range_strategy(snapshot)
+        evaluation = evaluate_range_strategy(snapshot, entry.rule_set_id)
     except InvalidJournalEvidence as exc:
         logger.warning("Range evidence rejected: %s", exc)
         raise HTTPException(status_code=502, detail="The market data could not support a complete custom range.") from None

@@ -97,7 +97,7 @@ class TradeLogTests(unittest.TestCase):
         body=trade(setup_id=source['id']); record=self.create(body)
         context=record['context']
         self.assertEqual(context['setup'],source)
-        self.assertEqual(context['setup']['snapshot']['rule_evaluation']['rule_set']['id'],'four_factor_v7')
+        self.assertEqual(context['setup']['snapshot']['rule_evaluation']['rule_set']['id'],'four_factor_v8')
         self.assertEqual(record['context_timing'],'retrospective')
         self.assertEqual(self.client.delete('/setup-snapshots/'+source['id']).status_code,204)
         self.assertEqual(self.client.get(self.url(record)).json(),record)

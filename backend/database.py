@@ -8,6 +8,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from strategy_rules import SESSION_RULE_SET_IDS
+
 DB_PATH = Path(os.environ.get("JOURNAL_DB_PATH", Path(__file__).resolve().parent / "data" / "journal.db"))
 
 
@@ -260,7 +262,7 @@ def _session_average_net_score(row, *, allow_partial=False):
         if not isinstance(evaluation, dict) or evaluation.get("schema_version") != 1:
             return None
         definition, summary = evaluation.get("rule_set"), evaluation.get("summary")
-        if (not isinstance(definition, dict) or definition.get("id") not in ("four_factor_v4", "four_factor_v5", "four_factor_v6", "four_factor_v7")
+        if (not isinstance(definition, dict) or definition.get("id") not in SESSION_RULE_SET_IDS
                 or not isinstance(summary, dict) or summary.get("complete") is not True):
             return None
         method, count = summary.get("method"), summary.get("candle_count")

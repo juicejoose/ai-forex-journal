@@ -109,7 +109,12 @@ test('before the first close the chart shows earlier history plus a forming bar 
   const empty={analysis_kind:'intraday',session:{start_utc:candle(0).open_time},candles:[]}
   const extra=context(); extra.following=[]; extra.forming_candle={...candle(0),complete:false}
   assert.equal(chartBoundaries(empty,false).before,candle(0).open_time)
-  const data=buildChartData(withChartContext(empty,extra))
+  const rules = { version: 8, factors: [{ id: 'rsi_extreme', source: 'rsi14_sma14',
+    trend: { lower_threshold: 36, upper_threshold: 64 }, trend_reduction: { bearish_max: 40, bullish_min: 60 } }] }
+  const data=buildChartData(withChartContext(empty,extra), null, rules)
+  assert.equal(data.rsiSource, 'RSI MA')
+  assert.deepEqual(data.guides.map(guide => guide.value), [36, 64, 40, 60])
+  assert.ok(data.rows.every(row => !row.score))
   assert.equal(data.rows.length,161); assert.equal(data.historyCount,160)
   assert.equal(data.reviewedCount,0); assert.equal(data.endIndex,-1)
   assert.ok(data.rows.every(row=>!row.analyzed))

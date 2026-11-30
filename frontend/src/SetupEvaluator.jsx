@@ -243,7 +243,7 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
     {notice && <p className="se-notice" role="status">{notice}</p>}
     <div className="se-workspace">
       <form className="se-card se-form" onSubmit={capture}>
-        <div className="se-card-heading"><span className="se-step">1</span><h3>Capture the evidence</h3><span className="se-help">Four-factor v7</span></div>
+        <div className="se-card-heading"><span className="se-step">1</span><h3>Capture the evidence</h3><span className="se-help">Four-factor v8</span></div>
         <fieldset disabled={fieldsDisabled}>
           <div className="se-fields">
             <label>Setup name <span className="se-help">(optional)</span>

@@ -16,7 +16,7 @@ export function validTodayEvidence(snapshot, evaluation) {
     snapshot.session?.complete === (count === 6) && snapshot.session?.candle_count === count &&
     typeof snapshot.data_key === 'string' && Number.isFinite(Date.parse(snapshot.data_through)) &&
     evaluation?.analysis_kind === 'intraday' && evaluation.candles?.length === count &&
-    ['four_factor_v4', 'four_factor_v5', 'four_factor_v6', 'four_factor_v7'].includes(evaluation.rule_set?.id) && evaluation.summary?.method === (count === 6 ? 'session_average' : 'session_to_date')
+    ['four_factor_v4', 'four_factor_v5', 'four_factor_v6', 'four_factor_v7', CURRENT_RULE_SET_ID].includes(evaluation.rule_set?.id) && evaluation.summary?.method === (count === 6 ? 'session_average' : 'session_to_date')
 }
 
 export function summaryIsBehind(preview, view) {

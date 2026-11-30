@@ -42,7 +42,7 @@ class SessionAverageTests(unittest.TestCase):
     def test_single_early_change_updates_average_without_changing_session_end(self):
         before = evaluate_strategy(self.snapshot)
         self.snapshot["candles"][0]["indicators"]["rsi14"] = 60
-        self.snapshot["candles"][0]["indicators"]["rsi14_sma14"] = 60
+        self.snapshot["candles"][0]["indicators"]["rsi14_sma14"] = 64
         after = evaluate_strategy(self.snapshot)
         self.assertEqual(after["summary"]["bullish_points"], 29 / 6)
         self.assertEqual(after["summary"]["bearish_points"], 1 / 6)
@@ -94,7 +94,7 @@ class SessionAverageTests(unittest.TestCase):
         summary = evaluate_strategy(self.snapshot)["summary"]
         self.assertEqual((summary["direction"], summary["bullish_points"], summary["bearish_points"], summary["neutral_factors"]), ("neutral", 0, 0, 24))
         for i, candle in enumerate([*self.snapshot["previous_candles"], *self.snapshot["candles"]]):
-            candle["indicators"].update(sma190=1.2, rsi14=60, rsi14_sma14=60)
+            candle["indicators"].update(sma190=1.2, rsi14=60, rsi14_sma14=64)
             candle["indicators"]["squeeze"]["momentum"] = -0.001 * (i + 1)
         summary = evaluate_strategy(self.snapshot)["summary"]
         self.assertEqual((summary["direction"], summary["bullish_points"], summary["bearish_points"], summary["net_score"]), ("mixed", 2, 2, 0))
@@ -116,7 +116,7 @@ class SessionAverageTests(unittest.TestCase):
 
     def test_default_definition_documents_session_method_and_is_not_shared(self):
         definition = rule_set_definition()
-        self.assertEqual((definition["id"], definition["version"], definition["summary_method"]), (RULE_SET_ID, 7, "session_average"))
+        self.assertEqual((definition["id"], definition["version"], definition["summary_method"]), (RULE_SET_ID, 8, "session_average"))
         self.assertEqual([f["points"] for f in definition["factors"]], [1, 2, 1, 1])
         self.assertIn("all six completed H4 candles", definition["rules"])
         self.assertIn("twenty-four factor checks", definition["rules"])
@@ -128,7 +128,7 @@ class SessionAverageTests(unittest.TestCase):
         before = evaluate_strategy(self.snapshot)
         self.assertEqual(self.snapshot, original)
         self.snapshot["candles"][-1]["indicators"]["rsi14"] = 60
-        self.snapshot["candles"][-1]["indicators"]["rsi14_sma14"] = 60
+        self.snapshot["candles"][-1]["indicators"]["rsi14_sma14"] = 64
         after = evaluate_strategy(self.snapshot)
         self.assertEqual(before["candles"][:-1], after["candles"][:-1])
         self.assertNotEqual(before["summary"], after["summary"])
@@ -199,7 +199,7 @@ class SessionAverageJournalTests(ScoredJournalTestCase):
         self.market.assert_not_called()
         self.ai.assert_not_called()
 
-    def test_catalog_and_preview_offer_v7_without_provider_calls(self):
+    def test_catalog_and_preview_offer_v8_without_provider_calls(self):
         catalog = self.client.get("/strategy-rule-sets").json()
         self.assertEqual(catalog["default_id"], RULE_SET_ID)
         self.assertEqual([r["id"] for r in catalog["items"]], [RULE_SET_ID])

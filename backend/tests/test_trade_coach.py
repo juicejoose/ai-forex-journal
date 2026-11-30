@@ -121,7 +121,7 @@ class CoachTests(unittest.TestCase):
         review=self.review(record);snap=review['snapshot']
         current=td.fetch_trade(record['id'])
         for key in ('entry','context','evidence_hash','review'):self.assertEqual(current[key],original[key])
-        self.assertEqual(snap['rule_set']['id'],'four_factor_v7')
+        self.assertEqual(snap['rule_set']['id'],'four_factor_v8')
         self.assertEqual(snap['rule_set'],current['strategy_analyses'][0]['analysis']['rule_set'])
         self.assertEqual(len(snap['calculation_version']),64)
         self.assertEqual(snap['entry_score']['candle'],current['strategy_analyses'][0]['analysis']['reconstructed_snapshot']['rule_evaluation']['candles'][-1])

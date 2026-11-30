@@ -9,9 +9,10 @@ from typing import Literal
 from journal_grounding import InvalidJournalEvidence, NY, _utc, build_evidence_catalog
 
 
-RULE_SET_ID = "four_factor_v7"
+RULE_SET_ID = "four_factor_v8"
+RSI_PROXIMITY_RULE_SET_ID = "four_factor_v7"
 RSI_MA_RULE_SET_ID = "four_factor_v6"
-RSI_MA_RULE_SET_IDS = (RULE_SET_ID, RSI_MA_RULE_SET_ID)
+RSI_MA_RULE_SET_IDS = (RULE_SET_ID, RSI_PROXIMITY_RULE_SET_ID, RSI_MA_RULE_SET_ID)
 TREND_RULE_SET_ID = "four_factor_v5"
 SESSION_RULE_SET_ID = "four_factor_v4"
 SESSION_RULE_SET_IDS = (*RSI_MA_RULE_SET_IDS, TREND_RULE_SET_ID, SESSION_RULE_SET_ID)
@@ -20,7 +21,7 @@ WEIGHTED_RULE_SET_ID = "four_factor_v2"
 LEGACY_RULE_SET_ID = "four_factor_v1"
 SUPPORTED_RULE_SET_IDS = (*SESSION_RULE_SET_IDS, MOMENTUM_RULE_SET_ID, WEIGHTED_RULE_SET_ID, LEGACY_RULE_SET_ID)
 ACTIVE_RULE_SET_IDS = (RULE_SET_ID,)
-RuleSetId = Literal["four_factor_v1", "four_factor_v2", "four_factor_v3", "four_factor_v4", "four_factor_v5", "four_factor_v6", "four_factor_v7"]
+RuleSetId = Literal["four_factor_v1", "four_factor_v2", "four_factor_v3", "four_factor_v4", "four_factor_v5", "four_factor_v6", "four_factor_v7", "four_factor_v8"]
 DELTA_REL_TOL = 1e-9
 DELTA_ABS_TOL = 1e-12
 LEGACY_FACTORS = (
@@ -168,20 +169,48 @@ RULES_TEXT = RULES_TEXT.replace("RSI14 SMA14 thresholds and trend", "RSI-based M
 
 # Preserve v6's full-point RSI trend decisions for existing journals and clients.
 V6_RULES_TEXT = RULES_TEXT
-V7_FACTORS = deepcopy(V6_FACTORS)
-V7_FACTORS[2].update(
-    bullish="Current RSI14 SMA14 at or below 40 earns 1 bullish point, regardless of its trend. Otherwise, only when current RSI14 SMA14 is strictly between 40 and 60, three consecutive strictly rising MA readings earn 1 bullish point, reduced to 0.5 when the current MA is at least 56 and still below 60.",
-    bearish="Current RSI14 SMA14 at or above 60 earns 1 bearish point, regardless of its trend. Otherwise, only when current RSI14 SMA14 is strictly between 40 and 60, three consecutive strictly falling MA readings earn 1 bearish point, reduced to 0.5 when the current MA is at most 44 and still above 40.",
-    trend_reduction={"bullish_min": 56, "bearish_max": 44, "reduced_points": 0.5},
-)
-RULES_TEXT = V6_RULES_TEXT.replace(V6_FACTORS[2]["bullish"], V7_FACTORS[2]["bullish"]).replace(
-    V6_FACTORS[2]["bearish"], V7_FACTORS[2]["bearish"]
-) + (
+
+
+def _rsi_proximity_factors(lower, upper):
+    factors = deepcopy(V6_FACTORS)
+    rsi = factors[2]
+    near_oversold, near_overbought = lower + 4, upper - 4
+    rsi["trend"].update(lower_threshold=lower, upper_threshold=upper)
+    rsi.update(
+        bullish=(f"Current RSI14 SMA14 at or below {lower} earns 1 bullish point, regardless of its trend. "
+                 f"Otherwise, only when current RSI14 SMA14 is strictly between {lower} and {upper}, "
+                 "three consecutive strictly rising MA readings earn 1 bullish point, "
+                 f"reduced to 0.5 when the current MA is at least {near_overbought} and still below {upper}."),
+        bearish=(f"Current RSI14 SMA14 at or above {upper} earns 1 bearish point, regardless of its trend. "
+                 f"Otherwise, only when current RSI14 SMA14 is strictly between {lower} and {upper}, "
+                 "three consecutive strictly falling MA readings earn 1 bearish point, "
+                 f"reduced to 0.5 when the current MA is at most {near_oversold} and still above {lower}."),
+        trend_reduction={"bullish_min": near_overbought, "bearish_max": near_oversold, "reduced_points": 0.5},
+    )
+    return factors
+
+
+def _proximity_rules_text(factors):
+    return V6_RULES_TEXT.replace(V6_FACTORS[2]["bullish"], factors[2]["bullish"]).replace(
+        V6_FACTORS[2]["bearish"], factors[2]["bearish"]
+    )
+
+
+V7_FACTORS = _rsi_proximity_factors(40, 60)
+V7_RULES_TEXT = _proximity_rules_text(V7_FACTORS) + (
     " Near-threshold reductions apply only to a confirmed three-reading MA trend inside the open forty-to-sixty band. "
     "At or below forty and at or above sixty, the original full-point threshold rules take priority. "
     "Mixed or equal readings remain neutral. A reduced RSI trend point keeps its direction, "
     "does not award an opposite point, and does not change the five-point maximum or averaging denominator. "
     "Approaching a threshold does not establish a reversal, slower momentum, or consolidation."
+)
+
+
+V8_FACTORS = _rsi_proximity_factors(36, 64)
+RULES_TEXT = _proximity_rules_text(V8_FACTORS) + (
+    " The full threshold point takes priority. Inside the thresholds, a trend approaching an extreme "
+    "can earn a half point in its original direction. Mixed or equal readings earn zero. "
+    "The maximum remains five points per candle."
 )
 
 
@@ -196,7 +225,8 @@ def rule_set_definition(rule_set_id=RULE_SET_ID):
         SESSION_RULE_SET_ID: (V4_RULES_TEXT, V4_FACTORS, 4),
         TREND_RULE_SET_ID: (V5_RULES_TEXT, V5_FACTORS, 5),
         RSI_MA_RULE_SET_ID: (V6_RULES_TEXT, V6_FACTORS, 6),
-        RULE_SET_ID: (RULES_TEXT, V7_FACTORS, 7),
+        RSI_PROXIMITY_RULE_SET_ID: (V7_RULES_TEXT, V7_FACTORS, 7),
+        RULE_SET_ID: (RULES_TEXT, V8_FACTORS, 8),
     }[rule_set_id]
     return {"id": rule_set_id, "version": version, "name": "Four-factor strategy",
             **({"revision": 2 if rule_set_id == SESSION_RULE_SET_ID else 1} if rule_set_id in SESSION_RULE_SET_IDS else {}),
@@ -354,15 +384,17 @@ def _rsi_with_trend(factor, older, previous, current, older_id, previous_id, cur
     label = "RSI14 SMA14" if source == "rsi14_sma14" else "RSI14"
     rsi = _values(current)[source]
     evidence = [_evidence(current, current_id, (source,))]
+    lower = factor["trend"]["lower_threshold"]
+    upper = factor["trend"]["upper_threshold"]
     basis = "unavailable"
     if rsi is None or not 0 <= rsi <= 100:
         outcome, reason = "unavailable", f"{label} is undefined or outside its valid range."
-    elif rsi <= 40:
+    elif rsi <= lower:
         outcome, basis = "bullish", "oversold"
-        reason = f"{label} is at or below 40. The bullish threshold takes priority over the trend."
-    elif rsi >= 60:
+        reason = f"{label} is at or below {lower}. The bullish threshold takes priority over the trend."
+    elif rsi >= upper:
         outcome, basis = "bearish", "overbought"
-        reason = f"{label} is at or above 60. The bearish threshold takes priority over the trend."
+        reason = f"{label} is at or above {upper}. The bearish threshold takes priority over the trend."
     else:
         previous_ok = _consecutive(previous, current)
         older_ok = previous_ok and _consecutive(older, previous)
@@ -373,16 +405,16 @@ def _rsi_with_trend(factor, older, previous, current, older_id, previous_id, cur
         if older_ok:
             evidence.insert(0, _evidence(older, older_id, (source,)))
         if any(v is None or not 0 <= v <= 100 for v in (earliest, before)):
-            outcome, reason = "unavailable", f"Between 40 and 60, three consecutive completed candles with valid {label} readings are required."
+            outcome, reason = "unavailable", f"Between {lower} and {upper}, three consecutive completed candles with valid {label} readings are required."
         elif earliest < before < rsi:
             outcome, basis = "bullish", "rising"
-            reason = f"Current {label} is between 40 and 60, and three consecutive readings are strictly rising."
+            reason = f"Current {label} is between {lower} and {upper}, and three consecutive readings are strictly rising."
         elif earliest > before > rsi:
             outcome, basis = "bearish", "falling"
-            reason = f"Current {label} is between 40 and 60, and three consecutive readings are strictly falling."
+            reason = f"Current {label} is between {lower} and {upper}, and three consecutive readings are strictly falling."
         else:
             outcome, basis = "neutral", "mixed_or_flat"
-            reason = f"Current {label} is between 40 and 60, but the three readings are mixed or include an equal pair."
+            reason = f"Current {label} is between {lower} and {upper}, but the three readings are mixed or include an equal pair."
     result = _result(factor, outcome, reason, evidence)
     result["rsi_signal"] = {"basis": basis}
     if "source" in factor:

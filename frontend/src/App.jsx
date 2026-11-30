@@ -85,7 +85,7 @@ function App() {
         const response = await fetch(`${API}/strategy-rule-sets`, { signal: controller.signal })
         const data = await response.json()
         if (!response.ok || !Array.isArray(data?.items) ||
-            !data.items.some((item) => item.id === CURRENT_RULE_SET_ID && item.version === 7 && item.revision === 1 &&
+            !data.items.some((item) => item.id === CURRENT_RULE_SET_ID && item.version === 8 && item.revision === 1 &&
               typeof item.rules === 'string' && item.factors?.length === 4)) {
           throw new Error('Invalid strategy definition')
         }
@@ -131,7 +131,7 @@ function App() {
     const trimmedStrategy = (ruleSetId ? ruleDefinition?.rules ?? '' : strategy).trim()
 
     if (isRetiredRuleSet(ruleSetId)) {
-      setError('Choose v7 or Written strategy before generating a journal.')
+      setError('Choose v8 or Written strategy before generating a journal.')
       return
     }
 

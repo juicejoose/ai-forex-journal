@@ -49,8 +49,8 @@ def get_range_market_data(start_date, end_date):
     return snapshot
 
 
-def range_rule_definition():
-    definition = rule_set_definition(RULE_SET_ID)
+def range_rule_definition(rule_set_id=RULE_SET_ID):
+    definition = rule_set_definition(rule_set_id)
     definition.update(scope="custom_range", summary_method="range_average")
     definition["rules"] = definition["rules"].replace(
         "For the session summary, average bullish and bearish points separately across all six completed H4 candles,",
@@ -102,11 +102,11 @@ def build_range_evidence_catalog(snapshot):
     return catalog
 
 
-def evaluate_range_strategy(snapshot):
+def evaluate_range_strategy(snapshot, rule_set_id=RULE_SET_ID):
     rows, daily_summaries = [], []
     for day_index, daily in enumerate(_daily_snapshots(snapshot)):
         offset = day_index * 6
-        result = evaluate_strategy(daily, RULE_SET_ID)
+        result = evaluate_strategy(daily, rule_set_id)
         mapping = {f"C{i}": f"C{offset+i}" for i in range(1, 7)}
         mapping.update({"P-1": f"C{offset-1}" if offset else "P-1", "P0": f"C{offset}" if offset else "P0"})
         for row in result["candles"]:
@@ -117,7 +117,7 @@ def evaluate_range_strategy(snapshot):
             rows.append(row)
         daily_summaries.append({"journal_date": daily["journal_date"], **result["summary"],
                                 "candle_ids": [mapping[c] for c in result["summary"]["candle_ids"]]})
-    definition = range_rule_definition()
+    definition = range_rule_definition(rule_set_id)
     summary = _session_average(rows, definition["max_points"])
     summary["method"] = "range_average"
     end = {**result["session_end"], "candle_id": rows[-1]["candle_id"]}
