@@ -1,5 +1,5 @@
 import { chartStamp, chartTime } from './marketChartData.js'
-import { scoreDirection, scoreNumber, signedScore } from './tradeScores.js'
+import { scoreDirection, scoreDirectionColor, scoreNumber, signedScore } from './tradeScores.js'
 
 export function BullBearCells({ score, available }) {
   const bull = available ? score.bullish_points : null
@@ -13,7 +13,7 @@ export function BullBearCells({ score, available }) {
 function PointCells({ score }) {
   const available = score.direction !== 'insufficient_data'
   const net = available ? score.net_score : null
-  const directionColor = { bullish: 'trade-positive', bearish: 'trade-negative' }[score.direction]
+  const directionColor = scoreDirectionColor(score.direction)
   return <>
     <BullBearCells score={score} available={available} />
     <td className={Number.isFinite(net) && net !== 0 ? directionColor : undefined}>{signedScore(net)}</td>

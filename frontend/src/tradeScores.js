@@ -26,6 +26,7 @@ export function validTradeScores(data,record) {
 export const scoreNumber = value => Number.isFinite(value) ? value.toFixed(2) : 'Unavailable'
 export const signedScore = value => Number.isFinite(value) ? `${value>0 ? '+' : ''}${value.toFixed(2)}` : 'Unavailable'
 export const scoreDirection = value => ({bullish:'Bullish',bearish:'Bearish',mixed:'Mixed',neutral:'Neutral',insufficient_data:'Unavailable'}[value] ?? 'Unavailable')
+export const scoreDirectionColor = direction => ({ bullish: 'trade-positive', bearish: 'trade-negative' }[direction])
 
 export function sessionScoreReadout(view) {
   const count = view.session.candle_count

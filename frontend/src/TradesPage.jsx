@@ -253,7 +253,7 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
           <TradeEditHistory edits={record.edits} />
         </section>
         <TradeTimeline key={`${record.id}:${record.revision}:${record.exit?.exit_at ?? 'open'}`} record={record} active={active} onCoachBusyChange={setCoachBusy} onCoachDirtyChange={setCoachDirty} onPriceResult={setLivePrice} onOpenTodayBreakdown={onOpenTodayBreakdown}>
-          <details className="trade-card"><summary>{record.status === 'open' ? 'Record a full exit' : 'Recorded outcome'}</summary>
+          <details className="trade-card"><summary>{record.status === 'open' ? 'Record a full exit' : 'Recorded outcome'} <span aria-hidden="true">🏁</span></summary>
             {record.status === 'open' ? <form className="trade-form" onSubmit={close}><p className="trade-help">One full exit per trade. Enter your actual exit fill; price touching a chart level does not close this record. You can correct a saved exit using Edit trade.</p><fieldset disabled={waiting}><div className="trade-fields">
               <label>Actual exit price<input required inputMode="decimal" value={exit.price} onChange={e => setExit({ ...exit, price: e.target.value })} /></label>
               <label>Exit time · {timezone}<input required type="datetime-local" value={exit.at} onChange={e => setExit({ ...exit, at: e.target.value })} /></label>
@@ -263,7 +263,7 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
               <p className="trade-help">{record.result.assumptions}</p>{record.exit.exit_notes && <p className="trade-prose">{record.exit.exit_notes}</p>}
             </>}
           </details>
-          <details className="trade-card"><summary>Trading discipline · your self-review</summary><p className="trade-help">You have not defined mandatory rules yet. This is your own assessment, separate from profit or loss; the app does not grade your discipline.</p>
+          <details className="trade-card"><summary>Trading discipline · your self-review <span aria-hidden="true">📋</span></summary><p className="trade-help">You have not defined mandatory rules yet. This is your own assessment, separate from profit or loss; the app does not grade your discipline.</p>
             <form className="trade-form" onSubmit={saveReview}><fieldset disabled={waiting}><label>Did you follow your plan?<select value={review.discipline} onChange={e => setReview({ ...review, discipline: e.target.value })}>{Object.entries(disciplineLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
               <label>Review notes<textarea maxLength={5000} rows={3} value={review.notes} onChange={e => setReview({ ...review, notes: e.target.value })} placeholder="What matched your plan? What did you change, miss, or learn?" /></label>
               <div className="trade-actions"><button type="submit" className="trade-primary" disabled={!reviewDirty}>Save self-review</button></div></fieldset></form>

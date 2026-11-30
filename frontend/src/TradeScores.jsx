@@ -1,12 +1,12 @@
 import TradeCandleScoreTable, { BullBearCells } from './TradeCandleScoreTable.jsx'
 import { setupTime } from './setupEvaluation.js'
-import { scoreNumber,signedScore,scoreDirection } from './tradeScores.js'
+import { scoreNumber, signedScore, scoreDirection, scoreDirectionColor } from './tradeScores.js'
 import { factorDescription } from './strategyDescriptions.js'
 import './TradeScores.css'
 
 function TradeEntryNotes({ record }) {
   const { entry } = record
-  return <details className="trade-card"><summary>Entry reasoning & observations</summary>
+  return <details className="trade-card"><summary>Entry reasoning & observations <span aria-hidden="true">📝</span></summary>
     <p className="trade-help">Logged {setupTime(record.created_at)} · EUR/USD · H4</p>
     {record.context?.entry_zones?.length > 0 && <><h4>Zones recorded with this trade</h4>
       <ul className="trade-zones">{record.context.entry_zones.map(zone => <li key={zone.label}><strong>{zone.label}</strong> · {zone.kind} · {zone.lower}–{zone.upper}{zone.origin_at && <> · origin {setupTime(zone.origin_at)}</>}</li>)}</ul></>}
@@ -18,6 +18,7 @@ function TradeEntryNotes({ record }) {
 export function TradeScoreCards({scores,record,evidenceIds,onShowEvidence,sessionCard,coach,children}) {
   const {value,error,loading,refresh}=scores
   const entry=value?.entry_score.summary, full=value?.full_trade.summary
+  const directionColor = scoreDirectionColor(full?.direction)
   return <div className="trade-score-panel" aria-label="Trade scores and coach">
     {error && <p className="trade-error" role="alert">{error} {value && (value.full_trade.error ? 'The saved entry score is retained.' : 'Showing previously calculated scores; the trade average may be outdated.')} <button type="button" disabled={loading} onClick={refresh}>Retry scores</button></p>}
     {!value && !error && <p className="trade-help" role="status">Calculating entry alignment and the trade average…</p>}
@@ -26,8 +27,9 @@ export function TradeScoreCards({scores,record,evidenceIds,onShowEvidence,sessio
       <div><div className="trade-score-heading"><h4>Entry score</h4><button type="button" className="trade-score-evidence-link" aria-label="View entry score evidence" aria-controls={evidenceIds.entry} onClick={()=>onShowEvidence('entry')}>Evidence <span aria-hidden="true">↓</span></button></div><strong>{scoreNumber(entry.supporting_points)}{entry.supporting_points !== null && ` / ${entry.max_points} aligned`}</strong>
         <p>{record.entry.direction === 'long' ? 'Long' : 'Short'} entry · {scoreNumber(entry.conflicting_points)} conflicting</p>
         <small>{scoreDirection(entry.direction)} · Net {signedScore(entry.net_score)} · Last completed H4</small></div>
-      <div><div className="trade-score-heading"><h4>{record.status==='closed' ? 'Full trade score' : 'Trade-to-date score'}</h4><button type="button" className="trade-score-evidence-link" aria-label={record.status==='closed' ? 'View full trade score evidence' : 'View trade-to-date score evidence'} aria-controls={evidenceIds.full} onClick={()=>onShowEvidence('full')}>Evidence <span aria-hidden="true">↓</span></button></div><strong>{!full ? 'Unavailable' : full.candle_count ? `Avg. net ${signedScore(full.net_score)}` : 'No completed closes'}</strong>
-        {full ? <><p>{scoreDirection(full.direction)} · {full.candle_count} completed {full.candle_count===1 ? 'candle' : 'candles'}</p>
+      <div><div className="trade-score-heading"><h4>{record.status==='closed' ? 'Full trade score' : 'Trade-to-date score'}</h4><button type="button" className="trade-score-evidence-link" aria-label={record.status==='closed' ? 'View full trade score evidence' : 'View trade-to-date score evidence'} aria-controls={evidenceIds.full} onClick={()=>onShowEvidence('full')}>Evidence <span aria-hidden="true">↓</span></button></div>
+        <strong>{!full ? 'Unavailable' : full.candle_count ? <>Avg. net <span className={Number.isFinite(full.net_score) && full.net_score !== 0 ? directionColor : undefined}>{signedScore(full.net_score)}</span></> : 'No completed closes'}</strong>
+        {full ? <><p><span className={directionColor}>{scoreDirection(full.direction)}</span> · {full.candle_count} completed {full.candle_count===1 ? 'candle' : 'candles'}</p>
         <small>Bull {scoreNumber(full.bullish_points)} · Bear {scoreNumber(full.bearish_points)} · / {full.max_points}</small></> : <p>Trade-period data unavailable · retry above</p>}</div>
     </>}{sessionCard}</div>
       <section className="trade-record-panels" aria-label="Trade notes, exit and discipline">
