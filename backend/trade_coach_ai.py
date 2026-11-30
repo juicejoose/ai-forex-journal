@@ -8,7 +8,7 @@ from zone_patterns import pattern_summary, pattern_description
 from trade_coach_readout import build_readout, current_zone_events
 from trade_premise import PremiseCheck, validate_premise
 
-PROMPT_VERSION='trade_coach_v3'
+PROMPT_VERSION='trade_coach_v4'
 
 
 class CoachAssessment(StrictModel):
@@ -74,7 +74,13 @@ Use at_entry for evidence available at entry and since_entry to assess how the p
 has played out up to this review. Cite only P IDs from premise_evidence for that window.
 Check the actual wording: a bearish observation can support what the trader anticipated
 even for a long trade. A favorable overall score or a profitable trade does not prove a premise.
-For supported or challenged, cite the directly relevant completed H4 facts. For a future
+For supported or challenged, cite the directly relevant facts. For entry location, use the
+recorded fill's entry_zone_proximity fact for the named zone and side. A fill labeled near
+supports a proximity claim even without a zone origin. If the claim says price was nearing
+or moving toward the zone, use the explicit closer/farther comparison when available.
+With only one price, distinguish known location from unknown movement. Two observed prices
+cannot establish the path between them. Proximity cannot establish a bounce or whether the
+trader identified the zone before entry. Review-only zones cannot verify entry location. For a future
 condition still pending, use awaiting_confirmation and explain what observation is needed.
 Missing confirmation alone does not challenge an expectation. Use challenged only when the
 cited observation conflicts with that specific part of the stated premise.

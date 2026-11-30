@@ -15,7 +15,7 @@ from zone_history import analyze_zone_history, VERSION as HISTORY_VERSION
 from zone_patterns import analyze_zone_patterns, VERSION as PATTERN_VERSION
 from trade_premise import premise_evidence
 
-VERSION='trade_coach_evidence_v3'
+VERSION='trade_coach_evidence_v4'
 
 
 def build_snapshot(identifier,request):

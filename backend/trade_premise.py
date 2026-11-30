@@ -6,8 +6,11 @@ from typing import Literal
 from pydantic import Field
 
 from journal_grounding import StrictModel
+from trade_calculations import PIP
 from zone_history import analyze_zone_history
 from zone_patterns import analyze_zone_patterns
+
+ENTRY_NEAR_PIPS = Decimal('10')
 
 
 class PremiseCheck(StrictModel):
@@ -19,10 +22,46 @@ class PremiseCheck(StrictModel):
     evidence_ids: list[str] = Field(max_length=4)
 
 
+def _fill_proximity(zone, fill, previous):
+    name = f"{zone.label} ({zone.kind}, {zone.lower}–{zone.upper})"
+    if zone.lower <= fill <= zone.upper:
+        if zone.lower == zone.upper:
+            position = 'at the marked level of'
+        elif fill == zone.lower:
+            position = 'at the lower edge of'
+        elif fill == zone.upper:
+            position = 'at the upper edge of'
+        else:
+            position = 'inside'
+        return f"Recorded entry fill {fill} was {position} {name}."
+
+    above = fill > zone.upper
+    edge = zone.upper if above else zone.lower
+    side = 'above the upper edge' if above else 'below the lower edge'
+    gap = abs(fill - edge) / PIP
+    proximity = 'within' if gap <= ENTRY_NEAR_PIPS else 'outside'
+    fact = (f"Recorded entry fill {fill} was {gap:.1f} pips {side} of {name}, "
+            f"{proximity} the {ENTRY_NEAR_PIPS}-pip near range.")
+    if previous is None:
+        return fact
+    close_at = datetime.fromisoformat(previous['close_time'])
+    if any(stamp and stamp > close_at for stamp in (zone.origin_at, zone.observed_at)):
+        return fact
+    close = Decimal(str(previous['close']))
+    if (above and close <= edge) or (not above and close >= edge):
+        return fact
+    previous_gap = abs(close - edge) / PIP
+    difference = gap - previous_gap
+    change = ('the same distance from that edge' if difference == 0 else
+              f"{abs(difference):.1f} pips {'closer to' if difference < 0 else 'farther from'} that edge")
+    return (f"{fact} The preceding H4 close at {previous['close_time']} was {close} "
+            f"({previous_gap:.1f} pips {side}). The fill was {change}.")
+
+
 def premise_evidence(snapshot, entry_source, entry_zones):
     facts = []
-    def add(window, stamp, text):
-        facts.append({'id': f'P{len(facts)+1}', 'window': window, 'through': stamp, 'text': text})
+    def add(window, stamp, text, **metadata):
+        facts.append({'id': f'P{len(facts)+1}', 'window': window, 'through': stamp, 'text': text, **metadata})
 
     entry_at = datetime.fromisoformat(snapshot['trade']['entry_at'])
     baseline = snapshot['entry_score']
@@ -77,6 +116,18 @@ def premise_evidence(snapshot, entry_source, entry_zones):
             if eligible:
                 event = eligible[-1]
                 add(window, event['close_time'], f"{name}. {event['description']}")
+    previous = None
+    if baseline['covers_latest_scheduled_close']:
+        close_at = datetime.fromisoformat(baseline['data_through'])
+        if close_at < entry_at:
+            previous = next((row for row in reversed(entry_source)
+                             if datetime.fromisoformat(row['close_time']) == close_at), None)
+    fill = Decimal(str(snapshot['trade']['entry_price']))
+    for zone in entry_zones:
+        if any(stamp and stamp > entry_at for stamp in (zone.origin_at, zone.observed_at)):
+            continue
+        add('at_entry', snapshot['trade']['entry_at'], _fill_proximity(zone, fill, previous),
+            kind='entry_zone_proximity')
     return facts
 
 

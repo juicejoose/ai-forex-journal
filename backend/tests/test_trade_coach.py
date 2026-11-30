@@ -1,6 +1,7 @@
 """Offline coach contracts, causal evidence, immutability and request lifecycle."""
 from copy import deepcopy
 from datetime import datetime, timedelta
+from decimal import Decimal
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,8 @@ import setup_market as sm
 import setup_database as sd
 from trade_coach_models import CoachRequest
 from trade_coach_readout import hold_alignment
+from trade_premise import _fill_proximity, premise_evidence
+from setup_models import SetupZone
 from journal_grounding import InvalidJournalEvidence
 
 class Clock(datetime):
@@ -76,6 +79,58 @@ class HoldAlignmentTests(unittest.TestCase):
         self.assertEqual(history['recent_nets'], [2, None])
         self.assertIsNone(history['average_net'])
         self.assertIsNone(hold_alignment({}))
+
+
+class EntryZoneProximityTests(unittest.TestCase):
+    def test_inclusive_range_and_zone_edges(self):
+        for kind in ('support', 'resistance'):
+            zone = SetupZone(label='Band', kind=kind, lower='1.09800', upper='1.10000')
+            for price, description in (
+                ('1.10100', '10.0 pips above the upper edge'),
+                ('1.09700', '10.0 pips below the lower edge'),
+                ('1.10101', '10.1 pips above the upper edge'),
+                ('1.09699', '10.1 pips below the lower edge'),
+                ('1.10000', 'at the upper edge of Band'),
+                ('1.09800', 'at the lower edge of Band'),
+                ('1.09900', 'inside Band'),
+            ):
+                with self.subTest(kind=kind, price=price):
+                    text = _fill_proximity(zone, Decimal(price), None)
+                    self.assertIn(description, text)
+                    if description.startswith('10.'):
+                        expected = ', within the 10-pip' if description.startswith('10.0') else ', outside the 10-pip'
+                        self.assertIn(expected, text)
+            level = zone.model_copy(update={'lower': zone.upper})
+            self.assertIn('at the marked level', _fill_proximity(level, level.upper, None))
+
+    def test_comparison_uses_only_the_preceding_completed_close_on_the_same_side(self):
+        zone = SetupZone(label='Support 1', kind='support', lower='1.08810', upper='1.09559')
+        closed = '2026-11-26T02:00:00+00:00'
+        entered = '2026-11-26T03:39:00+00:00'
+        row = {'close_time': closed, 'close': 1.09662}
+        baseline = {'covers_latest_scheduled_close': True, 'data_through': closed,
+                    'candle': {'close_time': closed, 'direction': 'insufficient_data', 'factors': []}}
+        snapshot = {'trade': {'entry_at': entered, 'entry_price': '1.09573'}, 'entry_score': baseline,
+                    'full_trade': {'candles': []}}
+        later = {'close_time': '2026-11-26T06:00:00+00:00', 'close': 1.10}
+        def fill_fact(rows):
+            facts = premise_evidence(snapshot, rows, [zone])
+            return next(f for f in facts if f.get('kind') == 'entry_zone_proximity')
+        fact = fill_fact([row, later])
+        self.assertEqual((fact['window'], fact['through']), ('at_entry', entered))
+        self.assertIn('1.4 pips above the upper edge', fact['text'])
+        self.assertIn('10.3 pips above', fact['text'])
+        self.assertIn('8.9 pips closer', fact['text'])
+        self.assertIn('0.4 pips farther', fill_fact([{**row, 'close': 1.09569}])['text'])
+        self.assertIn('same distance', fill_fact([{**row, 'close': 1.09573}])['text'])
+        for rows in ([], [later], [{**row, 'close': 1.09559}], [{**row, 'close': 1.08799}]):
+            self.assertNotIn('preceding H4 close', fill_fact(rows)['text'])
+        snapshot['trade']['entry_at'] = closed
+        self.assertNotIn('preceding H4 close', fill_fact([row])['text'])
+        snapshot['trade']['entry_at'] = entered
+        baseline['covers_latest_scheduled_close'] = False
+        self.assertIn('1.4 pips above', fill_fact([row])['text'])
+        self.assertNotIn('preceding H4 close', fill_fact([row])['text'])
 
 
 class CoachTests(unittest.TestCase):
@@ -140,7 +195,7 @@ class CoachTests(unittest.TestCase):
                              entry_observations='I was watching a speech.')
         review = self.review(record, {'request_id':str(uuid4()), 'observations':'New review-only note.'})
         snap = review['snapshot']
-        self.assertEqual(review['prompt_version'], 'trade_coach_v3')
+        self.assertEqual(review['prompt_version'], 'trade_coach_v4')
         self.assertEqual(review['result']['premise_checks'][0]['excerpt'], record['entry']['entry_reason'])
         facts = snap['premise_evidence']
         for f in facts:
@@ -200,6 +255,11 @@ class CoachTests(unittest.TestCase):
         other = self.review(record, {'request_id':str(uuid4()),'zones':[
             {**zone,'label':'Later ceiling','kind':'resistance'}]})['snapshot']
         self.assertEqual(original['premise_evidence'], other['premise_evidence'])
+        fills = [f for f in other['premise_evidence'] if f.get('kind') == 'entry_zone_proximity']
+        self.assertEqual(len(fills), 1)
+        self.assertIn('My floor', fills[0]['text'])
+        self.assertNotIn('preceding H4 close', fills[0]['text'])
+        self.assertIn(fills[0], json.loads(self.ai.call_args.kwargs['input'])['premise_evidence'])
         self.assertEqual(other['zones'][0]['label'], 'Later ceiling')
         texts = [f['text'] for f in other['premise_evidence'] if f['window']=='since_entry']
         self.assertTrue(any('My floor' in line and 'in-trade H4 closes covered' in line for line in texts))

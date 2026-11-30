@@ -85,12 +85,17 @@ export function EvidenceList({title, ids, catalog, conditions=false}) {
 
 export function CapturedEvidence({snapshot}) {
   const { facts, conditions, limitations, ...other } = snapshot.catalog
+  const entryProximity = snapshot.premise_evidence?.filter(fact => fact.kind === 'entry_zone_proximity')
   const zones = { saved_entry_setup: 'Saved entry setup', trade_entry_zones: 'Recorded with the trade',
     setup_and_trade_entry_zones: 'Linked setup and trade entry', review_annotations: 'Supplied at this review' }
   return <EvidenceDisclosure summary="All captured facts and original review inputs">
     <h4>Review inputs</h4>
     <EvidenceFields value={{ entry_reason: snapshot.trade.entry_reason, entry_observations: snapshot.trade.entry_observations,
       review_observations: snapshot.review_observations, zones: zones[snapshot.zone_source] ?? snapshot.zone_source }} />
+    {entryProximity?.length > 0 && <section><h4>Entry distance to saved zones</h4>
+      <ul className="coach-evidence-list">{entryProximity.map(fact =>
+        <li key={fact.id}><time dateTime={fact.through}>{setupTime(fact.through)}</time> · {fact.text}</li>)}</ul>
+    </section>}
     <h4>Captured facts ({facts.length})</h4>
     {facts.map(({id, text, evidence, ...metadata}) => <EvidenceDisclosure key={id} summary={`${id} · ${text}`}>
       <EvidenceFields value={metadata} />{evidence && <FactDetails evidence={evidence} />}

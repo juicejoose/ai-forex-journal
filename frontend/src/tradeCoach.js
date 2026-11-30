@@ -76,13 +76,14 @@ export function validCoachReview(value,tradeId) {
   if (value.status !== 'completed') return ['capturing','pending','failed'].includes(value.status)
   const snapshot = value.snapshot
   if (snapshot?.schema_version !== 1 || snapshot.trade_id !== tradeId || !Array.isArray(snapshot.catalog?.facts)) return false
-  if (snapshot.version === 'trade_coach_evidence_v3') {
+  const hasPremise = ['trade_coach_evidence_v3','trade_coach_evidence_v4'].includes(snapshot.version)
+  if (hasPremise) {
     const checks = value.result?.premise_checks
     if (!Array.isArray(snapshot.premise_evidence) || !Array.isArray(checks) || !checks.length ||
         !checks.every(c => c && Object.hasOwn(premiseStatus,c.status) && typeof c.excerpt === 'string' &&
           typeof c.explanation === 'string' && Array.isArray(c.evidence_ids))) return false
   }
-  if (['trade_coach_evidence_v2','trade_coach_evidence_v3'].includes(snapshot.version)) {
+  if (hasPremise || snapshot.version === 'trade_coach_evidence_v2') {
     const labels = coachReadoutLabels(snapshot)
     return Boolean(labels && value.result?.assessment === (labels.atEntry ? 'no_new_close' : snapshot.catalog.readout.strategy_alignment))
   }
