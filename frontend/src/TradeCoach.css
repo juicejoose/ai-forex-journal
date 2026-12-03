@@ -1,5 +1,16 @@
+.trade-coach-card {
+  align-self: start;
+  height: 18rem;
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+}
+.coach-card-body { flex: 1; min-height: 0; overflow-y: auto; }
+.coach-card-body:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.coach-refresh-row { display: flex; align-items: center; flex-shrink: 0; gap: .6rem; }
+.coach-refresh-row > button { flex-shrink: 0; }
 .trade-coach-card .coach-excerpt { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; font-size: .76rem; line-height: 1.5; }
-.trade-coach-card > button { margin-top: .4rem; }
+.coach-card-body > button { margin: .4rem .4rem .15rem 0; }
 .trade-page .coach-stale { color: #996000; font-size: .65rem; }
 .coach-dialog { box-sizing: border-box; width: min(58rem,calc(100% - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.2rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 12px; text-align: left; }
 .coach-dialog::backdrop { background: rgb(0 0 0 / 60%); }
