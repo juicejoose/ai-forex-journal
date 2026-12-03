@@ -69,7 +69,7 @@ class SetupMarketTests(unittest.TestCase):
         snap = snapshot()
         self.assertEqual(len(snap["source_candles"]), 303)
         self.assertEqual(snap["rule_evaluation"], view_at()["rule_evaluation"])
-        self.assertEqual(snap["rule_evaluation"]["rule_set"]["id"], "four_factor_v7")
+        self.assertEqual(snap["rule_evaluation"]["rule_set"]["id"], "four_factor_v8")
         self.assertEqual(snap["rule_evaluation"]["rule_set"]["revision"], 1)
         self.assertTrue(all(datetime.fromisoformat(c["close_time"]) <= NOW for c in snap["source_candles"]))
         self.assertEqual(snap["observation_provenance"], "retrospective_user_input")
@@ -187,7 +187,7 @@ class SetupAITests(unittest.TestCase):
         payload = ai.ai_input(self.snap)
         self.assertNotIn("source_candles", payload)
         self.assertNotIn("market_data", payload)
-        self.assertEqual(payload["strategy"]["id"], "four_factor_v7")
+        self.assertEqual(payload["strategy"]["id"], "four_factor_v8")
         self.assertEqual(payload["mode"], "historical")
         self.assertFalse(ai.response_format()["schema"]["additionalProperties"])
 

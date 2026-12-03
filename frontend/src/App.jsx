@@ -1,5 +1,5 @@
 import { API } from './api.js'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import AppNavigation from './AppNavigation.jsx'
 import JournalHistory from './JournalHistory.jsx'
 import GenerateJournalForm from './GenerateJournalForm.jsx'
@@ -9,11 +9,13 @@ import DeleteJournalDialog from './DeleteJournalDialog.jsx'
 import CustomRangeJournals from './CustomRangeJournals.jsx'
 import TodayPage from './TodayPage.jsx'
 import SetupEvaluator from './SetupEvaluator.jsx'
+import TradesPage from './TradesPage.jsx'
 import { journalEditsSaved } from './journalNames.js'
 import { CURRENT_RULE_SET_ID, isRetiredRuleSet } from './strategyChoices.js'
 
 const tabs = [
   { id: 'setup', label: 'Evaluate setup' },
+  { id: 'trades', label: 'Trades' },
   { id: 'today', label: 'Today' },
   { id: 'generate', label: 'Generate journal' },
   { id: 'saved', label: 'Saved journals' },
@@ -23,6 +25,9 @@ const tabs = [
 ]
 
 function App() {
+  const [tradeBusy, setTradeBusy] = useState(false)
+  const [tradeDirty, setTradeDirty] = useState(false)
+  const [tradeSeed, setTradeSeed] = useState(null)
   const [setupBusy, setSetupBusy] = useState(false)
   const [setupDirty, setSetupDirty] = useState(false)
   const [todayBusy, setTodayBusy] = useState(false)
@@ -30,6 +35,13 @@ function App() {
   const [rangeBusy, setRangeBusy] = useState(false)
   const [rangeDirtyTab, setRangeDirtyTab] = useState(null)
   const [activeTab, setActiveTab] = useState('generate')
+  const todayBreakdownRequested = useRef(false)
+  const focusTodayBreakdown = useCallback(node => {
+    if (!node || !todayBreakdownRequested.current) return
+    todayBreakdownRequested.current = false
+    node.focus({ preventScroll: true })
+    node.scrollIntoView({ block: 'start', behavior: 'instant' })
+  }, [])
   const [editorTab, setEditorTab] = useState('generate')
   const pair = 'EURUSD'
   const [notes, setNotes] = useState('')
@@ -61,7 +73,7 @@ function App() {
   const [deleteMessage, setDeleteMessage] = useState('')
 
   const ruleDefinition = ruleDefinitions.find((item) => item.id === ruleSetId)
-  const busy = setupBusy || todayBusy || rangeBusy || loading || saving || opening || profileBusy || deletingId !== null
+  const busy = tradeBusy || setupBusy || todayBusy || rangeBusy || loading || saving || opening || profileBusy || deletingId !== null
 
   const isSaved =
     journalEditsSaved(savedJournal, editedDraft, journalTitle)
@@ -73,7 +85,7 @@ function App() {
         const response = await fetch(`${API}/strategy-rule-sets`, { signal: controller.signal })
         const data = await response.json()
         if (!response.ok || !Array.isArray(data?.items) ||
-            !data.items.some((item) => item.id === CURRENT_RULE_SET_ID && item.version === 7 && item.revision === 1 &&
+            !data.items.some((item) => item.id === CURRENT_RULE_SET_ID && item.version === 8 && item.revision === 1 &&
               typeof item.rules === 'string' && item.factors?.length === 4)) {
           throw new Error('Invalid strategy definition')
         }
@@ -119,7 +131,7 @@ function App() {
     const trimmedStrategy = (ruleSetId ? ruleDefinition?.rules ?? '' : strategy).trim()
 
     if (isRetiredRuleSet(ruleSetId)) {
-      setError('Choose v7 or Written strategy before generating a journal.')
+      setError('Choose v8 or Written strategy before generating a journal.')
       return
     }
 
@@ -415,10 +427,12 @@ function App() {
           (tab.id === 'profiles' && profileDirty) ||
           tab.id === rangeDirtyTab ||
           (tab.id === 'today' && todayDirty) ||
-          (tab.id === 'setup' && setupDirty)
+          (tab.id === 'setup' && setupDirty) ||
+          (tab.id === 'trades' && tradeDirty)
         ).map(tab => tab.id)}
         onSelect={(page) => {
           if (busy) return
+          todayBreakdownRequested.current = false
           setActiveTab(page)
           requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'instant' }))
         }}
@@ -510,8 +524,18 @@ function App() {
             onDirtyChange={setProfileDirty}
           />
         </section>
-        <SetupEvaluator active={activeTab === 'setup'} onBusyChange={setSetupBusy} onDirtyChange={setSetupDirty} />
-        <TodayPage active={activeTab === 'today'} busy={busy} onBusyChange={setTodayBusy} onDirtyChange={setTodayDirty}
+        <SetupEvaluator active={activeTab === 'setup'} onBusyChange={setSetupBusy} onDirtyChange={setSetupDirty}
+          onRecordTrade={record => {
+            if (busy || (tradeDirty && !window.confirm('Replace the unsaved trade entry, exit, or review with an entry from this setup?'))) return
+            setTradeSeed({ record, id: crypto.randomUUID() }); setTradeDirty(false); setActiveTab('trades')
+            requestAnimationFrame(() => { window.scrollTo({ top: 0, behavior: 'instant' }); document.getElementById('trades-panel')?.focus({ preventScroll: true }) })
+          }} />
+        <TradesPage currentRuleSet={ruleDefinitions.find(item => item.id === CURRENT_RULE_SET_ID)} key={tradeSeed?.id ?? 'manual'} active={activeTab === 'trades'} seed={tradeSeed} onBusyChange={setTradeBusy} onDirtyChange={setTradeDirty}
+          onOpenTodayBreakdown={busy ? undefined : () => {
+            todayBreakdownRequested.current = true
+            setActiveTab('today')
+          }} />
+        <TodayPage active={activeTab === 'today'} busy={busy} breakdownRef={focusTodayBreakdown} onBusyChange={setTodayBusy} onDirtyChange={setTodayDirty}
           onSaved={() => setHistoryVersion(value => value + 1)} />
         <CustomRangeJournals activeTab={activeTab}
           onBusyChange={setRangeBusy} onDirtyTabChange={setRangeDirtyTab} busy={busy} />

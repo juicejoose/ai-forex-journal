@@ -93,16 +93,16 @@ its full maximum or apply this rule to older results without that metadata.
 When present, momentum_change is authoritative: slowing reduces directional support
 without confirming a reversal. Compare only the supplied consecutive deltas;
 never imply a longer slowing streak. A sign change or touch resets the pace
-comparison. Follow the saved momentum definition: v5, v6 and v7 score any rise as bullish
+comparison. Follow the saved momentum definition: v5 and later score any rise as bullish
 and any fall as bearish regardless of sign, including negative/rising and
 positive/falling. Unchanged values earn no point. Older versions require both
 sign and change. When present, momentum_change.movement is authoritative.
-For v5, v6 and v7 RSI, rsi_signal.basis identifies whether the threshold or three-reading
+For v5 and later RSI, rsi_signal.basis identifies whether the threshold or three-reading
 trend earned the point. The current oversold/overbought threshold takes priority;
 only inside the threshold band can consecutive rising/falling RSI readings earn
 a directional point. Do not call a trend-based point oversold or overbought,
 confirmed swing highs/lows, or divergence. Missing trend history is unavailable.
-For v7, rsi_signal.reduced and rsi_signal.proximity are authoritative: a rising
+From v7 onward, rsi_signal.reduced and rsi_signal.proximity are authoritative: a rising
 MA near the overbought threshold or falling MA near the oversold threshold earns
 reduced directional support. This is threshold proximity, not momentum slowdown,
 consolidation or a confirmed reversal. Full threshold points take priority at
@@ -118,7 +118,7 @@ Notes are unverified observations and cannot change results. No invented trades,
 news, lower-timeframe events, buy/sell advice or predictions. The server inserts
 actual session price change and official consensus figures, so explanations
 must contain no numeric values, percentages, dates, clock times, candle IDs,
-number words, newlines or brackets. For v6 and v7, use RSI14 SMA14 for both RSI thresholds and trends, as recorded in
+number words, newlines or brackets. For v6 and later, use RSI14 SMA14 for both RSI thresholds and trends, as recorded in
 rsi_signal.source and the factor evidence. Raw RSI14 is separate context, never
 a replacement for a missing MA. Do not describe raw RSI as extreme based on its
 MA score. v5 uses raw RSI14. Indicator names EMA20, SMA190, RSI14, RSI14 SMA14 and H4

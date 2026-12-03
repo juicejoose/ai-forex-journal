@@ -185,7 +185,7 @@ class StrategyV5JournalTests(ScoredJournalTestCase):
         sent = json.loads(self.ai.call_args.kwargs['input'])
         factors = sent['rule_evaluation']['candles'][0]['factors']
         self.assertEqual((factors[2]['bullish_points'], factors[3]['bearish_points']), (1, .5))
-        self.assertIn('v5, v6 and v7 score any rise as bullish', self.ai.call_args.kwargs['instructions'])
+        self.assertIn('v5 and later score any rise as bullish', self.ai.call_args.kwargs['instructions'])
         self.assertIn('rsi_signal.basis', self.ai.call_args.kwargs['instructions'])
         saved = self.client.post('/journals', json={'generation_id': draft['generation_id'], 'edited_draft': draft['draft'], 'title': 'New strategy'}).json()
         self.client.patch(f"/journals/{saved['id']}", json={'edited_draft': 'My review', 'title': 'Renamed'})

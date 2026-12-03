@@ -87,7 +87,7 @@ class EmaDistanceTests(unittest.TestCase):
             self.assertNotIn('ema_sma_distance', result)
             self.assertNotIn('distance_weighting', rules.rule_set_definition(rule_id)['factors'][1])
         definition = rules.rule_set_definition()
-        self.assertEqual((definition['id'], definition['version'], definition['revision']), ('four_factor_v7', 7, 1))
+        self.assertEqual((definition['id'], definition['version'], definition['revision']), ('four_factor_v8', 8, 1))
         self.assertEqual(definition['factors'][1]['distance_weighting']['pip_size'], 0.0001)
         self.assertIn('do not shrink the alignment denominator', definition['rules'])
         definition['factors'][1]['distance_weighting']['within_points'] = 99
@@ -165,7 +165,7 @@ class EmaDistanceJournalTests(ScoredJournalTestCase):
         profile = self.client.post('/strategy-profiles', json={'name': 'Existing v3', 'rules': 'ignored', 'rule_set_id': 'four_factor_v3'}).json()
         before = copy.deepcopy(profile)
         catalog = self.client.get('/strategy-rule-sets').json()
-        self.assertEqual([item['id'] for item in catalog['items']], ['four_factor_v7'])
+        self.assertEqual([item['id'] for item in catalog['items']], ['four_factor_v8'])
         self.assertEqual(catalog['items'][0]['revision'], 1)
         self.assertEqual(db.fetch_strategy_profile(profile['id']), before)
         changed = self.client.patch(f"/strategy-profiles/{profile['id']}", json={'name': 'Existing v3', 'rules': 'ignored', 'rule_set_id': rules.RULE_SET_ID})

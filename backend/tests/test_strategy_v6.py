@@ -105,7 +105,7 @@ class StrategyV6JournalTests(ScoredJournalTestCase):
         self.assertEqual(sent['market_data']['candles'][0]['indicators']['rsi14_sma14'], 30)
         factor = sent['rule_evaluation']['candles'][0]['factors'][2]
         self.assertEqual((factor['outcome'],factor['rsi_signal']['source']),('bullish','rsi14_sma14'))
-        self.assertIn('v6 and v7, use RSI14 SMA14', self.ai.call_args.kwargs['instructions'])
+        self.assertIn('v6 and later, use RSI14 SMA14', self.ai.call_args.kwargs['instructions'])
         saved = self.client.post('/journals',json={'generation_id':draft['generation_id'],'edited_draft':draft['draft']}).json()
         self.assertEqual(db.fetch_journal(saved['id'])['rule_evaluation'],draft['rule_evaluation'])
         self.assertEqual(self.client.get('/journals').json()['items'][0]['average_net_score'],draft['rule_evaluation']['summary']['net_score'])

@@ -256,6 +256,14 @@ class RangeJournalTests(unittest.TestCase):
         self.assertEqual(draft["entry"]["strategy"], dr.range_rule_definition()["rules"])
         self.assertIn("range_average", self.ai.call_args.kwargs["instructions"])
 
+    def test_explicit_v7_request_uses_the_original_rules_throughout(self):
+        self.entry["rule_set_id"] = "four_factor_v7"
+        expected = dr.evaluate_range_strategy(self.snapshot, "four_factor_v7")
+        self.ai.return_value.output_text = json.dumps(valid_scored_commentary(build_summary_context(self.snapshot, expected)))
+        draft = self.generate()
+        self.assertEqual(draft["rule_evaluation"], expected)
+        self.assertEqual(draft["entry"]["strategy"], expected["rule_set"]["rules"])
+
     def test_invalid_inputs_and_wrong_rule_versions_rejected(self):
         for entry in ({**self.entry, "timeframe": "1h"}, {**self.entry, "pair": "GBPUSD"},
                       {**self.entry, "rule_set_id": "four_factor_v3"}, {**self.entry, "strategy": "Fake rules"},

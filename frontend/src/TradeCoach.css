@@ -1,0 +1,46 @@
+.trade-coach-card {
+  align-self: start;
+  height: 18rem;
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+}
+.coach-card-body { flex: 1; min-height: 0; overflow-y: auto; }
+.coach-card-body:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.coach-refresh-row { display: flex; align-items: center; flex-shrink: 0; gap: .6rem; }
+.coach-refresh-row > button { flex-shrink: 0; }
+.trade-coach-card .coach-excerpt { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; font-size: .76rem; line-height: 1.5; }
+.coach-card-body > button { margin: .4rem .4rem .15rem 0; }
+.trade-page .coach-stale { color: #996000; font-size: .65rem; }
+.coach-dialog { box-sizing: border-box; width: min(58rem,calc(100% - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.2rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 12px; text-align: left; }
+.coach-dialog::backdrop { background: rgb(0 0 0 / 60%); }
+.trade-score-cards .coach-dialog p,.trade-score-cards .coach-dialog li { font-size: .8rem; line-height: 1.55; }
+.trade-score-cards .coach-dialog h4 { font-size: .85rem; margin: .8rem 0 .3rem; }
+.coach-dialog h3 { margin: 0; }
+.coach-hold-context { padding-left: .65rem; border-left: 2px solid var(--border); font-variant-numeric: tabular-nums; }
+.coach-fields { display: grid; gap: 0; margin: .35rem 0 .65rem; padding: 0 .65rem; background: var(--social-bg); border: 1px solid var(--border); border-radius: 6px; }
+.coach-fields > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: .6rem; padding: .32rem 0; font-size: .76rem; }
+.coach-fields > div + div { border-top: 1px solid var(--border); }
+.coach-fields dt { color: var(--text); overflow-wrap: anywhere; }
+.coach-fields dd { margin: 0; color: var(--text-h); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; white-space: pre-wrap; }
+.coach-disclosure { margin-block: .35rem; }
+.coach-disclosure summary { cursor: pointer; overflow-wrap: anywhere; padding-block: .3rem; }
+.coach-disclosure .coach-disclosure { padding-left: .6rem; border-left: 1px solid var(--border); }
+.coach-field-list { list-style: none; margin: .35rem 0; padding: 0; }
+.trade-page .coach-dialog .coach-checkbox { flex-direction: row; align-items: center; min-height: 44px; gap: .6rem; }
+.trade-page .coach-dialog .coach-checkbox input { width: 18px; height: 18px; min-height: 18px; padding: 0; flex-shrink: 0; }
+.coach-zone { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; padding: .7rem; border: 1px solid var(--border); border-radius: 8px; margin: .5rem 0; }
+.coach-zone button { align-self: end; }
+.coach-evidence-list { padding-left: 1.2rem; }
+.coach-evidence-list > li { border-bottom: 1px solid var(--border); padding: .2rem 0; }
+.coach-history { border-block: 1px solid var(--border); padding: .5rem 0; margin: .7rem 0; }
+.coach-history select { max-width: 100%; display: block; margin-top: .4rem; min-height: 44px; background: var(--bg); color: var(--text-h); border: 1px solid var(--border); border-radius: 7px; }
+@media(prefers-color-scheme:dark) { .trade-page .coach-stale { color: #f5c45e; } }
+@media(max-width:600px) { .coach-dialog { padding: .85rem; } .coach-zone { grid-template-columns: minmax(0,1fr); } }
+
+.trade-coach-card .coach-signal { color: var(--text-h); margin: .25rem 0; }
+
+.coach-premise > ul { list-style: none; margin: 0; padding: 0; }
+.coach-premise > ul > li { padding: .55rem 0; border-top: 1px solid var(--border); }
+.coach-premise blockquote { margin: .25rem 0; padding-left: .65rem; border-left: 2px solid var(--accent); white-space: pre-wrap; overflow-wrap: anywhere; }
+.coach-premise p { margin: .25rem 0; }

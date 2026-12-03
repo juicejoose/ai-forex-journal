@@ -55,7 +55,7 @@ function Assessment({ attempt, catalog }) {
   </article>
 }
 
-export default function SetupEvaluator({ active, onBusyChange, onDirtyChange }) {
+export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, onRecordTrade }) {
   const [form, setForm] = useState(freshForm)
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState('')
@@ -243,7 +243,7 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange }) 
     {notice && <p className="se-notice" role="status">{notice}</p>}
     <div className="se-workspace">
       <form className="se-card se-form" onSubmit={capture}>
-        <div className="se-card-heading"><span className="se-step">1</span><h3>Capture the evidence</h3><span className="se-help">Four-factor v7</span></div>
+        <div className="se-card-heading"><span className="se-step">1</span><h3>Capture the evidence</h3><span className="se-help">Four-factor v8</span></div>
         <fieldset disabled={fieldsDisabled}>
           <div className="se-fields">
             <label>Setup name <span className="se-help">(optional)</span>
@@ -313,6 +313,7 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange }) 
     {record && <div className="se-results" ref={resultRef} tabIndex={-1}>
       <div className="se-card">
         <div className="se-card-heading"><span className="se-step">2</span><h3>{snapshot.entry.title || 'Saved setup'}</h3><span className="se-saved">Snapshot saved</span>
+          <button type="button" className="se-primary" disabled={fieldsDisabled} onClick={() => onRecordTrade(record)}>Record trade</button>
           <button type="button" className="se-delete-link" disabled={fieldsDisabled} onClick={event => askDelete({ id: record.id, title: snapshot.entry.title, direction: snapshot.entry.direction, cutoff_at: snapshot.cutoff_at, mode: snapshot.mode }, event.currentTarget)}>Delete setup</button></div>
         <div className="se-snapshot-grid">
           <div><span>Proposed direction</span><strong>{snapshot.entry.direction === 'long' ? 'Long / bullish' : 'Short / bearish'}</strong></div>
@@ -340,7 +341,7 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange }) 
         <details className="se-limitations" open><summary>Missing confirmation &amp; limits</summary><ul>{snapshot.catalog.limitations.map(text => <li key={text}>{text}</li>)}</ul></details>
         <details className="se-help"><summary>All calculated evidence</summary><ul>{snapshot.catalog.facts.map(item => <li key={item.id}>{item.text}</li>)}</ul></details>
       </div>
-      {active && <MarketReview key={record.id} snapshot={chartSnapshot} evaluation={snapshot.rule_evaluation} setupZones={snapshot.zones} />}
+      {active && <MarketReview includeAfter key={record.id} snapshot={chartSnapshot} evaluation={snapshot.rule_evaluation} setupZones={snapshot.zones} />}
     </div>}
     {deleteTarget && <DeleteSetupDialog setup={deleteTarget} pending={Boolean(busy)} error={deleteError}
       onCancel={cancelDelete} onConfirm={confirmDelete} />}

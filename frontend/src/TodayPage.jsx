@@ -4,7 +4,8 @@ import MarketReview from './MarketReview.jsx'
 import JournalView from './JournalView.jsx'
 import { journalEditsSaved } from './journalNames.js'
 import { formatDay } from './journalCalendar.js'
-import { validTodayView, validTodayEvidence, summaryIsBehind, freshTodayView } from './todaySession.js'
+import { validTodayEvidence, summaryIsBehind } from './todaySession.js'
+import useTodayView from './useTodayView.js'
 import './TodayPage.css'
 
 const stamp = value => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(value))
@@ -15,12 +16,8 @@ async function responseData(response, fallback) {
   return data
 }
 
-export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, onSaved }) {
-  const [view, setView] = useState(null)
-  const [reload, setReload] = useState(0)
-  const [fetching, setFetching] = useState(false)
-  const [dataError, setDataError] = useState('')
-  const [now, setNow] = useState(0)
+export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, onSaved, breakdownRef }) {
+  const {view, fetching, dataError, fresh, refresh} = useTodayView(active)
   const [notes, setNotes] = useState('')
   const [preview, setPreview] = useState(null)
   const [saved, setSaved] = useState(null)
@@ -33,37 +30,6 @@ export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, o
   const dirty = preview !== null && !isSaved
   useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
 
-  useEffect(() => {
-    if (!active) return
-    let disposed = false, inFlight = false, controller
-    async function refresh() {
-      if (disposed || inFlight || document.visibilityState === 'hidden') return
-      inFlight = true
-      controller = new AbortController()
-      const timeout = setTimeout(() => controller.abort(), 45000)
-      setFetching(true)
-      try {
-        const response = await fetch(`${API}/today`, { signal: controller.signal, cache: 'no-store' })
-        const data = await responseData(response, 'Could not refresh today’s session.')
-        if (!validTodayView(data)) throw new Error('The server returned an unsupported Today snapshot. Check that the updated backend is running.')
-        if (!disposed) { setView(data); setDataError(''); setNow(Date.now()) }
-      } catch (err) {
-        if (!disposed) setDataError(err.name === 'AbortError' ? 'The refresh timed out. Retry to get current data.' : err.message)
-      } finally {
-        clearTimeout(timeout)
-        inFlight = false
-        if (!disposed) setFetching(false)
-      }
-    }
-    function visibility() { if (document.visibilityState === 'visible') refresh() }
-    refresh()
-    const poll = setInterval(refresh, 60000)
-    const age = setInterval(() => setNow(Date.now()), 10000)
-    document.addEventListener('visibilitychange', visibility)
-    return () => { disposed = true; controller?.abort(); clearInterval(poll); clearInterval(age); document.removeEventListener('visibilitychange', visibility) }
-  }, [active, reload])
-
-  const fresh = freshTodayView(view, now)
   const staleSummary = summaryIsBehind(preview, view)
   function pending(value) { setAction(value); onBusyChange(Boolean(value)) }
   async function generate() {
@@ -97,10 +63,10 @@ export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, o
   return <section id="today-panel" aria-label="Today" hidden={!active} tabIndex={0} className="today-page">
     {active && <>
       <header className="today-heading"><div><h2>Today</h2>
-        <p>EUR/USD · H4 · Four-factor v7</p></div>
-        <button className="jv-button" type="button" onClick={() => setReload(value => value + 1)} disabled={fetching || busy}>{fetching ? 'Refreshing…' : 'Refresh data'}</button>
+        <p>EUR/USD · H4 · Four-factor v8</p></div>
+        <button className="jv-button" type="button" onClick={refresh} disabled={fetching || busy}>{fetching ? 'Refreshing…' : 'Refresh data'}</button>
       </header>
-      {dataError && <p role="alert" className="jv-error">{dataError} {view && 'Showing the last successful snapshot; it may be outdated.'}</p>}
+      {dataError && <p role="alert" className="jv-error" ref={!view ? breakdownRef : undefined} tabIndex={-1}>{dataError} {view && 'Showing the last successful snapshot; it may be outdated.'}</p>}
       {!view && !dataError && <p role="status">Loading today’s session…</p>}
       {view && <>
         <div className="today-window">
@@ -122,11 +88,12 @@ export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, o
               <strong>{slot.candle_id}</strong><span>{clock(slot.open_time)} – {clock(slot.close_time)}</span>
               <span>{slot.status === 'completed' ? 'Completed' : slot.status === 'forming' ? 'Forming · score pending' : 'Upcoming · pending'}</span>
             </li>)}</ol>
-            <p>Checks for completed candles every minute while this page is visible. The backend must be running. AI summaries refresh only when you request them.</p>
+            <p>Refreshes completed candles and the forming chart candle every minute while this page is visible. The backend must be running. AI summaries refresh only when you request them.</p>
           </div>
         </details>
-        {view.market_data ? <MarketReview snapshot={view.market_data} evaluation={view.rule_evaluation} />
-          : <div className="today-empty"><h3>Waiting for the first completed candle</h3><p>The first H4 candle closes at {clock(view.slots[0].close_time)}. Scores and an AI review become available after that close. Previous-session candles provide indicator history only.</p></div>}
+        {!view.market_data && <div className="today-empty"><h3 ref={breakdownRef} tabIndex={-1}>Waiting for the first completed candle</h3><p>The first H4 candle closes at {clock(view.slots[0].close_time)}. Scores and an AI review become available after that close. Previous-session candles provide indicator history only.</p></div>}
+        <MarketReview snapshot={view.market_data ?? {analysis_kind:'intraday', session:{...view.session,start_utc:view.session.start,end_utc:view.session.end}, candles:[]}}
+          evaluation={view.rule_evaluation} guideRuleSet={view.chart_rule_set} breakdownRef={breakdownRef} formingAt={view.slots.some(slot => slot.status === 'forming') ? view.as_of : null} />
       </>}
       <section className="today-ai" aria-labelledby="today-ai-heading"><div><p className="jv-eyebrow">YOUR SESSION REVIEW</p><h3 id="today-ai-heading">Generate when you’re ready</h3>
         <p>The AI receives the completed candles, Python scores, and current coverage. Saving keeps this exact review in Saved journals, labeled with its cutoff.</p></div>
