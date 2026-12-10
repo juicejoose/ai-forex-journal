@@ -128,6 +128,14 @@ def premise_evidence(snapshot, entry_source, entry_zones):
             continue
         add('at_entry', snapshot['trade']['entry_at'], _fill_proximity(zone, fill, previous),
             kind='entry_zone_proximity')
+    for event in snapshot.get('entry_calendar', {}).get('upcoming', []):
+        add('at_entry', snapshot['trade']['entry_at'],
+            f"The calendar available at entry scheduled {event['currency']} {event['title']} for {event['at']}.")
+    for event in snapshot.get('review_calendar', {}).get('recent', []):
+        release = event.get('release')
+        if release and entry_at < datetime.fromisoformat(release['at']):
+            add('since_entry', release['observed_at'], f"{event['title']} was published at {release['at']}. "
+                + (release['result'] or 'The numeric result was unavailable.'))
     return facts
 
 

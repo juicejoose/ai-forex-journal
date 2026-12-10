@@ -5,6 +5,7 @@ import json
 from uuid import uuid4
 import database as db
 import setup_database as sd
+from economic_calendar import read_calendar
 from trade_calculations import entry_context, past_time, utc, trade_outcome, TradeInputError, validate_entry_zone_times
 
 
@@ -155,6 +156,7 @@ def create_trade(entry):
             try: source=sd._snapshot(row)
             except sd.SetupConflict as exc: raise TradeConflict(str(exc)) from None
         context=entry_context(entry,source,now)
+        context["original_entry_calendar"] = read_calendar(con, entry.entry_at)
         if zones:
             inherited = source['snapshot']['zones'] if source else []
             names = [z['label'].casefold() for z in [*inherited, *zones]]

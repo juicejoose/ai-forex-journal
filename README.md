@@ -19,6 +19,14 @@ The frontend uses React and Vite. The backend uses FastAPI and a local SQLite da
 - **Strategy profiles:** save named rule sets, update them, copy their rules into the generation form, or delete a profile after confirmation.
 - **Market evidence:** inspect all six candles, including open/close times, open and close prices, candle change percentage, and indicators. Momentum displays five decimal places.
 
+## Open-trade economic calendar
+
+**Upcoming events** appears beside the AI Coach for open trades. It lists the next seven days from the current time in New York, including FOMC policy announcements, press conferences and minutes, plus ECB policy decisions and press conferences. Event links open the official source. The card reports missing or stale schedule coverage. Trade charts mark calendar events in the recent seven days and upcoming events that already have a matching H4 candle. Select a marked candle for exact times and source links.
+
+The backend reads the Fed’s monthly HTML calendar and the ECB Governing Council calendar. ECB times use the published Frankfurt timetable and local daylight-saving rules. The central banks’ RSS feeds identify published decisions. A numeric rate is shown only when the official release contains a recognized result. The card checks the backend every minute while the Trades page is visible with an open trade or entry form. Schedule downloads are cached for four hours and decision feeds for ten minutes. Opening a coach review also checks the cache. No calendar API key or background service is required.
+
+Timestamped observations are retained in SQLite. A review freezes the calendar available at its cutoff and uses only observations captured by the recorded entry time for entry evidence. Coverage starts when the app first checks a source. An unavailable calendar still permits trade scoring and review.
+
 ## Open-trade AI coach
 
 The **AI Coach** card sits beside the entry and full-trade score cards. Open a trade and choose **Review trade**, optionally add current observations or review-only support/resistance zones, then submit. Every click requests one AI review; chart polling and reopening history never call OpenAI. **Refresh coach** creates a new review with a new cutoff. Closed trades retain earlier reviews but cannot request new open-trade opinions. If an exit is entered retrospectively before a review's cutoff, that review is labeled post-exit context.

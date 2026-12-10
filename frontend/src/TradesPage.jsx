@@ -4,6 +4,7 @@ import { setupTime, setupPageOffset } from './setupEvaluation.js'
 import TradeEditDialog, { TradeEditHistory } from './TradeEditDialog.jsx'
 import TradeEntryChart from './TradeEntryChart.jsx'
 import TradeEntryFields from './TradeEntryFields.jsx'
+import useTradeCalendar from './useTradeCalendar.js'
 import TradeTimeline from './TradeTimeline.jsx'
 import TradeDuration from './TradeDuration.jsx'
 import DeleteTradeDialog from './DeleteTradeDialog.jsx'
@@ -30,6 +31,7 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
   const [creating, setCreating] = useState(Boolean(seed))
   const [entryDirty, setEntryDirty] = useState(Boolean(seed))
   const [record, setRecord] = useState(null)
+  const calendar = useTradeCalendar(active && (creating || record?.status === 'open'))
   const [livePrice, setLivePrice] = useState(null)
   const [exit, setExit] = useState(blankExit)
   const [review, setReview] = useState(neutralReview)
@@ -187,7 +189,7 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
   function startNew() {
     if (entryDirty && !window.confirm('Replace the unsaved entry form?')) return
     setEntrySession(value=>value+1); setForm(blankTrade()); setLinkedSetup(null); setEntryDirty(false); setCreating(true); setError(''); setMessage('')
-    requestAnimationFrame(() => document.getElementById('trade-entry-title')?.focus())
+    requestAnimationFrame(() => document.getElementById('trade-entry-form')?.focus())
   }
   function cancelEntry() {
     if (entryDirty && !window.confirm('Discard this unsaved entry form?')) return
@@ -204,13 +206,10 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
       <button type="button" className="trade-primary" disabled={waiting} onClick={startNew}>Record trade</button></header>
     {error && <p ref={errorRef} className="trade-error" role="alert">{error}</p>}
     {(busy || message) && <p className="trade-notice" role="status">{busy || message}</p>}
-    {creating && <section className="trade-card trade-entry-form">
-      <h3 id="trade-entry-title" tabIndex={-1}>Record an entry</h3>
-      <p className="trade-help">Enter actual execution details. You can correct trade details later using Edit trade.</p>
-      {linkedSetup ? <div className="trade-notice"><strong>Linked setup: {linkedSetup.snapshot.entry.title || 'Saved setup'}</strong><p>Evidence cutoff: {setupTime(linkedSetup.snapshot.cutoff_at)}. It must be at or before your entry time.</p>
+    {creating && <section id="trade-entry-form" className="trade-card trade-entry-form" aria-label="Record trade" tabIndex={-1}>
+      {linkedSetup && <div className="trade-notice"><strong>Linked setup: {linkedSetup.snapshot.entry.title || 'Saved setup'}</strong><p>Evidence cutoff: {setupTime(linkedSetup.snapshot.cutoff_at)}. It must be at or before your entry time.</p>
         {linkedSetup.snapshot.trade_plan && <p>Planned prices were copied into this form. Verify the actual entry fill and the initial stop and target you used.</p>}
-        <button type="button" disabled={waiting} onClick={() => { setLinkedSetup(null); edit({ setupId: null }) }}>Remove setup link</button></div>
-        : <p className="trade-help">Manual entry: after saving, you can reconstruct market evidence at entry. To preserve an existing setup instead, open it and choose Record trade.</p>}
+        <button type="button" disabled={waiting} onClick={() => { setLinkedSetup(null); edit({ setupId: null }) }}>Remove setup link</button></div>}
       <div className="trade-entry-layout">
       <TradeEntryChart guideRuleSet={currentRuleSet} key={entrySession} active={active} form={form} onEdit={edit} disabled={waiting} cutoff={linkedSetup?.snapshot.cutoff_at} linkedZones={linkedSetup?.snapshot.zones} />
       <form className="trade-form" onSubmit={create}><fieldset disabled={waiting}><div className="trade-fields">
@@ -252,7 +251,7 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
           </dl>
           <TradeEditHistory edits={record.edits} />
         </section>
-        <TradeTimeline key={`${record.id}:${record.revision}:${record.exit?.exit_at ?? 'open'}`} record={record} active={active} onCoachBusyChange={setCoachBusy} onCoachDirtyChange={setCoachDirty} onPriceResult={setLivePrice} onOpenTodayBreakdown={onOpenTodayBreakdown}>
+        <TradeTimeline calendar={calendar} key={`${record.id}:${record.revision}:${record.exit?.exit_at ?? 'open'}`} record={record} active={active} onCoachBusyChange={setCoachBusy} onCoachDirtyChange={setCoachDirty} onPriceResult={setLivePrice} onOpenTodayBreakdown={onOpenTodayBreakdown}>
           <details className="trade-card"><summary>{record.status === 'open' ? 'Record a full exit' : 'Recorded outcome'} <span aria-hidden="true">🏁</span></summary>
             {record.status === 'open' ? <form className="trade-form" onSubmit={close}><p className="trade-help">One full exit per trade. Enter your actual exit fill; price touching a chart level does not close this record. You can correct a saved exit using Edit trade.</p><fieldset disabled={waiting}><div className="trade-fields">
               <label>Actual exit price<input required inputMode="decimal" value={exit.price} onChange={e => setExit({ ...exit, price: e.target.value })} /></label>

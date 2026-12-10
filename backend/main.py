@@ -37,6 +37,7 @@ from trade_database import init_trade_db
 from trade_api import router as trade_router
 from trade_coach_api import coach_router
 from chart_context import router as chart_router
+from economic_calendar import router as calendar_router, init_calendar
 
 load_dotenv(Path(__file__).with_name(".env"))
 
@@ -48,6 +49,7 @@ async def lifespan(app: FastAPI):
     init_db()
     init_range_db()
     init_setup_db()
+    init_calendar()
     init_trade_db()
     yield
 
@@ -57,6 +59,7 @@ app.include_router(setup_router(lambda: client))
 app.include_router(trade_router)
 app.include_router(coach_router(lambda: client))
 app.include_router(chart_router)
+app.include_router(calendar_router)
 
 app.add_middleware(
     CORSMiddleware,

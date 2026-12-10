@@ -5,6 +5,14 @@ export const entryChartFields = {
   stopLoss: 'Initial stop', takeProfit: 'Initial target',
 }
 
+export function entryChartPosition(candles, entryAt, now = Date.now()) {
+  const at = chartTime(entryAt)
+  if (at === null || at * 1000 > now || at < Date.UTC(2000, 0, 1) / 1000) return null
+  const candle = candles.find(row => chartTime(row.open_time) <= at && at < chartTime(row.close_time))
+  const outside = !candles.length || at < chartTime(candles[0].open_time) || at >= chartTime(candles.at(-1).close_time)
+  return { at, time: chartTime(candle?.open_time), outside }
+}
+
 export function entryChartWindow(context, at) {
   const boundary = context?.before_at
   if (!validChartContext(context,boundary,boundary)) throw new Error('The entry chart data could not be validated.')

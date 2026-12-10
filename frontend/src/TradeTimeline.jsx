@@ -4,6 +4,7 @@ import { API } from './api.js'
 import { chartStamp, chartTime } from './marketChartData.js'
 import TradeSessionScore, { TradeSessionEvidence } from './TradeSessionScore.jsx'
 import useTodayView from './useTodayView.js'
+import TradeEventCard from './TradeEventCard.jsx'
 import TradeCoach from './TradeCoach.jsx'
 import useTradeScores from './useTradeScores.js'
 import { TradeScoreCards,TradeScoreDetails } from './TradeScores.jsx'
@@ -12,7 +13,7 @@ import { validTradeTimeline,timelinePriceResult } from './tradeTimeline.js'
 const MarketChart = lazy(() => import('./MarketChart.jsx'))
 const stamp = value => chartStamp(chartTime(value))
 
-export default function TradeTimeline({ record, active, onPriceResult, onCoachBusyChange, onCoachDirtyChange, onOpenTodayBreakdown, children }) {
+export default function TradeTimeline({ record, active, calendar, onPriceResult, onCoachBusyChange, onCoachDirtyChange, onOpenTodayBreakdown, children }) {
   const zones = useMemo(() => chartZones(savedTradeZones(record.context)), [record.context])
   const scores=useTradeScores(record,active)
   const priceCallback=useRef(onPriceResult)
@@ -77,6 +78,7 @@ export default function TradeTimeline({ record, active, onPriceResult, onCoachBu
     {!view && !error && <p role="status">Loading the trade’s candles and indicators…</p>}
     <TradeScoreCards scores={scores} record={record} evidenceIds={evidenceIds} onShowEvidence={showEvidence}
       sessionCard={isOpen && <TradeSessionScore session={session} evidenceId={evidenceIds.session} onShowEvidence={()=>showEvidence('session')} />}
+      eventCard={isOpen && <TradeEventCard calendar={calendar} />}
       coach={<TradeCoach record={record} active={active} latestClose={scores.error ? null : scores.value?.full_trade?.data_through ?? scores.value?.entry_score?.data_through} onBusyChange={onCoachBusyChange} onDirtyChange={onCoachDirtyChange} />}>
       {children}
     </TradeScoreCards>
@@ -89,7 +91,7 @@ export default function TradeTimeline({ record, active, onPriceResult, onCoachBu
       </div>
       {view.coverage.missing_candle_count > 0 && <p className="trade-error" role="status">{view.coverage.missing_candle_count} scheduled H4 candle(s) unavailable. See chart details below.</p>}
       {!view.candles.length && <p className="trade-help">No candle is available from entry onward yet. Showing earlier context.</p>}
-      <Suspense fallback={<p role="status">Loading chart…</p>}><MarketChart snapshot={view} guideRuleSet={scores.value?.rule_set} selectedTime={selected} onSelect={setSelected} draftZones={zones} tradeTimeline /></Suspense>
+      <Suspense fallback={<p role="status">Loading chart…</p>}><MarketChart snapshot={view} guideRuleSet={scores.value?.rule_set} selectedTime={selected} onSelect={setSelected} draftZones={zones} calendar={isOpen ? calendar.data : null} tradeTimeline /></Suspense>
       <details className="trade-chart-details"><summary>Chart details & timing</summary>
         <dl className="trade-metrics">{view.events.map(event => <div key={event.kind}><dt>{event.kind === 'entry' ? 'Entry' : 'Exit'} · actual fill</dt><dd>{event.price}<small>{stamp(event.at)}</small></dd></div>)}</dl>
         <p className="trade-help">Arrows mark the H4 candles containing each fill. Exact fill times are shown here and in the trade overview. Midpoint prices may differ from your broker fills. A full entry candle may include prices from before entry.</p>

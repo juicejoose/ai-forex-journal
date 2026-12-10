@@ -28,6 +28,12 @@ export const signedScore = value => Number.isFinite(value) ? `${value>0 ? '+' : 
 export const scoreDirection = value => ({bullish:'Bullish',bearish:'Bearish',mixed:'Mixed',neutral:'Neutral',insufficient_data:'Unavailable'}[value] ?? 'Unavailable')
 export const scoreDirectionColor = direction => ({ bullish: 'trade-positive', bearish: 'trade-negative' }[direction])
 
+export function netScoreChange(current, previous) {
+  if (current?.direction === 'insufficient_data' || previous?.direction === 'insufficient_data' ||
+      !Number.isFinite(current?.net_score) || !Number.isFinite(previous?.net_score)) return null
+  return current.net_score - previous.net_score
+}
+
 export function sessionScoreReadout(view) {
   const count = view.session.candle_count
   const summary = view.rule_evaluation?.summary

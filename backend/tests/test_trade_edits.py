@@ -34,6 +34,7 @@ class TradeEditTests(unittest.TestCase):
         Clock.value = NOW
         self.enterContext(patch.object(trade_scores, 'datetime', Clock))
         self.enterContext(patch.object(trade_coach_market, 'datetime', Clock))
+        self.enterContext(patch('trade_coach_market.refresh_calendar'))
         self.market = self.enterContext(patch.object(md, '_fetch_candles', side_effect=provider(NOW)))
         self.enterContext(patch('setup_market.fetch_quote', side_effect=md.MarketDataError('Offline')))
         self.ai = self.enterContext(patch.object(main.client.responses, 'create', side_effect=lambda **args:

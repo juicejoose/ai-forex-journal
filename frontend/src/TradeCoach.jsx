@@ -162,7 +162,7 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
     </div>}
     <dialog ref={dialog} className="coach-dialog" onCancel={event=>{event.preventDefault();closeDialog()}} aria-label="AI coach review">
       <header className="trade-row"><div><h3>AI Coach · {record.entry.title || 'EUR/USD trade'}</h3><p className="trade-help">Technical second opinion · {record.entry.direction} · manual decisions</p></div><button type="button" onClick={closeDialog}>Close</button></header>
-      <p className="trade-help">Submitting Review trade requests a paid AI review. Chart refreshes never call the coach. Notes and zones are sent with the trade evidence; no external news is retrieved.</p>
+      <p className="trade-help">Submitting Review trade requests a paid AI review. Chart refreshes never call the coach. Notes and zones are sent with the trade evidence; the coach also receives the saved central-bank calendar at entry and at review.</p>
       {error && <p className="trade-error" role="alert">{error}</p>}{notice && <p className="trade-notice" role="status">{notice}</p>}
       {isOpen && <details ref={editor}><summary>Review inputs {dirty ? '· unsaved changes' : ''}</summary>
         <form onSubmit={generate} className="trade-form"><fieldset disabled={generating || running}>

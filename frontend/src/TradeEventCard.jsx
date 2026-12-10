@@ -1,0 +1,22 @@
+import { chartStamp, chartTime } from './marketChartData.js'
+import './TradeEventCard.css'
+
+export default function TradeEventCard({calendar}) {
+  const {data,error} = calendar
+  const sources = data?.sources.filter(s=>s.scope === 'schedule' && s.in_window) ?? []
+  const allAvailable = sources.length > 0 && sources.every(s=>s.status === 'current')
+  const checks = sources.map(s=>chartTime(s.checked_at)).filter(Number.isFinite)
+  const gaps = sources.filter(s=>s.status !== 'current')
+  const events = data?.upcoming ?? []
+  return <section className="trade-event-card" aria-label="Upcoming economic events">
+    <h4>Upcoming events</h4><p className="trade-help">Next 7 days · Fed &amp; ECB</p>
+    {error && <p role="status">{error} {data && 'Showing the last calendar received.'}</p>}
+    {!data && !error && <p role="status">Loading calendar…</p>}
+    {events.length > 0 && <table><thead><tr><th scope="col">New York time</th><th scope="col">Currency</th><th scope="col">Event</th></tr></thead>
+      <tbody>{events.map(e=><tr key={e.at+e.title}><td><time dateTime={e.at}>{chartStamp(chartTime(e.at))}</time></td>
+        <td>{e.currency}</td><td><a href={e.url} target="_blank" rel="noreferrer">{e.title}</a></td></tr>)}</tbody></table>}
+    {data && !events.length && <p>{allAvailable && !error ? 'No events scheduled in the next 7 days.' : 'No upcoming events in the available data.'}</p>}
+    {gaps.map(s=><p className="trade-help" key={s.source}>{s.source.includes('ecb.europa.eu') ? 'ECB' : 'Fed'} calendar {s.status}{s.checked_at && ' · last verified '+chartStamp(chartTime(s.checked_at))}.</p>)}
+    {checks.length > 0 && <small>Oldest schedule check · {chartStamp(Math.min(...checks))}</small>}
+  </section>
+}

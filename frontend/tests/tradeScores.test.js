@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { validTradeScores,sessionScoreReadout,scoreNumber,signedScore,scoreDirection } from '../src/tradeScores.js'
+import { validTradeScores,sessionScoreReadout,scoreNumber,signedScore,scoreDirection,netScoreChange } from '../src/tradeScores.js'
 
 const entryAt='2026-11-09T15:00:00Z', exitAt='2026-11-09T20:00:00Z'
 const record=()=>({id:'trade',status:'closed',entry:{entry_at:entryAt,direction:'long'},exit:{exit_at:exitAt}})
@@ -72,6 +72,19 @@ test('no completed closes is valid; missing scores display differently from zero
   assert.equal(scoreNumber(0),'0.00');assert.equal(signedScore(0),'0.00')
   assert.equal(signedScore(0.5),'+0.50');assert.equal(signedScore(-1.25),'-1.25')
   assert.equal(scoreDirection('bearish'),'Bearish');assert.equal(scoreDirection('insufficient_data'),'Unavailable')
+})
+
+test('net change compares consecutive market scores and excludes incomplete subtotals',()=>{
+  const prior = {direction:'bearish',net_score:-3}
+  const current = {direction:'bearish',net_score:-1.5}
+  assert.equal(netScoreChange(current,prior),1.5)
+  assert.equal(netScoreChange(prior,current),-1.5)
+  assert.equal(netScoreChange(current,current),0)
+  assert.equal(netScoreChange({direction:'bullish',net_score:2},current),3.5)
+  for (const missing of [null, {net_score:null}, {direction:'insufficient_data',net_score:1}]) {
+    assert.equal(netScoreChange(current,missing),null)
+    assert.equal(netScoreChange(missing,current),null)
+  }
 })
 
 test('the session card shows the Python market average across all session closes',()=>{
