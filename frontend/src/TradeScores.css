@@ -4,13 +4,14 @@
   display: grid;
   grid-template-columns: minmax(0, var(--score-width, 2fr)) minmax(0, 3fr);
   grid-template-rows: max-content 1fr;
-  align-items: start;
+  align-items: stretch;
   gap: .5rem;
 }
 .trade-score-cards:has(.trade-session-score) { --score-width: 3fr; --score-columns: 3; }
 .trade-score-strip { display: grid; grid-template-columns: repeat(var(--score-columns), minmax(0, 1fr)); grid-auto-rows: 1fr; gap: .5rem; }
 .trade-score-strip > div, .trade-score-cards > .trade-coach-card { border: 1px solid var(--border); border-radius: 8px; padding: .45rem .6rem; background: var(--social-bg); min-width: 0; }
-.trade-record-panels { grid-column: 1 / -2; grid-row: 2; display: grid; gap: .5rem; min-width: 0; }
+.trade-record-panels { grid-column: 1 / -2; grid-row: 2; display: grid; align-content: space-between; gap: .5rem; min-width: 0; }
+.trade-score-cards > :is(.trade-event-card, .trade-coach-card) { align-self: start; height: 18rem; }
 .trade-score-cards > .trade-coach-card { grid-column: -2 / -1; grid-row: 1 / 3; padding: .65rem .85rem; }
 @container trade-scores (max-width: 52rem) {
   .trade-score-cards { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
@@ -36,8 +37,7 @@
 .trade-score-cards > div strong { display: block; font-size: .95rem; font-variant-numeric: tabular-nums; }
 .trade-score-cards > div p { margin: .2rem 0; font-size: .65rem; }
 .trade-score-cards > div small { font-size: .6rem; color: var(--text); }
-.trade-page .trade-score-footnote { margin: .35rem 0 0; font-size: .59rem; }
-.trade-score-details { border-top: 1px solid var(--border); margin-top: .5rem; }
+.trade-score-details, .trade-chart-details + .trade-chart-details { border-top: 1px solid var(--border); margin-top: .5rem; }
 .trade-score-details summary { color: var(--text-h); font-size: .72rem; }
 .trade-score-table { overflow-x: auto; margin: .7rem 0; border: 1px solid var(--border); border-radius: 8px; }
 .trade-score-table:focus-visible { outline: 2px solid var(--accent); }

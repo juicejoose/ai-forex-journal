@@ -1,5 +1,26 @@
+import { localInputTime } from './setupDrawing.js'
+
+export function tradeZoneGroups(context) {
+  return {
+    setup: context?.setup?.snapshot?.zones ?? [],
+    entry: context?.entry_zones ?? [],
+    edits: context?.review_zones ?? [],
+  }
+}
+
+export function entryTradeZones(context) {
+  const {setup, entry} = tradeZoneGroups(context)
+  return [...setup, ...entry]
+}
+
 export function savedTradeZones(context) {
-  return [...(context?.setup?.snapshot?.zones ?? []), ...(context?.entry_zones ?? [])]
+  return Object.values(tradeZoneGroups(context)).flat()
+}
+
+export function zoneDrafts(zones) {
+  return zones.map(zone=>({key:crypto.randomUUID(), label:zone.label, kind:zone.kind,
+    lower:String(zone.lower), upper:String(zone.upper), timeframe:zone.timeframe,
+    originAt:zone.origin_at ? localInputTime(zone.origin_at) : '', original:zone}))
 }
 
 export function chartZones(zones) {

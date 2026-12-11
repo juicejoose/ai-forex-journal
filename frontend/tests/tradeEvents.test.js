@@ -1,0 +1,26 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {eventsByCandle,validCalendar} from '../src/tradeEvents.js'
+const event = {at:'2026-12-09T19:00:00Z',currency:'USD',title:'FOMC rate decision',url:'https://www.federalreserve.gov/calendar'}
+const conference = {...event,title:'FOMC press conference',at:'2026-12-09T19:30:00Z'}
+const data = {as_of:'2026-12-09T18:50:00Z',until:'2026-12-16T18:50:00Z',upcoming:[event,conference],recent:[],
+  sources:[{scope:'schedule',in_window:true,status:'current',source:event.url}]}
+
+test('only official events and release links enter a calendar view',()=>{
+  assert.equal(validCalendar(data),true)
+  assert.equal(validCalendar({...data,upcoming:[{...event,url:'https://example.org/'}]}),false)
+  assert.equal(validCalendar({...data,recent:[{...event,release:{at:event.at,url:'https://example.org/'}}]}),false)
+  const bls = {...event, title:'U.S. Consumer Price Index (CPI)', url:'https://www.bls.gov/schedule/news_release/cpi.htm'}
+  assert.equal(validCalendar({...data,upcoming:[bls]}),true)
+  assert.equal(validCalendar({...data,recent:[{...bls,url:'https://www.bls.gov.example.org/cpi'}]}),false)
+  assert.equal(validCalendar(null),false)
+})
+
+test('events share their actual H4 candle including the forming candle and never move across a gap',()=>{
+  const time=Date.parse('2026-12-09T18:00Z')/1000
+  const row={time,candle:{close_time:'2026-12-09T22:00Z',complete:false}}
+  const outside={...event,at:row.candle.close_time}
+  const events=eventsByCandle({...data,upcoming:[event,conference,outside]},[row])
+  assert.deepEqual([...events],[[time,[event,conference]]])
+  assert.equal(eventsByCandle(null,[row]).size,0)
+})

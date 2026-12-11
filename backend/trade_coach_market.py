@@ -14,6 +14,8 @@ from trade_analysis import latest_scheduled_close
 from zone_history import analyze_zone_history, VERSION as HISTORY_VERSION
 from zone_patterns import analyze_zone_patterns, VERSION as PATTERN_VERSION
 from trade_premise import premise_evidence
+from economic_calendar import read_calendar, refresh_calendar
+from database import get_connection
 
 VERSION='trade_coach_evidence_v4'
 
@@ -25,6 +27,7 @@ def build_snapshot(identifier,request):
     if saved is None:
         record=trades.analyze_trade(identifier,TradeAnalysisInput(request_id=uuid4(),source='entry_time'))
         saved=next(a for a in record['strategy_analyses'] if a['source']=='entry_time')
+    refresh_calendar()
     raw_quote=None
     try: raw_quote=market.fetch_quote()
     except md.MarketDataError: pass
@@ -45,15 +48,20 @@ def build_snapshot(identifier,request):
     entry_zones = [SetupZone(**{k: z[k] for k in SetupZone.model_fields if k in z})
                    for z in [*linked, *manual]]
     if request.zones is None:
-        zone_inputs = entry_zones
+        saved_review_zones = [SetupZone(**zone) for zone in record['context'].get('review_zones', [])]
+        zone_inputs = entry_zones + saved_review_zones
         zone_source = 'saved_entry_setup'
         if manual:
             zone_source = 'setup_and_trade_entry_zones' if linked else 'trade_entry_zones'
+        if saved_review_zones:
+            zone_source = 'saved_trade_zones'
     else: zone_inputs=request.zones;zone_source='review_annotations'
     if any((z.origin_at and z.origin_at>cutoff) or (z.observed_at and z.observed_at>cutoff) for z in zone_inputs):
         raise md.MarketDataError('Zone observation and origin times cannot be after the review cutoff.',422)
     zones=market.zone_evidence(zone_inputs,reference,last)
-    for zone in zones:
+    for index, zone in enumerate(zones):
+        if zone_source == 'saved_trade_zones':
+            zone['provenance'] = 'trade_edit' if index >= len(entry_zones) else 'entry_record'
         zone['history']=analyze_zone_history(zone,source,cutoff)
         zone['patterns']=analyze_zone_patterns(zone,source,cutoff,zone['history'])
     entry=record['entry'];sign=1 if entry['direction']=='long' else -1
@@ -82,5 +90,11 @@ def build_snapshot(identifier,request):
             'initial_levels':levels,'directional_net_change':delta,'factor_changes':changes,
             'zones':zones,'zone_source':zone_source,'zone_history_version':HISTORY_VERSION,'zone_pattern_version':PATTERN_VERSION,
             'review_observations':request.observations,'annotation_provenance':'user_input_at_review_not_entry'}
+    entry_time = datetime.fromisoformat(entry['entry_at'])
+    with get_connection() as con:
+        original_calendar = record['context'].get('original_entry_calendar')
+        snapshot['entry_calendar'] = (original_calendar if original_calendar and
+            datetime.fromisoformat(original_calendar['as_of']) == entry_time else read_calendar(con, entry_time))
+        snapshot['review_calendar'] = read_calendar(con, cutoff)
     snapshot['premise_evidence'] = premise_evidence(snapshot, saved['analysis']['reconstructed_snapshot']['source_candles'], entry_zones)
     return snapshot

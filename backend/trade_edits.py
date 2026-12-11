@@ -10,6 +10,13 @@ from trade_calculations import TradeInputError, entry_context, past_time, trade_
 
 
 def migrate(con):
+    _migrate_revisions(con)
+    if not con.execute('SELECT 1 FROM trade_schema_migrations WHERE version=7').fetchone():
+        con.execute('ALTER TABLE trade_edits ADD COLUMN review_zones_json TEXT')
+        con.execute('INSERT INTO trade_schema_migrations VALUES (7,?)', (datetime.now(timezone.utc).isoformat(),))
+
+
+def _migrate_revisions(con):
     if con.execute('SELECT 1 FROM trade_schema_migrations WHERE version=6').fetchone():
         return
     con.execute('''CREATE TABLE trade_edits (
@@ -46,6 +53,8 @@ def apply_latest(con, record, context, detail):
         return
     entry = json.loads(row['entry_json'])
     context['timing'] = row['timing']
+    if row['review_zones_json']:
+        context['review_zones'] = json.loads(row['review_zones_json'])
     if trades._hash(entry,context) != row['evidence_hash']:
         raise trades.TradeConflict('The corrected trade evidence failed its integrity check.')
     exit_values = json.loads(row['exit_json']) if row['exit_json'] else record['exit']
@@ -62,7 +71,8 @@ def apply_latest(con, record, context, detail):
 def save_edit(identifier, edit):
     now = datetime.now(timezone.utc)
     trade_id = str(identifier)
-    request = canonical(edit.model_dump(mode='json',exclude={'request_id'}))
+    excluded = {'request_id'} if edit.review_zones is not None else {'request_id', 'review_zones'}
+    request = canonical(edit.model_dump(mode='json', exclude=excluded))
     with db.get_connection(write=True) as con:
         record = trades._record(con,trade_id)
         previous = con.execute('SELECT trade_id,request_json FROM trade_edits WHERE request_id=?',
@@ -86,20 +96,41 @@ def save_edit(identifier, edit):
         changes = {key:{'before':old.get(key),'after':value}
                    for old,new in [(record['entry'],entry),(record['exit'] or {},exit_values or {})]
                    for key,value in new.items() if old.get(key)!=value}
-        if not changes:
-            raise TradeInputError('No trade details changed.')
         source = record['context']['setup']
         context = dict(record['context'])
+        if edit.review_zones is not None:
+            original_zones = [*(source['snapshot']['zones'] if source else []), *context.get('entry_zones', [])]
+            labels = [zone['label'].casefold() for zone in original_zones]
+            labels.extend(zone.label.casefold() for zone in edit.review_zones)
+            if len(labels) > 8 or len(set(labels)) != len(labels):
+                raise TradeInputError('Use at most eight distinctly named zones including the original zones.')
+            for zone in edit.review_zones:
+                if any(stamp and stamp > now for stamp in (zone.origin_at, zone.observed_at)):
+                    raise TradeInputError('A zone origin or observation cannot be in the future.')
+            zones = [zone.model_dump(mode='json') for zone in edit.review_zones]
+            previous_zones = context.get('review_zones', [])
+            if zones != previous_zones:
+                changes['review_zones'] = {'before': previous_zones, 'after': zones}
+                if zones:
+                    context['review_zones'] = zones
+                else:
+                    context.pop('review_zones', None)
+        if not changes:
+            raise TradeInputError('No trade details changed.')
         if 'entry_at' in changes:
             validate_entry_zone_times(context.get('entry_zones', []), edit.entry.entry_at)
             if source:
                 context['timing'] = entry_context(edit.entry,source,now)['timing']
         evidence_hash = trades._hash(entry,context)
         edit_id = str(uuid4())
-        con.execute('INSERT INTO trade_edits VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+        con.execute('''INSERT INTO trade_edits
+                    (id, trade_id, revision, request_id, request_json, entry_json, exit_json, entry_at,
+                     timing, evidence_hash, changes_json, created_at, review_zones_json)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)''',
                     (edit_id,trade_id,record['revision']+1,str(edit.request_id),request,canonical(entry),
                      canonical(exit_values) if exit_values else None,entry['entry_at'],context['timing'],
-                     evidence_hash,canonical(changes),now.isoformat()))
+                     evidence_hash,canonical(changes),now.isoformat(),
+                     canonical(context['review_zones']) if context.get('review_zones') else None))
         con.execute("""UPDATE trade_coach_reviews SET status='failed',updated_at=?,error_message=?
                        WHERE trade_id=? AND status IN ('capturing','pending')""",
                     (now.isoformat(),'The trade was edited during this review. Request a review of the corrected trade.',trade_id))

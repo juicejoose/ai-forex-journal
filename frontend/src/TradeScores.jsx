@@ -15,7 +15,7 @@ function TradeEntryNotes({ record }) {
   </details>
 }
 
-export function TradeScoreCards({scores,record,evidenceIds,onShowEvidence,sessionCard,coach,children}) {
+export function TradeScoreCards({scores,record,evidenceIds,onShowEvidence,sessionCard,eventCard,coach,children}) {
   const {value,error,loading,refresh}=scores
   const entry=value?.entry_score.summary, full=value?.full_trade.summary
   const directionColor = scoreDirectionColor(full?.direction)
@@ -36,8 +36,9 @@ export function TradeScoreCards({scores,record,evidenceIds,onShowEvidence,sessio
         <TradeEntryNotes record={record} />
         {children}
       </section>
+      {eventCard}
       {coach}
-    </div>{value && <p className="trade-score-footnote">Four-factor v{value.rule_set.version}{value.rule_set.revision!=null && ` · revision ${value.rule_set.revision}`} · Rule alignment, not profit or win probability.{loading ? ' Updating…' : value.saved_at ? ' Full-trade score saved.' : value.full_trade.error ? ' Entry score remains saved.' : ' Average updates after completed H4 closes.'}</p>}
+    </div>
   </div>
 }
 
@@ -45,6 +46,7 @@ export function TradeScoreDetails({value,entryRef,fullRef,evidenceIds}) {
   if(!value) return null
   const full=value.full_trade, entry=value.entry_score
   return <details className="trade-score-details"><summary>Entry & full-trade score evidence</summary>
+    <p className="trade-help">Four-factor v{value.rule_set.version}{value.rule_set.revision != null && ` · revision ${value.rule_set.revision}`} · Scores measure alignment with your strategy.</p>
     <h4 className="trade-score-evidence-heading" id={evidenceIds.entry} ref={entryRef} tabIndex={-1}>Entry score evidence</h4>
     <p className="trade-help">Entry score uses only the H4 candle completed at {setupTime(entry.data_through)}, before or exactly at your entry ({setupTime(value.entry_at)}). It is a saved retrospective reconstruction, not proof of what you knew then.</p>
     {!entry.covers_latest_scheduled_close && <p className="trade-error">Entry evidence is older than the latest scheduled H4 close ({setupTime(entry.latest_scheduled_close)}).</p>}
@@ -63,7 +65,8 @@ export function TradeScoreDetails({value,entryRef,fullRef,evidenceIds}) {
     {!full.summary.candle_count && <p className="trade-help">No H4 candle closed during this trade interval. Its full-trade score is unavailable, not zero.</p>}
     <p className="trade-help">Forming candles, preceding chart history and post-exit review candles receive no points in this average. Missing inputs withhold the score. {value.saved_at ? `Final score saved ${setupTime(value.saved_at)}; reopening uses that snapshot.` : `Trade-to-date calculation checked ${setupTime(value.as_of)}.`}</p>
     {full.candles.length > 0 && <TradeCandleScoreTable label="Full-trade candle scores"
-      caption="All completed candles included in the trade average" candles={full.candles} />}
+      caption="Net change compares each H4 score with the previous close. The first row uses the entry score."
+      candles={full.candles} entryScore={entry} />}
     </>}
   </details>
 }

@@ -1,5 +1,4 @@
-import { savedTradeZones, zoneInputs } from './tradeZones.js'
-import { localInputTime } from './setupDrawing.js'
+import { savedTradeZones, zoneDrafts, zoneInputs } from './tradeZones.js'
 import { signedScore } from './tradeScores.js'
 
 export const coachLabels={supported:'Supports your trade',mixed:'Mixed support',contradicted:'Opposes your trade',insufficient_evidence:'Insufficient evidence'}
@@ -60,7 +59,7 @@ export function coachReadoutLabels(snapshot) {
 }
 export const runningReview = value => ['capturing','pending'].includes(value?.status)
 export function coachZones(record) {
-  return savedTradeZones(record.context).map(z=>({key:crypto.randomUUID(),label:z.label,kind:z.kind,lower:String(z.lower),upper:String(z.upper),timeframe:z.timeframe,originAt:z.origin_at ? localInputTime(z.origin_at) : ''}))
+  return zoneDrafts(savedTradeZones(record.context))
 }
 export function coachRequest(form,now=Date.now()) {
   if (form.observations.length>5000) throw new Error('Keep review notes within 5,000 characters.')

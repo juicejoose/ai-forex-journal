@@ -1,9 +1,10 @@
+import TradeZoneFields from './TradeZoneFields.jsx'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { API } from './api.js'
 import { chartTime } from './marketChartData.js'
 import { drawnZone, localInputTime } from './setupDrawing.js'
 import { chartZones } from './tradeZones.js'
-import { entryChartFields, entryChartWindow, pickTradeField } from './tradeEntryChart.js'
+import { entryChartFields, entryChartPosition, entryChartWindow, pickTradeField } from './tradeEntryChart.js'
 
 const MarketChart = lazy(() => import('./MarketChart.jsx'))
 const noZones = []
@@ -15,13 +16,17 @@ export default function TradeEntryChart({active, guideRuleSet, form, onEdit, cut
   const [request,setRequest] = useState(() => ({at:cutoff || null}))
   const [loaded,setLoaded] = useState(null)
   const [fetchError,setFetchError] = useState(null)
-  const [selected,setSelected] = useState(null)
+  const [selection,setSelection] = useState(null)
   const [tool,setTool] = useState(null)
   const [feedback,setFeedback] = useState('')
   const chart = loaded?.request === request ? loaded.snapshot : null
   const error = fetchError?.request === request ? fetchError.message : ''
+  const {stopLoss,takeProfit,entryZones,zoneBoundary,entryAt} = form
+  const entry = entryChartPosition(chart?.candles ?? [], entryAt)
+  const selected = selection && selection.entryAt === entryAt ? selection.time : entry?.time ?? loaded?.selected
   const candle = chart?.candles.find(row=>chartTime(row.open_time)===selected)
-  const {stopLoss,takeProfit,entryZones,zoneBoundary} = form
+  const setSelected = time => setSelection({time,entryAt})
+  const loadEntry = entry?.outside && request.entryAt !== entryAt && Boolean(chart || error)
   const allZones = useMemo(() => [...chartZones(linkedZones), ...entryZones], [linkedZones, entryZones])
   const zoneTool = tool === 'support' || tool === 'resistance'
   const maxZones = allZones.length >= 8
@@ -43,8 +48,8 @@ export default function TradeEntryChart({active, guideRuleSet, form, onEdit, cut
         if (!response.ok) throw new Error(typeof data?.detail==='string' ? data.detail : 'Could not load the entry chart.')
         const result = entryChartWindow(data,request.at)
         if (!disposed) {
-          setLoaded({snapshot:result.snapshot,request})
-          setSelected(result.selected)
+          setLoaded({...result,request})
+          setSelection(null)
           setFetchError(null)
         }
       } catch (err) {
@@ -55,13 +60,19 @@ export default function TradeEntryChart({active, guideRuleSet, form, onEdit, cut
     return () => {disposed=true; clearTimeout(timeout); controller.abort()}
   },[active,visible,request])
 
+  useEffect(() => {
+    if (!active || !visible || !loadEntry) return
+    const timer = setTimeout(() => {
+      setAround(entryAt)
+      setRequest({at:new Date(entryAt).toISOString(),entryAt})
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [active,visible,loadEntry,entryAt])
+
   function chooseTool(next) {
     setTool(next)
     setFeedback('')
     if (zoneBoundary != null) onEdit({zoneBoundary:null})
-  }
-  function editZone(key, patch) {
-    onEdit({entryZones:entryZones.map(zone => zone.key === key ? {...zone,...patch} : zone)})
   }
   function loadWindow(latest=false) {
     const time = around && !latest ? new Date(around) : null
@@ -70,7 +81,7 @@ export default function TradeEntryChart({active, guideRuleSet, form, onEdit, cut
       return
     }
     if (latest) setAround('')
-    chooseTool(null); setRequest({at:time ? time.toISOString() : null})
+    chooseTool(null); setRequest({at:time ? time.toISOString() : null,entryAt})
   }
   function applyPoint(point) {
     if (disabled || !tool || !point?.candle) return
@@ -104,6 +115,8 @@ export default function TradeEntryChart({active, guideRuleSet, form, onEdit, cut
         {around && <button type="button" onClick={()=>loadWindow(true)}>Latest candles</button>}</div>
       {error && <p role="alert" className="trade-error">{error} You can enter the trade manually or load the chart again.</p>}
       {!chart && !error && <p role="status">Loading EUR/USD candles…</p>}
+      {chart && entry && entry.time === null && !loadEntry &&
+        <p className="trade-help" role="status">No H4 candle in this chart covers the entry time.</p>}
       {chart && <>
         <div className="trade-pick-tools" role="group" aria-label="Field to set on chart">
           {Object.entries({...entryChartFields,support:'Draw support',resistance:'Draw resistance'}).map(([key,label])=>
@@ -118,7 +131,7 @@ export default function TradeEntryChart({active, guideRuleSet, form, onEdit, cut
       </>}
       <p className="trade-pick-feedback" role="status">{feedback}</p>
       {chart && active && <Suspense fallback={<p role="status">Opening chart…</p>}>
-        <MarketChart snapshot={chart} guideRuleSet={guideRuleSet} selectedTime={selected} onSelect={setSelected} priceLevels={levels} draftZones={allZones}
+        <MarketChart snapshot={chart} guideRuleSet={guideRuleSet} selectedTime={selected} onSelect={setSelected} entryPosition={entry} priceLevels={levels} draftZones={allZones}
           drawing={tool && !disabled ? {kind:tool,first:zoneBoundary} : null} onDrawingPoint={applyPoint} />
         {tool && candle && <div className="trade-pick-tools" role="group" aria-label="Use selected candle">
           {['open','high','low','close'].map(key=><button type="button" key={key} disabled={disabled}
@@ -126,22 +139,7 @@ export default function TradeEntryChart({active, guideRuleSet, form, onEdit, cut
         </div>}
       </Suspense>}
     </>}
-    <fieldset className="trade-entry-zones" disabled={disabled}>
-      <legend>Support &amp; resistance zones · {allZones.length}/8</legend>
-      {linkedZones.length > 0 && <p className="trade-help">From the linked setup: {linkedZones.map(z=>z.label).join(', ')}</p>}
-      {entryZones.map(zone => <div className="trade-zone-fields" key={zone.key}>
-        <label>Name<input maxLength={80} value={zone.label} onChange={e=>editZone(zone.key,{label:e.target.value})} /></label>
-        <label>Type<select value={zone.kind} onChange={e=>editZone(zone.key,{kind:e.target.value})}><option value="support">Support</option><option value="resistance">Resistance</option></select></label>
-        {['lower','upper'].map(side=><label key={side}>{side==='lower' ? 'Lower price' : 'Upper price'}
-          <input inputMode="decimal" value={zone[side]} onChange={e=>editZone(zone.key,{[side]:e.target.value})} /></label>)}
-        <label>Origin time (optional) · {Intl.DateTimeFormat().resolvedOptions().timeZone}
-          <input type="datetime-local" value={zone.originAt} max={form.entryAt || undefined} onChange={e=>editZone(zone.key,{originAt:e.target.value})} /></label>
-        <button type="button" aria-label={'Remove ' + (zone.label || 'zone')} onClick={()=>onEdit({entryZones:entryZones.filter(z=>z.key!==zone.key)})}>Remove</button>
-      </div>)}
-      <button type="button" disabled={maxZones} onClick={()=>{
-        chooseTool(null)
-        onEdit({entryZones:[...entryZones,{key:crypto.randomUUID(),kind:'support',label:'',timeframe:'H4',lower:'',upper:'',originAt:''}]})
-      }}>Add zone manually</button>
-    </fieldset>
+    <TradeZoneFields zones={entryZones} fixedZones={linkedZones} fixedLabel="From the linked setup"
+      maxOrigin={form.entryAt} disabled={disabled} onChange={zones=>onEdit({entryZones:zones})} onAdd={()=>chooseTool(null)} />
   </section>
 }

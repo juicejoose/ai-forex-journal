@@ -141,6 +141,7 @@ class CoachTests(unittest.TestCase):
         self.client=self.enterContext(TestClient(main.app))
         Clock.value=NOW
         self.enterContext(patch.object(cm,'datetime',Clock))
+        self.enterContext(patch('trade_coach_market.refresh_calendar'))
         self.enterContext(patch.object(cd,'datetime',Clock))
         self.market=self.enterContext(patch.object(md,'_fetch_candles',side_effect=provider(NOW)))
         self.quote=self.enterContext(patch.object(sm,'fetch_quote',return_value=quote_at(NOW)))
@@ -163,6 +164,45 @@ class CoachTests(unittest.TestCase):
         result=response.json()
         self.assertEqual(result['status'],'completed',result.get('error_message'))
         return result
+
+    def test_coach_freezes_entry_schedule_and_only_exposes_a_later_result_at_review(self):
+        from event_sources import FED_FEED, fed_month
+        entry_at = at(ENTERED)
+        release_at = entry_at + timedelta(hours=1)
+        source = fed_month(entry_at.date())
+        scheduled = dict(at=release_at.isoformat(), currency='USD', title='FOMC rate decision', url=source)
+        def observe(url, captured, event):
+            with db.get_connection(write=True) as con:
+                con.execute('INSERT INTO calendar_observations VALUES(?,?,?)',
+                            (url, captured.isoformat(), json.dumps([event])))
+        observe(source, entry_at-timedelta(minutes=5), scheduled)
+        record = self.create()
+        original = record['context']['original_entry_calendar']
+        self.assertEqual(original['upcoming'],[scheduled])
+        observe(FED_FEED, release_at+timedelta(minutes=2), {**scheduled,'result':'Published range'})
+        review = self.review(record)
+        snap = review['snapshot']
+        self.assertEqual(snap['entry_calendar'],original)
+        self.assertEqual(snap['review_calendar']['recent'][0]['release']['result'],'Published range')
+        facts = snap['premise_evidence']
+        self.assertTrue(any(f['window']=='at_entry' and 'FOMC' in f['text'] for f in facts))
+        self.assertFalse(any(f['window']=='at_entry' and 'Published range' in f['text'] for f in facts))
+        self.assertTrue(any(f['window']=='since_entry' and 'Published range' in f['text'] for f in facts))
+        self.assertEqual(self.client.get(self.url(record)+'/'+review['id']).json()['snapshot'], snap)
+
+    def test_upcoming_cpi_reaches_model_input_only_after_it_was_observed(self):
+        from event_sources import BLS_CPI, cpi_event
+        record = self.create()
+        cpi = cpi_event(NOW + timedelta(days=1))
+        with db.get_connection(write=True) as con:
+            con.execute('INSERT INTO calendar_observations VALUES(?,?,?)',
+                        (BLS_CPI, (NOW-timedelta(seconds=1)).isoformat(), json.dumps([cpi])))
+        review = self.review(record)
+        model_input = json.loads(self.ai.call_args.kwargs['input'])
+        calendar = next(f['evidence'] for f in model_input['facts'] if f['evidence'].get('scope')=='economic_calendar')
+        self.assertEqual(calendar['review']['upcoming'], [cpi])
+        self.assertNotIn(cpi, calendar['at_entry']['upcoming'])
+        self.assertEqual(review['snapshot']['review_calendar'], calendar['review'])
 
     def test_manual_review_freezes_before_ai_and_retains_entry_rule_version(self):
         record=self.create();original=deepcopy(record)
@@ -195,7 +235,7 @@ class CoachTests(unittest.TestCase):
                              entry_observations='I was watching a speech.')
         review = self.review(record, {'request_id':str(uuid4()), 'observations':'New review-only note.'})
         snap = review['snapshot']
-        self.assertEqual(review['prompt_version'], 'trade_coach_v4')
+        self.assertEqual(review['prompt_version'], 'trade_coach_v6')
         self.assertEqual(review['result']['premise_checks'][0]['excerpt'], record['entry']['entry_reason'])
         facts = snap['premise_evidence']
         for f in facts:

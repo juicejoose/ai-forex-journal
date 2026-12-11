@@ -55,6 +55,7 @@ class TradeEditInput(BaseModel):
     expected_revision: int = Field(ge=0, strict=True)
     entry: EntryDetails
     exit: ExitDetails | None
+    review_zones: list[SetupZone] | None = Field(default=None, max_length=8)
 
 
 class TradeReviewInput(BaseModel):

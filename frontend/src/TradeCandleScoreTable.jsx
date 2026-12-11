@@ -1,5 +1,5 @@
 import { chartStamp, chartTime } from './marketChartData.js'
-import { scoreDirection, scoreDirectionColor, scoreNumber, signedScore } from './tradeScores.js'
+import { netScoreChange, scoreDirection, scoreDirectionColor, scoreNumber, signedScore } from './tradeScores.js'
 
 export function BullBearCells({ score, available }) {
   const bull = available ? score.bullish_points : null
@@ -21,14 +21,25 @@ function PointCells({ score }) {
   </>
 }
 
-export default function TradeCandleScoreTable({ label, caption, candles, average }) {
+function NetChangeCell({ score, previous }) {
+  const change = netScoreChange(score, previous)
+  const tone = change > 0 ? 'trade-positive' : change < 0 ? 'trade-negative' : undefined
+  return <td className={tone}>{signedScore(change)}</td>
+}
+
+export default function TradeCandleScoreTable({ label, caption, candles, average, entryScore }) {
+  const baseline = entryScore?.covers_latest_scheduled_close ? entryScore.candle : null
   return <div className="trade-score-table" tabIndex={0} role="region" aria-label={label}>
     <table>
       <caption>{caption}</caption>
-      <thead><tr><th scope="col">H4 close · New York</th><th scope="col" className="trade-positive">Bull</th><th scope="col" className="trade-negative">Bear</th><th scope="col">Net</th><th scope="col">Direction</th></tr></thead>
-      <tbody>{candles.map(row => <tr key={row.open_time}>
+      <thead><tr>
+        <th scope="col">H4 close · New York</th><th scope="col" className="trade-positive">Bull</th><th scope="col" className="trade-negative">Bear</th><th scope="col">Net</th><th scope="col">Direction</th>
+        {entryScore && <th scope="col">Net change</th>}
+      </tr></thead>
+      <tbody>{candles.map((row, index) => <tr key={row.open_time}>
         <th scope="row">{chartStamp(chartTime(row.close_time))}</th>
         <PointCells score={row} />
+        {entryScore && <NetChangeCell score={row} previous={index === 0 ? baseline : candles[index - 1]} />}
       </tr>)}</tbody>
       {average && <tfoot><tr><th scope="row">Session average</th><PointCells score={average} /></tr></tfoot>}
     </table>
