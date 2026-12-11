@@ -70,6 +70,32 @@ class TradeEditTests(unittest.TestCase):
         before_origin = (datetime.fromisoformat(ENTERED) - timedelta(hours=1)).isoformat()
         self.post(updated,'/edits',self.body(updated,{'entry_at':before_origin}),422)
 
+    def test_saved_review_zones_survive_other_edits_and_never_become_entry_evidence(self):
+        floor = {'label':'Entry floor','kind':'support','lower':'1.09','upper':'1.10'}
+        ceiling = {'label':'Later ceiling','kind':'resistance','lower':'1.12','upper':'1.13'}
+        trade = self.create(entry_zones=[floor])
+        earlier = self.post(trade, '/coach-reviews', {'request_id':str(uuid4())})
+        body = {**self.body(trade), 'review_zones':[ceiling]}
+        updated = self.post(trade, '/edits', body)
+        self.assertEqual(self.post(trade, '/edits', body), updated)
+        self.assertEqual(updated['context']['entry_zones'], trade['context']['entry_zones'])
+        self.assertEqual(updated['original_evidence_hash'], trade['evidence_hash'])
+        self.assertEqual(updated['edits'][0]['changes']['review_zones']['before'], [])
+        self.post(trade, '/edits', {**body, 'request_id':str(uuid4())}, 409)
+        kept = self.post(updated, '/edits', self.body(updated, {'title':'Keep zones'}))
+        self.assertEqual(kept['context']['review_zones'], updated['context']['review_zones'])
+        review = self.post(kept, '/coach-reviews', {'request_id':str(uuid4())})['snapshot']
+        self.assertEqual([(z['label'],z['provenance']) for z in review['zones']],
+                         [('Entry floor','entry_record'), ('Later ceiling','trade_edit')])
+        self.assertFalse(any('Later ceiling' in f['text'] for f in review['premise_evidence'] if f['window']=='at_entry'))
+        self.assertEqual(self.client.get(self.path(kept,'/coach-reviews/'+earlier['id'])).json(), earlier)
+        for invalid in ([floor], [ceiling]*8, [{**ceiling, 'origin_at':'2099-01-01T12:00:00Z'}]):
+            self.post(kept, '/edits', {**self.body(kept), 'review_zones':invalid}, 422)
+        cleared = self.post(kept, '/edits', {**self.body(kept), 'review_zones':[]})
+        self.assertFalse(cleared['context'].get('review_zones'))
+        self.assertEqual(cleared['context']['entry_zones'], trade['context']['entry_zones'])
+        self.assertEqual(self.client.get(self.path(cleared)).json(), cleared)
+
     def test_edit_open_replay_conflict_list_order_and_close(self):
         first = self.create()
         second = self.create(entry_at='2026-11-09T18:00:00Z')

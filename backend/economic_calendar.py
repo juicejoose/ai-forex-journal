@@ -1,4 +1,4 @@
-"""Seven-day central-bank calendar and point-in-time evidence for trade reviews."""
+"""Seven-day economic calendar and point-in-time evidence for trade reviews."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 import json
@@ -8,8 +8,9 @@ from threading import Lock
 from xml.etree.ElementTree import ParseError
 
 from fastapi import APIRouter
+from bls_schedule_reference import capture_reference, reference_at
 import database as db
-from event_sources import ECB, FEEDS, NY, UTC, decision_notices, ecb_schedule, fed_month, fed_schedule, fetch
+from event_sources import BLS_CPI, bls_cpi_schedule, ECB, FEEDS, NY, UTC, decision_notices, ecb_schedule, fed_month, fed_schedule, fetch
 
 router = APIRouter(tags=['Economic calendar'])
 _refresh_lock = Lock()
@@ -29,7 +30,7 @@ def init_calendar():
 def sources(at):
     local = at.astimezone(NY)
     months = {(local + delta).date().replace(day=1) for delta in (-WEEK, timedelta(), WEEK)}
-    return {**{fed_month(month): month for month in sorted(months)}, ECB: None,
+    return {**{fed_month(month): month for month in sorted(months)}, ECB: None, BLS_CPI: None,
             **{feed: None for feed in FEEDS}}
 
 
@@ -53,6 +54,8 @@ def refresh_source(source, month):
         content = fetch(source)
         if month:
             events = fed_schedule(content, month, source)
+        elif source == BLS_CPI:
+            events = bls_cpi_schedule(content)
         elif source == ECB:
             events = ecb_schedule(content)
         else:
@@ -61,9 +64,13 @@ def refresh_source(source, month):
     except (OSError, ValueError, TypeError, HTTPException, ParseError) as exc:
         logger.warning('Calendar source unavailable: %s (%s)', source, type(exc).__name__)
         payload = None
+    captured_at = datetime.now(UTC)
     with db.get_connection(write=True) as con:
         con.execute('INSERT OR IGNORE INTO calendar_observations VALUES(?,?,?)',
-                    (source, datetime.now(UTC).isoformat(), payload))
+                    (source, captured_at.isoformat(), payload))
+        if source == BLS_CPI and payload is None:
+            # Capture first local availability, so later deployments never backfill entry evidence.
+            capture_reference(con, captured_at)
 
 
 def read_calendar(con, cutoff):
@@ -73,14 +80,19 @@ def read_calendar(con, cutoff):
     for source, month in sources(at).items():
         observed = latest(con, source, at)
         saved = observed if observed and observed['events'] is not None else latest(con, source, at, success=True)
+        reference = None
+        if source == BLS_CPI and saved is None:
+            reference = reference_at(con, at)
         stamp = saved['observed_at'] if saved else None
         age = at - datetime.fromisoformat(stamp) if stamp else None
         fresh = saved is not None and saved == observed and age <= timedelta(hours=6)
         coverage.append({'source': source, 'checked_at': stamp,
                          'scope': 'releases' if source in FEEDS else 'schedule',
                          'in_window': not month or source in (fed_month(at.astimezone(NY)), fed_month(end.astimezone(NY))),
-                         'status': 'current' if fresh else 'stale' if saved else 'unavailable'})
-        for item in json.loads(saved['events']) if saved else []:
+                         'status': 'current' if fresh else 'stale' if saved or reference else 'unavailable',
+                         **({'reference_verified_at': reference['verified_at']} if reference else {})})
+        items = json.loads(saved['events']) if saved else reference['events'] if reference else []
+        for item in items:
             instant = datetime.fromisoformat(item['at'])
             if not start <= instant < end:
                 continue

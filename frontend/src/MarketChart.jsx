@@ -10,7 +10,7 @@ import { eventsByCandle } from './tradeEvents.js'
 import { tradeTimelineMarkers, timelineCandleState } from './tradeTimeline.js'
 import './MarketChart.css'
 
-const colors = { up: '#249c79', down: '#d65e70', ema: '#598cec', sma: '#249c79', ma: '#ab78e5', raw: '#84949d' }
+const colors = { up: '#249c79', down: '#d65e70', ema: '#598cec', sma: '#249c79', ma: '#ab78e5', raw: '#84949d', event: '#c28b34' }
 const momentumColors = { lime: '#2bbf91', green: '#217e68', red: '#e36578', maroon: '#9e4a63' }
 const directions = { bullish: 'Bullish lean', bearish: 'Bearish lean', mixed: 'Mixed', neutral: 'Neutral', insufficient_data: 'Insufficient data' }
 const points = value => Number.isFinite(value) ? String(value) : '—'
@@ -21,6 +21,25 @@ function zoomedRange(range, multiplier) {
   const middle = (range.from + range.to) / 2
   const half = Math.max(3, (range.to - range.from) * multiplier / 2)
   return { from: middle - half, to: middle + half }
+}
+
+function ChartEvents({byCandle, selectedTime, onSelect}) {
+  if (!byCandle.size) return null
+  const selectedEvents = byCandle.get(selectedTime)
+  return <div className="mc-events" style={{'--event-color': colors.event}}>
+    <label>
+      <span>Economic events</span>
+      <select value={selectedEvents ? selectedTime : ''} onChange={e => onSelect(Number(e.target.value))}>
+        <option value="" disabled>Choose an event candle</option>
+        {Array.from(byCandle, ([time, events]) =>
+          <option key={time} value={time}>{chartStamp(chartTime(events[0].at))} · {events.map(e => e.title).join(' / ')}</option>)}
+      </select>
+    </label>
+    {selectedEvents && <ul>{selectedEvents.map(event => <li key={event.at + event.currency + event.title}>
+      <time dateTime={event.at}>{chartStamp(chartTime(event.at))}</time> · {event.currency} · <a href={event.url} target="_blank" rel="noreferrer">{event.title}</a>
+      {event.release && <> · Published {chartStamp(chartTime(event.release.at))} · <a href={event.release.url} target="_blank" rel="noreferrer">{event.release.result || 'Published decision'}</a></>}
+    </li>)}</ul>}
+  </div>
 }
 
 function SelectedCandle({ row, hasEvaluation, tradeTimeline, entryChart }) {
@@ -252,9 +271,8 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     if (entryOpen != null) markers.push({ time: entryOpen, position: 'belowBar', shape: 'arrowUp',
       color: colors.ema, text: `Entry ${chartTick(entryAt, 3)}` })
     if (!tradeTimeline && formingRow) markers.push({time:formingRow.time,position:'aboveBar',shape:'circle',color:'#d8a64b',text:'Forming'})
-    for (const [time, events] of calendarMarkers) {
-      markers.push({time, position:'belowBar', shape:'circle', color:'#c28b34',
-        text:events.length === 1 ? events[0].title : events.length + ' events'})
+    for (const time of calendarMarkers.keys()) {
+      markers.push({time, position:'belowBar', shape:'circle', color:colors.event, size:0.7})
     }
     markers.push(...zoneChartMarkers(zoneOverlay, model.rows, showZoneCloses, showZonePatterns))
     api.markers.setMarkers(markers.sort((a, b) => a.time - b.time))
@@ -325,6 +343,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       <div className="mc-pane-label mc-rsi-label">{model.hasRsiMa ? 'RSI · SMA14 SMOOTHING' : 'RSI14'}</div>
       <div className="mc-pane-label mc-momentum-label">SQUEEZE MOMENTUM</div>
     </div>
+    <ChartEvents byCandle={calendarMarkers} selectedTime={selected?.time} onSelect={onSelect} />
     <div className="mc-chart-footer">
       <label><input type="checkbox" checked={showRaw} disabled={!model.hasRsiMa || model.rsiSource === 'RSI14'} onChange={event => setRawRsi(event.target.checked)} /> Show raw RSI14</label>
       <span>{model.guides.length ? `${model.rsiSource} levels · ${[...model.guides].sort((a,b) => a.value-b.value).map(guide => `${guide.value} ${guide.label.toLowerCase()}`).join(' · ')}` : 'RSI shown as market context'}</span>
@@ -343,10 +362,6 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
         <button type="button" aria-label="Next candle" disabled={selectedIndex >= model.rows.length - 1} onClick={() => onSelect(model.rows[selectedIndex + 1].time)}>→</button>
       </div>
     </div>
-    {calendarMarkers.get(selected?.time)?.map(event => <p className="mc-help" key={event.at+event.title}>
-      <time dateTime={event.at}>{chartStamp(chartTime(event.at))}</time> · {event.currency} · <a href={event.url} target="_blank" rel="noreferrer">{event.title}</a>
-      {event.release && <> · Published {chartStamp(chartTime(event.release.at))} · <a href={event.release.url} target="_blank" rel="noreferrer">{event.release.result || 'Published decision'}</a></>}
-    </p>)}
     <SelectedCandle row={selected} hasEvaluation={Boolean(evaluation)} tradeTimeline={tradeTimeline} entryChart={entryChart} />
     <p className="mc-attribution">TradingView Lightweight Charts™ · Copyright (с) 2025 <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView, Inc.</a></p>
   </section>

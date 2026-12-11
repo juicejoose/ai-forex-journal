@@ -55,12 +55,23 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
   const [offset, setOffset] = useState(0)
   const [refresh, setRefresh] = useState(0)
   const requests = useRef({})
+  const zoneEditButtonRef = useRef(null)
+  const returnToZones = useRef(false)
   const detailRef = useRef(null)
   const errorRef = useRef(null)
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const exitDirty = Object.values(exit).some(value => value.trim())
   const reviewDirty = Boolean(record && reviewChanged(review, reviewBase))
   const dirty = entryDirty || exitDirty || reviewDirty || coachDirty || editDirty
+
+  // A new revision remounts the chart. Restore the disclosure after the new button is ready.
+  useEffect(() => {
+    if (!returnToZones.current || waiting || editing || !zoneEditButtonRef.current) return
+    returnToZones.current = false
+    const button = zoneEditButtonRef.current
+    button.closest('details').open = true
+    button.focus({preventScroll:true})
+  }, [record, waiting, editing])
 
   useEffect(() => { onBusyChange(waiting) }, [waiting, onBusyChange])
   useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
@@ -136,12 +147,17 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
     if (coachDirty && !window.confirm('Discard your unsaved coach inputs and save these trade corrections?')) return
     setBusy('Saving trade corrections…')
     try {
-      const updated = await save('edit', `/trades/${editing.id}/edits`, body)
+      const updated = await save('edit', `/trades/${editing.record.id}/edits`, body)
       setRecord(updated)
       setLivePrice(null)
       setEditDirty(false)
       setEditing(null)
-      setMessage('Trade updated. Earlier details are in Edit history.')
+      if (editing.zonesOnly) {
+        setMessage('Trade zones saved.')
+        returnToZones.current = true
+      } else {
+        setMessage('Trade updated. Earlier details are in Edit history.')
+      }
     } finally { setBusy('') }
   }
   async function saveReview(event) {
@@ -238,7 +254,7 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
           <div className="trade-overview-heading"><div className="trade-overview-title"><h3>{entry.title || 'EUR/USD trade'}</h3>
             <span className="trade-badge"><span className={`trade-direction-${entry.direction}`}>{entry.direction === 'long' ? 'Long' : 'Short'}</span> · <span className={record.status === 'open' ? 'trade-status-open' : undefined}>{record.status === 'open' ? 'Open' : 'Closed'}</span></span></div>
             {record.result?.r_display != null && <strong className={`trade-result-chip trade-${record.result.outcome}`}>{record.result.r_display} R</strong>}
-            <button type="button" disabled={waiting} onClick={()=>setEditing(record)}>Edit trade</button>
+            <button type="button" disabled={waiting} onClick={()=>setEditing({record, zonesOnly:false})}>Edit trade</button>
             <button type="button" className="trade-delete-link" disabled={waiting} onClick={event => askDelete(record,event.currentTarget)}>Delete trade</button>
           </div>
           <dl className="trade-overview-metrics">
@@ -251,7 +267,9 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
           </dl>
           <TradeEditHistory edits={record.edits} />
         </section>
-        <TradeTimeline calendar={calendar} key={`${record.id}:${record.revision}:${record.exit?.exit_at ?? 'open'}`} record={record} active={active} onCoachBusyChange={setCoachBusy} onCoachDirtyChange={setCoachDirty} onPriceResult={setLivePrice} onOpenTodayBreakdown={onOpenTodayBreakdown}>
+        <TradeTimeline zoneEditButton={<button type="button" ref={zoneEditButtonRef} disabled={waiting}
+          onClick={()=>setEditing({record, zonesOnly:true})}>Add or edit zones</button>}
+          calendar={calendar} key={`${record.id}:${record.revision}:${record.exit?.exit_at ?? 'open'}`} record={record} active={active} onCoachBusyChange={setCoachBusy} onCoachDirtyChange={setCoachDirty} onPriceResult={setLivePrice} onOpenTodayBreakdown={onOpenTodayBreakdown}>
           <details className="trade-card"><summary>{record.status === 'open' ? 'Record a full exit' : 'Recorded outcome'} <span aria-hidden="true">🏁</span></summary>
             {record.status === 'open' ? <form className="trade-form" onSubmit={close}><p className="trade-help">One full exit per trade. Enter your actual exit fill; price touching a chart level does not close this record. You can correct a saved exit using Edit trade.</p><fieldset disabled={waiting}><div className="trade-fields">
               <label>Actual exit price<input required inputMode="decimal" value={exit.price} onChange={e => setExit({ ...exit, price: e.target.value })} /></label>
@@ -271,7 +289,7 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
         </TradeTimeline>
       </article> : <div className="trade-card trade-empty"><h3>Keep the decision and the result together</h3><p>Open a trade to record its exit and review your execution. You can also start from a saved setup to retain its strategy and zone evidence.</p></div>}
     </div>
-    {editing && <TradeEditDialog record={editing} pending={Boolean(busy)} onDirty={setEditDirty} onSave={saveEdit} onClose={()=>{setEditDirty(false);setEditing(null)}} />}
+    {editing && <TradeEditDialog record={editing.record} zonesOnly={editing.zonesOnly} pending={Boolean(busy)} onDirty={setEditDirty} onSave={saveEdit} onClose={()=>{setEditDirty(false);setEditing(null)}} />}
     {deleteTarget && <DeleteTradeDialog trade={deleteTarget} pending={waiting} error={deleteError} hasUnsavedEdits={record?.id === deleteTarget.id && (exitDirty || reviewDirty || coachDirty)} onCancel={cancelDelete} onConfirm={confirmDelete} />}
   </section>
 }

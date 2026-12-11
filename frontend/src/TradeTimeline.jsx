@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { chartZones, savedTradeZones } from './tradeZones.js'
+import { chartZones, tradeZoneGroups } from './tradeZones.js'
 import { API } from './api.js'
 import { chartStamp, chartTime } from './marketChartData.js'
 import TradeSessionScore, { TradeSessionEvidence } from './TradeSessionScore.jsx'
@@ -13,8 +13,33 @@ import { validTradeTimeline,timelinePriceResult } from './tradeTimeline.js'
 const MarketChart = lazy(() => import('./MarketChart.jsx'))
 const stamp = value => chartStamp(chartTime(value))
 
-export default function TradeTimeline({ record, active, calendar, onPriceResult, onCoachBusyChange, onCoachDirtyChange, onOpenTodayBreakdown, children }) {
-  const zones = useMemo(() => chartZones(savedTradeZones(record.context)), [record.context])
+const zoneSources = {setup: 'Linked setup', entry: 'Trade entry', edits: 'Trade edit'}
+
+function TradeChartZones({groups, count, editButton}) {
+  return <details className="trade-chart-details">
+    <summary>Support &amp; resistance zones ({count})</summary>
+    {editButton}
+    {count ? <div className="trade-score-table" tabIndex={0} role="region" aria-label="Saved chart zones">
+      <table><thead><tr>
+        {['Zone', 'Type', 'Price range', 'Timeframe', 'Source', 'Origin (New York)'].map(label =>
+          <th key={label} scope="col">{label}</th>)}
+      </tr></thead><tbody>
+        {Object.entries(groups).flatMap(([source, zones]) => zones.map(zone =>
+          <tr key={source + ':' + zone.label}>
+            <th scope="row">{zone.label}</th>
+            <td>{zone.kind === 'support' ? 'Support' : 'Resistance'}</td>
+            <td>{zone.lower}–{zone.upper}</td>
+            <td>{zone.timeframe}</td><td>{zoneSources[source]}</td>
+            <td>{zone.origin_at ? <time dateTime={zone.origin_at}>{stamp(zone.origin_at)}</time> : 'Unspecified'}</td>
+          </tr>))}
+      </tbody></table>
+    </div> : <p className="trade-help">No support or resistance zones are saved for this trade.</p>}
+  </details>
+}
+
+export default function TradeTimeline({ record, active, calendar, zoneEditButton, onPriceResult, onCoachBusyChange, onCoachDirtyChange, onOpenTodayBreakdown, children }) {
+  const zoneGroups = useMemo(() => tradeZoneGroups(record.context), [record.context])
+  const zones = useMemo(() => chartZones(Object.values(zoneGroups).flat()), [zoneGroups])
   const scores=useTradeScores(record,active)
   const priceCallback=useRef(onPriceResult)
   useEffect(()=>{priceCallback.current=onPriceResult},[onPriceResult])
@@ -83,19 +108,13 @@ export default function TradeTimeline({ record, active, calendar, onPriceResult,
       {children}
     </TradeScoreCards>
     {view && <>
-      <div className="trade-chart-status">
-        {exitAt && <span>{view.coverage.after_exit_count ?? 0} / {view.coverage.after_exit_target ?? 160} candles after exit</span>}
-        <span>Chart context only · entry scores stay fixed</span>
-        {view.coverage.contains_post_exit_prices && <span>Exit candle includes prices after exit</span>}
-        {view.coverage.exit_candle_pending && <span>Exit candle still forming</span>}
-      </div>
       {view.coverage.missing_candle_count > 0 && <p className="trade-error" role="status">{view.coverage.missing_candle_count} scheduled H4 candle(s) unavailable. See chart details below.</p>}
       {!view.candles.length && <p className="trade-help">No candle is available from entry onward yet. Showing earlier context.</p>}
       <Suspense fallback={<p role="status">Loading chart…</p>}><MarketChart snapshot={view} guideRuleSet={scores.value?.rule_set} selectedTime={selected} onSelect={setSelected} draftZones={zones} calendar={isOpen ? calendar.data : null} tradeTimeline /></Suspense>
       <details className="trade-chart-details"><summary>Chart details & timing</summary>
         <dl className="trade-metrics">{view.events.map(event => <div key={event.kind}><dt>{event.kind === 'entry' ? 'Entry' : 'Exit'} · actual fill</dt><dd>{event.price}<small>{stamp(event.at)}</small></dd></div>)}</dl>
         <p className="trade-help">Arrows mark the H4 candles containing each fill. Exact fill times are shown here and in the trade overview. Midpoint prices may differ from your broker fills. A full entry candle may include prices from before entry.</p>
-        {exitAt && <p className="trade-help">The first 160 available candles after the exit candle provide review context. Refresh later for more candles if fewer are available; closed trades do not refresh automatically.</p>}
+        {exitAt && <p className="trade-help">The chart includes {view.coverage.after_exit_count ?? 0} of up to {view.coverage.after_exit_target ?? 160} candles after exit for review. Refresh later for more candles if fewer are available; closed trades do not refresh automatically.</p>}
         {view.coverage.contains_post_exit_prices && <p className="trade-help">Your exit happened partway through an H4 candle. Its full prices include movement after exit and do not affect your recorded result.</p>}
         {view.coverage.forming_count > 0 && <p className="trade-help">Forming prices and indicators change until the candle closes. They never receive strategy points or change your saved entry assessment.</p>}
         {view.coverage.exit_candle_pending && <p className="trade-help">Refresh after the exit candle’s scheduled close to see the full candle.</p>}
@@ -103,6 +122,7 @@ export default function TradeTimeline({ record, active, calendar, onPriceResult,
         {view.events.some(event => !event.candle_open_time) && <p className="trade-help">An entry or exit occurred outside available candles; no marker is placed on an unrelated candle.</p>}
       </details>
     </>}
+    <TradeChartZones groups={zoneGroups} count={zones.length} editButton={zoneEditButton} />
     <TradeScoreDetails value={scores.value} entryRef={entryEvidenceRef} fullRef={fullEvidenceRef} evidenceIds={evidenceIds} />
     {isOpen && session.view && !session.dataError &&
       <TradeSessionEvidence view={session.view} evidenceId={evidenceIds.session} headingRef={sessionEvidenceRef} onOpenTodayBreakdown={onOpenTodayBreakdown} />}

@@ -1,4 +1,4 @@
-"""Official central-bank schedules and published decision notices."""
+"""Official economic release schedules and published decision notices."""
 import re
 from datetime import datetime, time, timezone
 from email.utils import parsedate_to_datetime
@@ -12,6 +12,7 @@ from bs4 import BeautifulSoup
 UTC = timezone.utc
 NY = ZoneInfo('America/New_York')
 FRANKFURT = ZoneInfo('Europe/Berlin')
+BLS_CPI = 'https://www.bls.gov/schedule/news_release/cpi.htm'
 ECB = 'https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html'
 FED_FEED = 'https://www.federalreserve.gov/feeds/press_monetary.xml'
 ECB_FEED = 'https://www.ecb.europa.eu/rss/press.html'
@@ -81,6 +82,33 @@ def ecb_schedule(content):
     if not rows:
         raise ValueError('Unrecognized ECB calendar')
     return rows
+
+
+def cpi_event(when):
+    return event(when, 'USD', 'U.S. Consumer Price Index (CPI)', BLS_CPI)
+
+
+def bls_cpi_schedule(content):
+    page = BeautifulSoup(content, 'html.parser')
+    for table in page.find_all('table'):
+        rows = table.find_all('tr')
+        if not rows:
+            continue
+        header = [cell.get_text(' ', strip=True).casefold() for cell in rows[0].find_all(['th', 'td'])]
+        if header != ['reference month', 'release date', 'release time']:
+            continue
+        events = []
+        for row in rows[1:]:
+            cells = [' '.join(cell.stripped_strings) for cell in row.find_all(['th', 'td'])]
+            if len(cells) != 3:
+                raise ValueError('Incomplete BLS CPI schedule')
+            month, rest = cells[1].split(maxsplit=1)
+            stamp = f'{month[:3]} {rest} {cells[2]}'
+            when = datetime.strptime(' '.join(stamp.split()), '%b %d, %Y %I:%M %p')
+            events.append(cpi_event(when.replace(tzinfo=NY)))
+        if events:
+            return events
+    raise ValueError('Unrecognized BLS CPI schedule')
 
 
 def decision_notices(content, feed, now):

@@ -1,16 +1,16 @@
-.trade-event-card { align-self:start; min-width:0; box-sizing:border-box; max-height:18rem; overflow:auto; padding:.65rem .75rem; border:1px solid var(--border); border-radius:8px; background:var(--social-bg); }
+.trade-event-card { min-width:0; box-sizing:border-box; overflow:auto; padding:.65rem .75rem; border:1px solid var(--border); border-radius:8px; background:var(--social-bg); }
 .trade-event-card h4 { margin:0; font-size:.82rem; }
 .trade-event-card p, .trade-event-card small { font-size:.68rem; }
 .trade-event-card table { width:100%; border-collapse:collapse; text-align:left; font-size:.68rem; }
 .trade-event-card th, .trade-event-card td { padding:.4rem .2rem; vertical-align:top; border-bottom:1px solid var(--border); }
 .trade-event-card small { display:block; margin-top:.45rem; }
 @container trade-scores (min-width: 70rem) {
-  .trade-score-cards:has(.trade-event-card) { grid-template-columns:minmax(0, 1.15fr) minmax(13rem, .75fr) minmax(0, 1.2fr); }
+  .trade-score-cards:has(.trade-event-card) { grid-template-columns:minmax(0, 1.15fr) repeat(2, minmax(0, 1fr)); }
   .trade-score-cards:has(.trade-event-card) .trade-record-panels { grid-column:1; }
   .trade-score-cards > .trade-event-card { grid-column:2; grid-row:1 / 3; }
 }
 @container trade-scores (min-width: 36rem) and (max-width: 69.999rem) {
-  .trade-score-cards:has(.trade-event-card) { grid-template-columns:minmax(0, 2fr) minmax(0, 3fr); grid-template-rows:auto auto auto; }
+  .trade-score-cards:has(.trade-event-card) { grid-template-columns:repeat(2, minmax(0, 1fr)); grid-template-rows:auto auto auto; }
   .trade-score-cards:has(.trade-event-card) > :is(.trade-score-strip,.trade-record-panels) { grid-column:1 / -1; grid-row:auto; }
   .trade-score-cards:has(.trade-event-card) > .trade-event-card { grid-column:1; grid-row:3; }
   .trade-score-cards:has(.trade-event-card) > .trade-coach-card { grid-column:2; grid-row:3; }

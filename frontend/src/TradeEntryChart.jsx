@@ -1,3 +1,4 @@
+import TradeZoneFields from './TradeZoneFields.jsx'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { API } from './api.js'
 import { chartTime } from './marketChartData.js'
@@ -73,9 +74,6 @@ export default function TradeEntryChart({active, guideRuleSet, form, onEdit, cut
     setFeedback('')
     if (zoneBoundary != null) onEdit({zoneBoundary:null})
   }
-  function editZone(key, patch) {
-    onEdit({entryZones:entryZones.map(zone => zone.key === key ? {...zone,...patch} : zone)})
-  }
   function loadWindow(latest=false) {
     const time = around && !latest ? new Date(around) : null
     if (time && (!Number.isFinite(time.getTime()) || time.getTime()>Date.now())) {
@@ -141,22 +139,7 @@ export default function TradeEntryChart({active, guideRuleSet, form, onEdit, cut
         </div>}
       </Suspense>}
     </>}
-    <fieldset className="trade-entry-zones" disabled={disabled}>
-      <legend>Support &amp; resistance zones · {allZones.length}/8</legend>
-      {linkedZones.length > 0 && <p className="trade-help">From the linked setup: {linkedZones.map(z=>z.label).join(', ')}</p>}
-      {entryZones.map(zone => <div className="trade-zone-fields" key={zone.key}>
-        <label>Name<input maxLength={80} value={zone.label} onChange={e=>editZone(zone.key,{label:e.target.value})} /></label>
-        <label>Type<select value={zone.kind} onChange={e=>editZone(zone.key,{kind:e.target.value})}><option value="support">Support</option><option value="resistance">Resistance</option></select></label>
-        {['lower','upper'].map(side=><label key={side}>{side==='lower' ? 'Lower price' : 'Upper price'}
-          <input inputMode="decimal" value={zone[side]} onChange={e=>editZone(zone.key,{[side]:e.target.value})} /></label>)}
-        <label>Origin time (optional) · {Intl.DateTimeFormat().resolvedOptions().timeZone}
-          <input type="datetime-local" value={zone.originAt} max={form.entryAt || undefined} onChange={e=>editZone(zone.key,{originAt:e.target.value})} /></label>
-        <button type="button" aria-label={'Remove ' + (zone.label || 'zone')} onClick={()=>onEdit({entryZones:entryZones.filter(z=>z.key!==zone.key)})}>Remove</button>
-      </div>)}
-      <button type="button" disabled={maxZones} onClick={()=>{
-        chooseTool(null)
-        onEdit({entryZones:[...entryZones,{key:crypto.randomUUID(),kind:'support',label:'',timeframe:'H4',lower:'',upper:'',originAt:''}]})
-      }}>Add zone manually</button>
-    </fieldset>
+    <TradeZoneFields zones={entryZones} fixedZones={linkedZones} fixedLabel="From the linked setup"
+      maxOrigin={form.entryAt} disabled={disabled} onChange={zones=>onEdit({entryZones:zones})} onAdd={()=>chooseTool(null)} />
   </section>
 }

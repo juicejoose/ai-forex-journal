@@ -87,7 +87,7 @@ export function CapturedEvidence({snapshot}) {
   const { facts, conditions, limitations, ...other } = snapshot.catalog
   const entryProximity = snapshot.premise_evidence?.filter(fact => fact.kind === 'entry_zone_proximity')
   const zones = { saved_entry_setup: 'Saved entry setup', trade_entry_zones: 'Recorded with the trade',
-    setup_and_trade_entry_zones: 'Linked setup and trade entry', review_annotations: 'Supplied at this review' }
+    setup_and_trade_entry_zones: 'Linked setup and trade entry', saved_trade_zones: 'Saved trade zones, including later edits', review_annotations: 'Supplied at this review' }
   return <EvidenceDisclosure summary="All captured facts and original review inputs">
     <h4>Review inputs</h4>
     <EvidenceFields value={{ entry_reason: snapshot.trade.entry_reason, entry_observations: snapshot.trade.entry_observations,

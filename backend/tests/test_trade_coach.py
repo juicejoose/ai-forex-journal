@@ -190,6 +190,20 @@ class CoachTests(unittest.TestCase):
         self.assertTrue(any(f['window']=='since_entry' and 'Published range' in f['text'] for f in facts))
         self.assertEqual(self.client.get(self.url(record)+'/'+review['id']).json()['snapshot'], snap)
 
+    def test_upcoming_cpi_reaches_model_input_only_after_it_was_observed(self):
+        from event_sources import BLS_CPI, cpi_event
+        record = self.create()
+        cpi = cpi_event(NOW + timedelta(days=1))
+        with db.get_connection(write=True) as con:
+            con.execute('INSERT INTO calendar_observations VALUES(?,?,?)',
+                        (BLS_CPI, (NOW-timedelta(seconds=1)).isoformat(), json.dumps([cpi])))
+        review = self.review(record)
+        model_input = json.loads(self.ai.call_args.kwargs['input'])
+        calendar = next(f['evidence'] for f in model_input['facts'] if f['evidence'].get('scope')=='economic_calendar')
+        self.assertEqual(calendar['review']['upcoming'], [cpi])
+        self.assertNotIn(cpi, calendar['at_entry']['upcoming'])
+        self.assertEqual(review['snapshot']['review_calendar'], calendar['review'])
+
     def test_manual_review_freezes_before_ai_and_retains_entry_rule_version(self):
         record=self.create();original=deepcopy(record)
         def checked(**kwargs):
@@ -221,7 +235,7 @@ class CoachTests(unittest.TestCase):
                              entry_observations='I was watching a speech.')
         review = self.review(record, {'request_id':str(uuid4()), 'observations':'New review-only note.'})
         snap = review['snapshot']
-        self.assertEqual(review['prompt_version'], 'trade_coach_v5')
+        self.assertEqual(review['prompt_version'], 'trade_coach_v6')
         self.assertEqual(review['result']['premise_checks'][0]['excerpt'], record['entry']['entry_reason'])
         facts = snap['premise_evidence']
         for f in facts:

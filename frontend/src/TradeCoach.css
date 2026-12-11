@@ -1,6 +1,4 @@
 .trade-coach-card {
-  align-self: start;
-  height: 18rem;
   display: flex;
   flex-direction: column;
   gap: .35rem;

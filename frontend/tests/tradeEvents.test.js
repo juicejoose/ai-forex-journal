@@ -10,6 +10,9 @@ test('only official events and release links enter a calendar view',()=>{
   assert.equal(validCalendar(data),true)
   assert.equal(validCalendar({...data,upcoming:[{...event,url:'https://example.org/'}]}),false)
   assert.equal(validCalendar({...data,recent:[{...event,release:{at:event.at,url:'https://example.org/'}}]}),false)
+  const bls = {...event, title:'U.S. Consumer Price Index (CPI)', url:'https://www.bls.gov/schedule/news_release/cpi.htm'}
+  assert.equal(validCalendar({...data,upcoming:[bls]}),true)
+  assert.equal(validCalendar({...data,recent:[{...bls,url:'https://www.bls.gov.example.org/cpi'}]}),false)
   assert.equal(validCalendar(null),false)
 })
 

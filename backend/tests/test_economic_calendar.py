@@ -32,6 +32,17 @@ class SourceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             src.fed_schedule('<title>Unavailable</title>', MONTH, FED)
 
+    def test_bls_cpi_schedule_uses_release_date_and_eastern_time(self):
+        html = """<table><tr><th>Reference Month</th><th>Release Date</th><th>Release Time</th></tr>
+        <tr><td>November 2026</td><td>Dec. 10, 2026</td><td>08:30 AM</td></tr>
+        <tr><td>February 2027</td><td>March 15, 2027</td><td>09:00 AM</td></tr></table>"""
+        rows = src.bls_cpi_schedule(html)
+        self.assertEqual([row['at'] for row in rows], ['2026-12-10T13:30:00+00:00','2027-03-15T13:00:00+00:00'])
+        self.assertTrue(all(row['currency']=='USD' and row['url']==src.BLS_CPI for row in rows))
+        for bad in ('<p>Access denied</p>', html.replace('08:30 AM','TBD')):
+            with self.assertRaises(ValueError):
+                src.bls_cpi_schedule(bad)
+
     def test_ecb_local_time_through_us_europe_dst_mismatch(self):
         html = """<div class="definition-list"><dl>
         <dt>17/03/2027</dt><dd>Monetary policy meeting (Day 1)</dd>
@@ -91,6 +102,26 @@ class CalendarTests(unittest.TestCase):
         status = {s['source']:s['status'] for s in self.view(T)['sources']}
         self.assertEqual(status[FED], 'stale')
         self.assertEqual(status[src.ECB], 'unavailable')
+
+    def test_bls_fallback_starts_when_captured_and_yields_to_a_live_observation(self):
+        from bls_schedule_reference import capture_reference
+        captured = datetime(2027, 1, 12, 17, tzinfo=src.UTC)
+        with db.get_connection(write=True) as con:
+            capture_reference(con, captured)
+        self.save(src.BLS_CPI, captured, None)
+        self.assertFalse(self.view(captured-timedelta(seconds=1))['upcoming'])
+        view = self.view(captured)
+        source = next(s for s in view['sources'] if s['source']==src.BLS_CPI)
+        self.assertEqual(source['status'], 'stale')
+        self.assertIn('reference_verified_at', source)
+        cpi = view['upcoming'][0]
+        self.assertEqual(cpi['at'], '2027-01-13T13:30:00+00:00')
+        revised = {**cpi, 'at':'2027-01-13T14:30:00+00:00'}
+        self.save(src.BLS_CPI, captured+timedelta(seconds=1), [revised])
+        later = self.view(captured+timedelta(days=2))
+        self.assertEqual(later['recent'], [revised])
+        self.assertNotIn('release', later['recent'][0])
+        self.assertEqual(self.view(captured)['upcoming'], [cpi])
 
     def test_fresh_and_failed_sources_are_not_polled_on_every_request(self):
         now = datetime.now(src.UTC)

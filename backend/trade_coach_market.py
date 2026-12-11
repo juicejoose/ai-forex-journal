@@ -48,15 +48,20 @@ def build_snapshot(identifier,request):
     entry_zones = [SetupZone(**{k: z[k] for k in SetupZone.model_fields if k in z})
                    for z in [*linked, *manual]]
     if request.zones is None:
-        zone_inputs = entry_zones
+        saved_review_zones = [SetupZone(**zone) for zone in record['context'].get('review_zones', [])]
+        zone_inputs = entry_zones + saved_review_zones
         zone_source = 'saved_entry_setup'
         if manual:
             zone_source = 'setup_and_trade_entry_zones' if linked else 'trade_entry_zones'
+        if saved_review_zones:
+            zone_source = 'saved_trade_zones'
     else: zone_inputs=request.zones;zone_source='review_annotations'
     if any((z.origin_at and z.origin_at>cutoff) or (z.observed_at and z.observed_at>cutoff) for z in zone_inputs):
         raise md.MarketDataError('Zone observation and origin times cannot be after the review cutoff.',422)
     zones=market.zone_evidence(zone_inputs,reference,last)
-    for zone in zones:
+    for index, zone in enumerate(zones):
+        if zone_source == 'saved_trade_zones':
+            zone['provenance'] = 'trade_edit' if index >= len(entry_zones) else 'entry_record'
         zone['history']=analyze_zone_history(zone,source,cutoff)
         zone['patterns']=analyze_zone_patterns(zone,source,cutoff,zone['history'])
     entry=record['entry'];sign=1 if entry['direction']=='long' else -1

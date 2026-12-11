@@ -1,4 +1,4 @@
-import { zoneInputs } from './tradeZones.js'
+import { entryTradeZones, zoneInputs } from './tradeZones.js'
 import { localInputTime } from './setupDrawing.js'
 
 export const disciplineLabels = { not_reviewed: 'Not reviewed', followed: 'Followed my plan', deviated: 'Deviated from my plan' }
@@ -59,7 +59,19 @@ export function tradeEditRequest(record, form, exitForm, now = Date.now()) {
     exit = exitRequest({...exitForm, at: keepExitTime ? originalExit : exitForm.at}, entry.entry_at, now)
     if (keepExitTime) exit.exit_at = originalExit
   }
-  return {expected_revision: record.revision, entry, exit}
+  const body = {expected_revision: record.revision, entry, exit}
+  if (form.zonesEdited) {
+    const zones = zoneInputs(form.reviewZones, now, 'edit time', entryTradeZones(record.context))
+    body.review_zones = zones.map((zone, index) => {
+      const draft = form.reviewZones[index]
+      if (draft.original?.origin_at && draft.originAt === localInputTime(draft.original.origin_at)) {
+        zone.origin_at = draft.original.origin_at
+      }
+      if (draft.original?.observed_at) zone.observed_at = draft.original.observed_at
+      return zone
+    })
+  }
+  return body
 }
 export function reviewChanged(draft, saved) {
   return draft.discipline !== saved.discipline || draft.notes.trim() !== saved.notes

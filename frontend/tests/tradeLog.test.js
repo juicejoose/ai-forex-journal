@@ -70,3 +70,14 @@ test('edits preserve exact saved times including seconds during the DST fallback
   assert.throws(() => tradeEditRequest(record,draft,{...exit,at:'2026-10-29T01:00Z'},now))
   assert.equal(tradeEditRequest({...record,exit:null},draft,null,now).exit,null)
 })
+
+test('trade edits save later zones separately and protect original entry zones',()=>{
+  const record = {revision:1, entry:{entry_at:form.entryAt}, context:{entry_zones:[{label:'Floor'}]}}
+  const ceiling = {label:'Ceiling',kind:'resistance',lower:'1.12',upper:'1.13',timeframe:'H4',originAt:'2026-10-21T12:00Z'}
+  const draft = {...form, zonesEdited:true, reviewZones:[ceiling]}
+  const body = tradeEditRequest(record,draft,null,now)
+  assert.equal(body.review_zones[0].label,'Ceiling')
+  assert.equal(body.entry.entry_zones,undefined)
+  assert.deepEqual(tradeEditRequest(record,{...draft,reviewZones:[]},null,now).review_zones,[])
+  assert.throws(()=>tradeEditRequest(record,{...draft,reviewZones:[{...ceiling,label:'floor'}]},null,now))
+})

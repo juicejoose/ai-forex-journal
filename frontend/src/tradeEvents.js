@@ -1,6 +1,6 @@
 import { chartTime } from './marketChartData.js'
 
-const officialSource = url => /^https:\/\/www\.(federalreserve\.gov|ecb\.europa\.eu)\//.test(url)
+const officialSource = url => /^https:\/\/www\.(federalreserve\.gov|ecb\.europa\.eu|bls\.gov)\//.test(url)
 
 export function validCalendar(value) {
   const validEvent = e => e && chartTime(e.at) !== null && ['USD','EUR'].includes(e.currency) &&

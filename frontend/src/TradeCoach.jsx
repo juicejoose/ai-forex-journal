@@ -162,12 +162,12 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
     </div>}
     <dialog ref={dialog} className="coach-dialog" onCancel={event=>{event.preventDefault();closeDialog()}} aria-label="AI coach review">
       <header className="trade-row"><div><h3>AI Coach · {record.entry.title || 'EUR/USD trade'}</h3><p className="trade-help">Technical second opinion · {record.entry.direction} · manual decisions</p></div><button type="button" onClick={closeDialog}>Close</button></header>
-      <p className="trade-help">Submitting Review trade requests a paid AI review. Chart refreshes never call the coach. Notes and zones are sent with the trade evidence; the coach also receives the saved central-bank calendar at entry and at review.</p>
+      <p className="trade-help">Submitting Review trade requests a paid AI review. Chart refreshes never call the coach. Notes and zones are sent with the trade evidence; the coach also receives the saved economic calendar at entry and at review.</p>
       {error && <p className="trade-error" role="alert">{error}</p>}{notice && <p className="trade-notice" role="status">{notice}</p>}
       {isOpen && <details ref={editor}><summary>Review inputs {dirty ? '· unsaved changes' : ''}</summary>
         <form onSubmit={generate} className="trade-form"><fieldset disabled={generating || running}>
           <label><span>Current observations (optional)</span><textarea rows={3} maxLength={5000} value={form.observations} onChange={e=>edit({observations:e.target.value})} placeholder="What changed or concerns you? These notes are separate from entry reasoning." /></label>
-          <label className="coach-checkbox"><input type="checkbox" checked={form.inherit} onChange={e=>edit({inherit:e.target.checked})} />Use zones saved with entry ({savedTradeZones(record.context).length})</label>
+          <label className="coach-checkbox"><input type="checkbox" checked={form.inherit} onChange={e=>edit({inherit:e.target.checked})} />Use zones saved with trade ({savedTradeZones(record.context).length})</label>
           {!form.inherit && <><p className="trade-help">These zones apply to this review only. Original entry evidence stays fixed. Origin time enables historical rule checks; without it, only zone position is available.</p>
             {form.zones.map((zone,index)=><div className="coach-zone" key={zone.key}><label>Name<input maxLength={80} value={zone.label} onChange={e=>edit({zones:form.zones.map((z,i)=>i===index ? {...z,label:e.target.value}:z)})} /></label>
               <label>Type<select value={zone.kind} onChange={e=>edit({zones:form.zones.map((z,i)=>i===index ? {...z,kind:e.target.value}:z)})}><option value="support">Support</option><option value="resistance">Resistance</option></select></label>
