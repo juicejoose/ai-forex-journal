@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {entryChartPosition,entryChartWindow,pickTradeField} from '../src/tradeEntryChart.js'
+import {entryChartPosition,entryChartWindow,pickTradeField,tradePriceLevels} from '../src/tradeEntryChart.js'
 import {drawnZone, draftBands} from '../src/setupDrawing.js'
 import {tradeRequest,blankTrade} from '../src/tradeLog.js'
 import {chartZones,savedTradeZones} from '../src/tradeZones.js'
@@ -38,6 +38,26 @@ test('a gap has no entry marker and only an out-of-window time needs more candle
     assert.equal(locate(value).time,null)
     assert.equal(locate(value).outside,true)
   }
+})
+
+test('entry line uses the actual fill and follows changes to direction and price',()=>{
+  const [long] = tradePriceLevels({direction:'long',entryPrice:'1.12345'})
+  const [short] = tradePriceLevels({direction:'short',entryPrice:'1.12367'})
+  assert.equal(long.title,'Long entry')
+  assert.equal(long.price,1.12345)
+  assert.equal(short.title,'Short entry')
+  assert.equal(short.price,1.12367)
+  assert.notEqual(long.color,short.color)
+  assert.deepEqual(tradePriceLevels({direction:'neutral',entryPrice:'1.12345'}),[])
+})
+
+test('draft stop and target survive an empty or invalid entry without a phantom line',()=>{
+  const form = {direction:'long',stopLoss:'1.09900',takeProfit:'1.12000'}
+  for (const entryPrice of [undefined,null,'','0','-1','NaN','1.','1.123456','101']) {
+    const levels = tradePriceLevels({...form,entryPrice})
+    assert.deepEqual(levels.map(level=>[level.title,level.price]),[['Initial stop',1.099],['Initial target',1.12]])
+  }
+  assert.equal(tradePriceLevels({...form,entryPrice:'1.10000'}).length,3)
 })
 
 test('only stop and target can be picked from a chart price',()=>{

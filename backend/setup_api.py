@@ -8,8 +8,8 @@ from openai import APIError
 
 from journal_grounding import InvalidJournalEvidence
 from market_data import MarketDataError
-from setup_models import SetupInput, SetupEvaluateInput, SetupPreviewInput
-from setup_market import build_setup_snapshot, capture_preview
+from setup_models import SetupInput, SetupEvaluateInput, SetupPreviewInput, SetupEditInput
+from setup_market import build_setup_snapshot, capture_preview, revise_snapshot
 import setup_database as db
 import setup_ai as ai
 
@@ -50,6 +50,10 @@ def setup_router(get_client):
         except InvalidJournalEvidence:
             raise HTTPException(502, "The chart market evidence could not be validated.") from None
 
+    @router.get("/setup-snapshots/{snapshot_id}")
+    def get_snapshot(snapshot_id: UUID):
+        return {**read(snapshot_id), "evaluations": db.list_evaluations(snapshot_id)}
+
     @router.post("/setup-snapshots", status_code=201)
     def create_snapshot(entry: SetupInput):
         request = entry.model_dump(mode="json", exclude={"request_id"})
@@ -64,7 +68,7 @@ def setup_router(get_client):
         try:
             existing = db.find_snapshot_request(entry.request_id, request)
             if existing:
-                return {**existing, "evaluations": db.list_evaluations(existing["id"])}
+                return get_snapshot(existing["id"])
             snapshot = capture_preview(entry, db.fetch_preview(entry.preview_id)) if entry.preview_id else build_setup_snapshot(entry)
             snapshot["catalog"] = ai.build_catalog(snapshot)
             return {**db.store_snapshot(entry.request_id, request, snapshot), "evaluations": []}
@@ -75,6 +79,26 @@ def setup_router(get_client):
         except InvalidJournalEvidence:
             raise HTTPException(502, "The setup market evidence could not be validated.") from None
 
+    @router.post("/setup-snapshots/{snapshot_id}/revisions", status_code=201)
+    def edit_snapshot(snapshot_id: UUID, edit: SetupEditInput):
+        request = {"revises": str(snapshot_id), "inputs": edit.model_dump(mode="json", exclude={"request_id"})}
+        try:
+            saved = db.find_snapshot_request(edit.request_id, request)
+            if not saved:
+                original = read(snapshot_id)
+                snapshot = revise_snapshot(original["snapshot"], edit)
+                snapshot["catalog"] = ai.build_catalog(snapshot)
+                saved = db.store_snapshot(edit.request_id, request, snapshot, revises=snapshot_id)
+            return get_snapshot(saved["id"])
+        except db.SetupConflict as exc:
+            raise HTTPException(409, str(exc)) from None
+        except db.SetupNotFound as exc:
+            raise HTTPException(404, str(exc)) from None
+        except MarketDataError as exc:
+            raise HTTPException(exc.status_code, str(exc)) from None
+        except InvalidJournalEvidence:
+            raise HTTPException(409, "The saved market evidence could not be validated.") from None
+
     @router.get("/setup-snapshots")
     def list_snapshots(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):
         try:
@@ -82,14 +106,10 @@ def setup_router(get_client):
         except db.SetupConflict as exc:
             raise HTTPException(409, str(exc)) from None
 
-    @router.get("/setup-snapshots/{snapshot_id}")
-    def get_snapshot(snapshot_id: UUID):
-        return {**read(snapshot_id), "evaluations": db.list_evaluations(snapshot_id)}
-
     @router.delete("/setup-snapshots/{snapshot_id}", status_code=204)
-    def delete_snapshot(snapshot_id: UUID):
+    def delete_snapshot(snapshot_id: UUID, all_versions: bool = False):
         try:
-            deleted = db.delete_snapshot(snapshot_id)
+            deleted = db.delete_snapshot(snapshot_id, all_versions=all_versions)
         except db.SetupConflict as exc:
             raise HTTPException(409, str(exc)) from None
         if not deleted:

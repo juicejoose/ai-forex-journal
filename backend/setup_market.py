@@ -77,6 +77,14 @@ def zone_evidence(zones, reference, last_candle):
     return results
 
 
+def _analyze_zones(entry, reference, last, source, cutoff):
+    zones = zone_evidence(entry.zones, reference, last)
+    for zone in zones:
+        zone["history"] = analyze_zone_history(zone, source, cutoff)
+        zone["patterns"] = analyze_zone_patterns(zone, source, cutoff, zone["history"])
+    return zones
+
+
 def build_setup_snapshot(entry):
     received = datetime.now(md.UTC)
     if entry.mode == "historical" and (entry.as_of > received or entry.as_of.year < 2000):
@@ -113,10 +121,7 @@ def build_setup_snapshot(entry):
     reference = ({"basis": "quote_midpoint", "value": quote_data["midpoint"], "time": quote_data["time"]}
                  if quote_data["status"] == "available" else
                  {"basis": "last_completed_close", "value": last["close"], "time": last["close_time"]})
-    zones = zone_evidence(entry.zones, reference, last)
-    for zone in zones:
-        zone["history"] = analyze_zone_history(zone, source, cutoff)
-        zone["patterns"] = analyze_zone_patterns(zone, source, cutoff, zone["history"])
+    zones = _analyze_zones(entry, reference, last, source, cutoff)
     snapshot = {"schema_version": 4, "mode": entry.mode, "cutoff_at": cutoff.isoformat(),
         "received_at": received.isoformat(), "captured_at": datetime.now(md.UTC).isoformat(),
         "data_through": last["close_time"], "calculation_version": _version_hash(),
@@ -144,16 +149,38 @@ def capture_preview(entry, preview):
     snapshot = deepcopy(preview["snapshot"])
     if snapshot["calculation_version"] != _version_hash():
         raise md.MarketDataError("The calculation code changed since this preview. Reload the chart first.", 409)
+    _apply_inputs(snapshot, entry)
+    snapshot.update(preview_id=preview["id"],
+        observation_provenance="retrospective_user_input" if entry.mode == "historical" else "user_input_after_preview")
+    return snapshot
+
+
+def _apply_inputs(snapshot, entry):
     cutoff = datetime.fromisoformat(snapshot["cutoff_at"])
     if any((zone.origin_at and zone.origin_at > cutoff) or
            (zone.observed_at and zone.observed_at > cutoff) for zone in entry.zones):
-        raise md.MarketDataError("Zone times cannot be after the preview cutoff.", 422)
-    zones = zone_evidence(entry.zones, snapshot["reference_price"], snapshot["market_data"]["candles"][-1])
-    for zone in zones:
-        zone["history"] = analyze_zone_history(zone, snapshot["source_candles"], cutoff)
-        zone["patterns"] = analyze_zone_patterns(zone, snapshot["source_candles"], cutoff, zone["history"])
-    snapshot.update(entry=entry.model_dump(mode="json", exclude={"request_id"}), zones=zones,
-        trade_plan=calculate_trade_plan(entry.trade_plan, entry.direction, zones),
-        finalized_at=datetime.now(md.UTC).isoformat(), preview_id=preview["id"],
-        observation_provenance="retrospective_user_input" if entry.mode == "historical" else "user_input_after_preview")
+        raise md.MarketDataError("Zone times cannot be after the evidence cutoff.", 422)
+    zones = _analyze_zones(entry, snapshot["reference_price"], snapshot["market_data"]["candles"][-1],
+                           snapshot["source_candles"], cutoff)
+    snapshot["entry"].update(entry.model_dump(mode="json", exclude={"request_id"}))
+    snapshot.update(zones=zones, trade_plan=calculate_trade_plan(entry.trade_plan, entry.direction, zones),
+                    finalized_at=datetime.now(md.UTC).isoformat())
+
+
+def revise_snapshot(original, edit):
+    """Keep the original market and strategy evidence, including the original calculation version."""
+    snapshot = deepcopy(original)
+    cutoff = datetime.fromisoformat(snapshot["cutoff_at"])
+    source = snapshot.get("source_candles")
+    candles = snapshot["market_data"]["candles"]
+    if not source or not candles:
+        raise md.MarketDataError("This setup lacks the saved candles needed for editing.", 409)
+    if (any(datetime.fromisoformat(row["close_time"]) > cutoff for row in [*source, *candles])
+            or datetime.fromisoformat(snapshot["reference_price"]["time"]) > cutoff
+            or datetime.fromisoformat(snapshot["data_through"]) > cutoff):
+        raise md.MarketDataError("The stored setup includes evidence after its cutoff.", 409)
+    _apply_inputs(snapshot, edit)
+    snapshot.update(observation_provenance="edited_after_capture", edited_at=snapshot["finalized_at"],
+                    price_action_version=ZONE_HISTORY_VERSION, zone_pattern_version=ZONE_PATTERN_VERSION,
+                    edit_calculation_version=_version_hash())
     return snapshot

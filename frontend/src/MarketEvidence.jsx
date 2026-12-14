@@ -29,7 +29,7 @@ function change(open, close) {
   return Number.isFinite(result) ? result : null
 }
 
-export default function MarketEvidence({ snapshot }) {
+export default function MarketEvidence({ snapshot, showCandleDetails = true }) {
   if (!snapshot) return <div className="jv-legacy"><h3>Market evidence</h3><p>No market snapshot was stored with this older journal. Its text is available below.</p></div>
 
   const { session = {}, summary = {}, indicator_settings: settings = {} } = snapshot
@@ -50,7 +50,7 @@ export default function MarketEvidence({ snapshot }) {
         {['open', 'high', 'low', 'close'].map((key) => <div key={key}><dt>{key}</dt><dd>{number(summary[key])}</dd></div>)}
       </dl>
     </div>
-    <details className="jv-candles">
+    {showCandleDetails && <details className="jv-candles">
       <summary><span>Market details & candles</span><span className="jv-summary-hint">{session.candle_count ?? candles.length} completed</span></summary>
       <header className="jv-market-header">
         <h3>Market evidence</h3>
@@ -86,6 +86,6 @@ export default function MarketEvidence({ snapshot }) {
         <p>Squeeze ON means compression. A green histogram has positive momentum that is not increasing; it does not by itself indicate a release.</p>
         <p>Retrieved {timestamp(snapshot.retrieved_at)}. Saving keeps these exact values with the journal; reopening it does not fetch new market data.</p>
       </div>
-    </details>
+    </details>}
   </section>
 }

@@ -5,6 +5,7 @@ import { validTodayView, freshTodayView } from './todaySession.js'
 export default function useTodayView(active, refreshKey = 0) {
   const [view, setView] = useState(null)
   const [reload, setReload] = useState(0)
+  const [completedReload, setCompletedReload] = useState(0)
   const [fetching, setFetching] = useState(false)
   const [dataError, setDataError] = useState('')
   const [now, setNow] = useState(0)
@@ -28,7 +29,11 @@ export default function useTodayView(active, refreshKey = 0) {
       } finally {
         clearTimeout(timeout)
         inFlight = false
-        if (!disposed) setFetching(false)
+        if (!disposed) {
+          // Refresh the chart against the returned session, even if its timestamp was cached.
+          setCompletedReload(reload)
+          setFetching(false)
+        }
       }
     }
     function visibility() { if (document.visibilityState === 'visible') refresh() }
@@ -39,5 +44,5 @@ export default function useTodayView(active, refreshKey = 0) {
     return () => { disposed = true; controller?.abort(); clearInterval(poll); clearInterval(age); document.removeEventListener('visibilitychange', visibility) }
   }, [active, reload, refreshKey])
 
-  return {view, fetching, dataError, fresh:freshTodayView(view,now), refresh:()=>setReload(v=>v+1)}
+  return {view, fetching, dataError, fresh:freshTodayView(view,now), completedReload, refresh:()=>setReload(v=>v+1)}
 }

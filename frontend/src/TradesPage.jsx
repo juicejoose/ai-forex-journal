@@ -257,12 +257,12 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
             <button type="button" disabled={waiting} onClick={()=>setEditing({record, zonesOnly:false})}>Edit trade</button>
             <button type="button" className="trade-delete-link" disabled={waiting} onClick={event => askDelete(record,event.currentTarget)}>Delete trade</button>
           </div>
-          <dl className="trade-overview-metrics">
+          <dl className="trade-overview-metrics" data-status={record.status}>
             <div><dt>Entry · actual fill</dt><dd>{entry.entry_price}<small>{setupTime(entry.entry_at)}</small></dd></div>
             {record.exit && <div><dt>Exit · actual fill</dt><dd>{record.exit.exit_price}<small>{setupTime(record.exit.exit_at)}</small></dd></div>}
             <div><dt>Initial stop</dt><dd>{shownPrice(entry.initial_stop_loss)}</dd></div>
             <div><dt>Initial target</dt><dd>{shownPrice(entry.initial_take_profit)}</dd></div>
-            <div><dt>Pips</dt><dd className={pipResult ? `trade-${pipResult.outcome}` : undefined}>{pipResult?.pips ?? 'Unavailable'}<small>{pipNote}</small>{record.status==='open' && pipResult && <small>{setupTime(pipResult.reference_at)}</small>}</dd></div>
+            <div className="trade-overview-pips"><dt>Pips</dt><dd className={pipResult ? `trade-${pipResult.outcome}` : undefined}>{pipResult?.pips ?? 'Unavailable'}<small>{pipNote}</small>{record.status==='open' && pipResult && <small>{setupTime(pipResult.reference_at)}</small>}</dd></div>
             <div><dt>Duration</dt><dd><TradeDuration key={`${record.id}:${record.status}:${active}`} entryAt={entry.entry_at} exitAt={record.exit?.exit_at} active={active} /></dd></div>
           </dl>
           <TradeEditHistory edits={record.edits} />

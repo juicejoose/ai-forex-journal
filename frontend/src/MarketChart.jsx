@@ -115,7 +115,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
         textColor: style.getPropertyValue('--text').trim() }
     }
     const chart = createChart(host, {
-      autoSize: true, height: 610, layout: { ...theme(), fontSize: 11, attributionLogo: true,
+      autoSize: true, height: 650, layout: { ...theme(), fontSize: 11, attributionLogo: true,
         panes: { enableResize: false, separatorColor: 'rgba(130,130,150,0.15)' } },
       grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(130,130,150,0.12)' } },
       crosshair: { mode: CrosshairMode.Normal },
@@ -129,7 +129,8 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     const priceFormat = { type: 'price', precision: 5, minMove: 0.00001 }
     const lineOptions = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: true, priceFormat }
     const candles = chart.addSeries(CandlestickSeries, { upColor: colors.up, downColor: colors.down,
-      wickUpColor: colors.up, wickDownColor: colors.down, borderVisible: false, priceLineVisible: false, priceFormat })
+      wickUpColor: colors.up, wickDownColor: colors.down, borderVisible: false, priceFormat,
+      priceLineVisible: true, priceLineStyle: LineStyle.Dotted })
     const ema = chart.addSeries(LineSeries, { ...lineOptions, color: colors.ema, lineWidth: 2 })
     const sma = chart.addSeries(LineSeries, { ...lineOptions, color: colors.sma, lineWidth: 2 })
     const zoneOptions = { ...lineOptions, color: '#d8a64b', lineWidth: 1, lineStyle: LineStyle.Dashed,
@@ -145,7 +146,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     // Set price padding after creating the panes so the indicators keep their own scales.
     candles.priceScale().applyOptions({ scaleMargins: { top: 0.14, bottom: 0.08 } })
     momentum.createPriceLine({ price: 0, color: '#87919d', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false })
-    chart.panes()[0].setStretchFactor(2.3)
+    chart.panes()[0].setStretchFactor(2.6)
     chart.panes()[1].setStretchFactor(1)
     chart.panes()[2].setStretchFactor(1)
     const markers = createSeriesMarkers(candles, [])
@@ -255,12 +256,12 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
 
   useEffect(() => {
     const api = apiRef.current
-    if (!api || !entryChart) return
+    if (!api) return
     for (const line of api.levels) api.candles.removePriceLine(line)
     api.levels = (priceLevels ?? []).map(level=>api.candles.createPriceLine({
       ...level, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true,
     }))
-  }, [entryChart, priceLevels, identity, hasRows])
+  }, [priceLevels, identity, hasRows])
 
   useEffect(() => {
     const api = apiRef.current

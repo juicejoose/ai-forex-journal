@@ -81,13 +81,34 @@ def init_setup_db():
                     BEGIN SELECT RAISE(ABORT, 'Deletion identifiers are fixed'); END""")
             connection.execute("INSERT INTO setup_schema_migrations VALUES (3, ?)", (datetime.now(timezone.utc).isoformat(),))
 
+        if not connection.execute("SELECT 1 FROM setup_schema_migrations WHERE version=4").fetchone():
+            # An unedited setup needs no version rows. Add its original at the first edit.
+            connection.execute("""CREATE TABLE setup_versions (
+                snapshot_id TEXT PRIMARY KEY REFERENCES setup_snapshots(id) ON DELETE CASCADE,
+                root_id TEXT NOT NULL, version INTEGER NOT NULL CHECK(version > 0),
+                UNIQUE(root_id, version))""")
+            connection.execute("INSERT INTO setup_schema_migrations VALUES (4, ?)", (datetime.now(timezone.utc).isoformat(),))
+
+
+def _versions(connection, identifier):
+    rows = connection.execute("""SELECT s.id, s.created_at, v.version
+        FROM setup_versions v JOIN setup_snapshots s ON s.id=v.snapshot_id
+        WHERE v.root_id=(SELECT root_id FROM setup_versions WHERE snapshot_id=?)
+        ORDER BY v.version DESC""", (str(identifier),))
+    return [dict(row) for row in rows]
+
+
+def _require_current(versions, identifier):
+    if versions and versions[0]["id"] != str(identifier):
+        raise SetupConflict("A newer version of this setup exists. Refresh setup history and open the latest version.")
+
 
 def _reject_deleted_request(connection, request_id):
     if connection.execute("SELECT 1 FROM setup_deletions WHERE request_id=?", (str(request_id),)).fetchone():
         raise SetupConflict("This setup was deleted. Capture a new setup with a new request ID.")
 
 
-def delete_snapshot(identifier):
+def delete_snapshot(identifier, *, all_versions=False):
     """Remove evidence and all assessments atomically; preserve only retry identifiers."""
     identifier = str(identifier)
     now = datetime.now(timezone.utc)
@@ -95,13 +116,21 @@ def delete_snapshot(identifier):
         row = connection.execute("SELECT id,request_id FROM setup_snapshots WHERE id=?", (identifier,)).fetchone()
         if row is None:
             return bool(connection.execute("SELECT 1 FROM setup_deletions WHERE snapshot_id=?", (identifier,)).fetchone())
-        if connection.execute("""SELECT 1 FROM setup_evaluations
-                WHERE snapshot_id=? AND status='pending' AND created_at>=?""",
-                (identifier, (now-timedelta(minutes=5)).isoformat())).fetchone():
-            raise SetupConflict("An AI assessment is still running. Wait for it to finish, then try deleting again. Interrupted requests can be deleted after five minutes.")
-        connection.execute("INSERT INTO setup_deletions VALUES (?,?,?)", (identifier,row['request_id'],now.isoformat()))
-        connection.execute("DELETE FROM setup_evaluations WHERE snapshot_id=?", (identifier,))
-        connection.execute("DELETE FROM setup_snapshots WHERE id=?", (identifier,))
+        versions = _versions(connection, identifier)
+        _require_current(versions, identifier)
+        if versions and not all_versions:
+            raise SetupConflict("Confirm deletion of all versions of this setup.")
+        identifiers = [v["id"] for v in versions] or [identifier]
+        for current in identifiers:
+            if connection.execute("""SELECT 1 FROM setup_evaluations
+                    WHERE snapshot_id=? AND status='pending' AND created_at>=?""",
+                    (current, (now-timedelta(minutes=5)).isoformat())).fetchone():
+                raise SetupConflict("An AI assessment is still running. Wait for it to finish, then try deleting again. Interrupted requests can be deleted after five minutes.")
+        for current in identifiers:
+            connection.execute("""INSERT INTO setup_deletions
+                SELECT id, request_id, ? FROM setup_snapshots WHERE id=?""", (now.isoformat(), current))
+            connection.execute("DELETE FROM setup_evaluations WHERE snapshot_id=?", (current,))
+            connection.execute("DELETE FROM setup_snapshots WHERE id=?", (current,))
         return True
 
 
@@ -124,7 +153,7 @@ def find_snapshot_request(request_id, request):
     return _snapshot(row)
 
 
-def store_snapshot(request_id, request, snapshot):
+def store_snapshot(request_id, request, snapshot, *, revises=None):
     raw = canonical(snapshot)
     with db.get_connection(write=True) as connection:
         _reject_deleted_request(connection, request_id)
@@ -133,26 +162,48 @@ def store_snapshot(request_id, request, snapshot):
             if row["request_json"] != canonical(request):
                 raise SetupConflict("This request ID already belongs to different setup inputs.")
             return _snapshot(row)
+        if revises is not None:
+            # Recheck under the write lock after request replay and before inserting.
+            parent = str(revises)
+            if not connection.execute("SELECT 1 FROM setup_snapshots WHERE id=?", (parent,)).fetchone():
+                raise SetupNotFound("This setup was deleted before your changes could be saved.")
+            versions = _versions(connection, parent)
+            _require_current(versions, parent)
+            if not versions:
+                connection.execute("INSERT INTO setup_versions VALUES (?,?,1)", (parent, parent))
+            root = versions[-1]["id"] if versions else parent
+            version = versions[0]["version"] + 1 if versions else 2
         identifier = str(uuid4())
         connection.execute("INSERT INTO setup_snapshots VALUES (?,?,?,?,?,?)", (identifier, str(request_id),
             canonical(request), raw, hashlib.sha256(raw.encode()).hexdigest(), datetime.now(timezone.utc).isoformat()))
+        if revises is not None:
+            connection.execute("INSERT INTO setup_versions VALUES (?,?,?)", (identifier, root, version))
         return _snapshot(connection.execute("SELECT * FROM setup_snapshots WHERE id=?", (identifier,)).fetchone())
 
 
 def fetch_snapshot(identifier):
     with db.get_connection() as connection:
-        return _snapshot(connection.execute("SELECT * FROM setup_snapshots WHERE id=?", (str(identifier),)).fetchone())
+        result = _snapshot(connection.execute("SELECT * FROM setup_snapshots WHERE id=?", (str(identifier),)).fetchone())
+        if result:
+            versions = _versions(connection, identifier)
+            if versions:
+                result["versions"] = versions
+        return result
 
 
 def list_snapshots(limit=20, offset=0):
     with db.get_connection() as connection:
-        rows = connection.execute("SELECT * FROM setup_snapshots ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?", (limit, offset)).fetchall()
-        count = connection.execute("SELECT COUNT(*) FROM setup_snapshots").fetchone()[0]
+        current = """FROM setup_snapshots s LEFT JOIN setup_versions v ON s.id=v.snapshot_id
+            WHERE v.snapshot_id IS NULL OR NOT EXISTS (SELECT 1 FROM setup_versions newer
+                WHERE newer.root_id=v.root_id AND newer.version>v.version)"""
+        rows = connection.execute("SELECT s.*, v.version " + current +
+            " ORDER BY s.created_at DESC,s.id DESC LIMIT ? OFFSET ?", (limit, offset)).fetchall()
+        count = connection.execute("SELECT COUNT(*) " + current).fetchone()[0]
     items = []
     for row in rows:
         stored = _snapshot(row)
         snap = stored.pop("snapshot")
-        items.append({**stored, "title": snap["entry"]["title"], "direction": snap["entry"]["direction"],
+        items.append({**stored, "version": row["version"] or 1, "title": snap["entry"]["title"], "direction": snap["entry"]["direction"],
                       "mode": snap["mode"], "cutoff_at": snap["cutoff_at"]})
     return {"items": items, "total": count, "limit": limit, "offset": offset}
 

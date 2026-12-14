@@ -5,6 +5,21 @@ export const entryChartFields = {
   stopLoss: 'Initial stop', takeProfit: 'Initial target',
 }
 
+export function tradePriceLevels({ direction, entryPrice, stopLoss, takeProfit }) {
+  const levels = []
+  function add(value, title, color) {
+    const text = String(value ?? '').trim()
+    if (/^\d+(\.\d{1,5})?$/.test(text) && Number(text) > 0 && Number(text) <= 100) {
+      levels.push({ title, price: Number(text), color })
+    }
+  }
+  if (direction === 'long') add(entryPrice, 'Long entry', '#3275df')
+  if (direction === 'short') add(entryPrice, 'Short entry', '#d13b50')
+  add(stopLoss, entryChartFields.stopLoss, '#d65e70')
+  add(takeProfit, entryChartFields.takeProfit, '#249c79')
+  return levels
+}
+
 export function entryChartPosition(candles, entryAt, now = Date.now()) {
   const at = chartTime(entryAt)
   if (at === null || at * 1000 > now || at < Date.UTC(2000, 0, 1) / 1000) return null

@@ -9,6 +9,7 @@ import TradeCoach from './TradeCoach.jsx'
 import useTradeScores from './useTradeScores.js'
 import { TradeScoreCards,TradeScoreDetails } from './TradeScores.jsx'
 import { validTradeTimeline,timelinePriceResult } from './tradeTimeline.js'
+import { tradePriceLevels } from './tradeEntryChart.js'
 
 const MarketChart = lazy(() => import('./MarketChart.jsx'))
 const stamp = value => chartStamp(chartTime(value))
@@ -60,6 +61,8 @@ export default function TradeTimeline({ record, active, calendar, zoneEditButton
   const [fetching, setFetching] = useState(false)
   const [reload, setReload] = useState(0)
   const isOpen = record.status === 'open'
+  const {direction, entry_price: entryPrice} = record.entry
+  const levels = useMemo(() => tradePriceLevels({direction, entryPrice}), [direction, entryPrice])
   const session = useTodayView(active && isOpen, reload)
   const id = record.id, revision = record.revision ?? 0, exitAt = record.exit?.exit_at ?? null
 
@@ -110,7 +113,7 @@ export default function TradeTimeline({ record, active, calendar, zoneEditButton
     {view && <>
       {view.coverage.missing_candle_count > 0 && <p className="trade-error" role="status">{view.coverage.missing_candle_count} scheduled H4 candle(s) unavailable. See chart details below.</p>}
       {!view.candles.length && <p className="trade-help">No candle is available from entry onward yet. Showing earlier context.</p>}
-      <Suspense fallback={<p role="status">Loading chart…</p>}><MarketChart snapshot={view} guideRuleSet={scores.value?.rule_set} selectedTime={selected} onSelect={setSelected} draftZones={zones} calendar={isOpen ? calendar.data : null} tradeTimeline /></Suspense>
+      <Suspense fallback={<p role="status">Loading chart…</p>}><MarketChart snapshot={view} guideRuleSet={scores.value?.rule_set} selectedTime={selected} onSelect={setSelected} priceLevels={levels} draftZones={zones} calendar={isOpen ? calendar.data : null} tradeTimeline /></Suspense>
       <details className="trade-chart-details"><summary>Chart details & timing</summary>
         <dl className="trade-metrics">{view.events.map(event => <div key={event.kind}><dt>{event.kind === 'entry' ? 'Entry' : 'Exit'} · actual fill</dt><dd>{event.price}<small>{stamp(event.at)}</small></dd></div>)}</dl>
         <p className="trade-help">Arrows mark the H4 candles containing each fill. Exact fill times are shown here and in the trade overview. Midpoint prices may differ from your broker fills. A full entry candle may include prices from before entry.</p>

@@ -48,12 +48,14 @@ class SetupTradePlan(BaseModel):
     take_profit: Price
 
 
-class SetupInput(SetupPreviewInput):
+class SetupEditInput(BaseModel):
+    """Replace only trader-supplied inputs. The server owns the evidence and cutoff."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    request_id: UUID
     title: str = Field(default="", max_length=120)
     direction: Literal["long", "short"]
     zones: list[SetupZone] = Field(default_factory=list, max_length=8)
     observations: str = Field(default="", max_length=5000)
-    preview_id: UUID | None = None
     trade_plan: SetupTradePlan | None = None
 
     @model_validator(mode="after")
@@ -68,6 +70,10 @@ class SetupInput(SetupPreviewInput):
             if not ordered:
                 raise ValueError("Long plans require stop loss < entry < take profit; short plans require take profit < entry < stop loss.")
         return self
+
+
+class SetupInput(SetupPreviewInput, SetupEditInput):
+    preview_id: UUID | None = None
 
 
 class SetupEvaluateInput(BaseModel):

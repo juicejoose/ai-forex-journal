@@ -1,0 +1,160 @@
+"""Offline edits of immutable setup evidence and links to trades."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
+import os
+from pathlib import Path
+import tempfile
+from threading import Barrier
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+from tests.test_setup_evaluator import ENVIRONMENT, main, snapshot, valid_assessment
+from tests.test_trade_log import trade
+import database as db
+import setup_ai as ai
+import setup_database as sd
+
+
+class SetupRevisionTests(unittest.TestCase):
+    def setUp(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(db, "DB_PATH", directory / "journal.db"))
+        self.enterContext(patch.dict(os.environ, ENVIRONMENT, clear=True))
+        self.client = self.enterContext(TestClient(main.app))
+        self.snap = snapshot()
+        self.original = sd.store_snapshot(uuid4(), {}, self.snap)
+        self.url = "/setup-snapshots/" + self.original["id"]
+        self.provider = self.enterContext(patch.object(main.client.responses, "create"))
+        self.market = self.enterContext(patch("market_data._fetch_candles"))
+        self.quote = self.enterContext(patch("setup_market.fetch_quote"))
+
+    def tearDown(self):
+        self.provider.assert_not_called()
+        self.market.assert_not_called()
+        self.quote.assert_not_called()
+
+    def changes(self, **changes):
+        values = dict(request_id=str(uuid4()), title="Revised plan", direction="short",
+            observations="Review the resistance test.",
+            trade_plan=dict(entry_price="1.12600", stop_loss="1.12800", take_profit="1.12200"),
+            zones=[dict(label="Ceiling", kind="resistance", timeframe="H4", lower="1.12600",
+                        upper="1.12700", origin_at=self.snap["source_candles"][-12]["open_time"])])
+        return {**values, **changes}
+
+    def save(self, body=None, url=None):
+        response = self.client.post((url or self.url) + "/revisions", json=body or self.changes())
+        self.assertEqual(response.status_code, 201, response.text)
+        return response.json()
+
+    def test_frozen_evidence_separate_assessments_and_trade_copy(self):
+        response = self.client.post("/trades", json=trade(setup_id=self.original["id"]))
+        self.assertEqual(response.status_code, 201, response.text)
+        linked = response.json()
+        attempt, _ = sd.begin_evaluation(self.original["id"], uuid4(), "offline", ai.PROMPT_VERSION)
+        sd.finish_evaluation(attempt["id"], result=valid_assessment(self.snap))
+        revised = self.save()
+        self.assertNotEqual(revised["id"], self.original["id"])
+        self.assertEqual(revised["evaluations"], [])
+        old = self.client.get(self.url).json()
+        self.assertEqual(old["snapshot"], self.snap)
+        self.assertEqual(old["snapshot_hash"], self.original["snapshot_hash"])
+        self.assertEqual(old["evaluations"][0]["id"], attempt["id"])
+        self.assertEqual(self.client.get("/trades/" + linked["id"]).json()["context"], linked["context"])
+        new = revised["snapshot"]
+        for key in ("cutoff_at", "captured_at", "mode", "data_through", "quote", "reference_price",
+                    "source_candles", "market_data", "rule_evaluation", "calculation_version"):
+            self.assertEqual(new[key], self.snap[key], key)
+        self.assertEqual(new["entry"]["title"], "Revised plan")
+        self.assertEqual(new["trade_plan"]["reward_to_risk_display"], "2.00")
+        self.assertEqual(new["trade_plan"]["zone_positions"][0]["entry_position"], "inside")
+        self.assertEqual(new["zones"][0]["history"]["candle_count"], 12)
+        self.assertEqual(new["zones"][0]["patterns"]["cutoff_at"], new["cutoff_at"])
+        model = ai.ai_input(new)
+        self.assertEqual(model["direction"], "short")
+        self.assertEqual(model["observations"], new["entry"]["observations"])
+        self.assertTrue(any("after capture" in text for text in model["limitations"]))
+        self.assertEqual(new["catalog"], ai.build_catalog(new))
+        roles = {"supports": "conflicts", "conflicts": "supports"}
+        for before, after in zip(self.snap["catalog"]["facts"], new["catalog"]["facts"]):
+            if before["role"] in roles:
+                self.assertEqual(after["role"], roles[before["role"]])
+                break
+        else:
+            self.fail("Expected a directional factor in the fixture")
+
+    def test_stale_writes_and_retries_preserve_one_history_entry(self):
+        body = self.changes()
+        second = self.save(body)
+        self.assertEqual(self.save(body), second)
+        for change in ({**body, "title": "Another"}, self.changes()):
+            self.assertEqual(self.client.post(self.url+"/revisions", json=change).status_code, 409)
+        third = self.save(self.changes(zones=[], trade_plan=None, title="Third"),
+                          "/setup-snapshots/"+second["id"])
+        self.assertEqual(third["snapshot"]["zones"], [])
+        self.assertIsNone(third["snapshot"]["trade_plan"])
+        self.assertEqual([v["version"] for v in third["versions"]], [3, 2, 1])
+        self.assertEqual(self.client.get(self.url).json()["versions"], third["versions"])
+        page = self.client.get("/setup-snapshots").json()
+        self.assertEqual(page["total"], 1)
+        self.assertEqual((page["items"][0]["id"], page["items"][0]["version"]), (third["id"], 3))
+        self.assertEqual(self.client.get("/setup-snapshots?offset=1").json()["items"], [])
+
+    def test_live_preview_edits_use_original_quote_and_time_even_after_expiry(self):
+        snap = snapshot(mode="live", as_of=None, include_quote=False)
+        snap.update(preview_id=str(uuid4()), quote={"status":"available", "bid":1.1, "ask":1.1002},
+                    reference_price={"value":1.1001,"time":snap["cutoff_at"],"basis":"quote_midpoint"})
+        saved = sd.store_snapshot(uuid4(), {}, snap)
+        edited = self.save(url="/setup-snapshots/"+saved["id"])["snapshot"]
+        for key in ("quote", "reference_price", "preview_id", "cutoff_at", "rule_evaluation"):
+            self.assertEqual(edited[key], snap[key])
+        self.assertEqual(edited["zones"][0]["distance_pips"], 259.0)
+        self.assertEqual(edited["observation_provenance"], "edited_after_capture")
+
+    def test_reject_client_evidence_future_zones_and_invalid_plans(self):
+        future = (datetime.fromisoformat(self.snap["cutoff_at"]) + timedelta(seconds=1)).isoformat()
+        zone = self.changes()["zones"][0]
+        for change in ({"mode":"live"}, {"as_of":future}, {"include_quote":True}, {"preview_id":str(uuid4())},
+                       {"market_data":{}}, {"rule_evaluation":{}}, {"direction":"long"},
+                       {"zones":[zone,zone]}, {"zones":[dict(zone, origin_at=future)]},
+                       {"zones":[dict(zone, observed_at=future)]}):
+            with self.subTest(change=change):
+                self.assertEqual(self.client.post(self.url+"/revisions",json=self.changes(**change)).status_code,422)
+        self.assertEqual(sd.fetch_snapshot(self.original["id"]), self.original)
+
+    def test_delete_requires_latest_and_explicit_confirmation_and_guards_earlier_attempts(self):
+        body = self.changes()
+        second = self.save(body)
+        latest = "/setup-snapshots/" + second["id"]
+        self.assertEqual(self.client.delete(self.url+"?all_versions=true").status_code,409)
+        self.assertEqual(self.client.delete(latest).status_code,409)
+        attempt, _ = sd.begin_evaluation(self.original["id"], uuid4(), "offline", ai.PROMPT_VERSION)
+        self.assertEqual(self.client.delete(latest+"?all_versions=true").status_code,409)
+        sd.finish_evaluation(attempt["id"], error="offline")
+        self.assertEqual(self.client.delete(latest+"?all_versions=true").status_code,204)
+        for url in (self.url,latest):
+            self.assertEqual(self.client.get(url).status_code,404)
+        self.assertEqual(self.client.post(self.url+"/revisions",json=body).status_code,409)
+        self.assertEqual(self.client.post(self.url+"/revisions",json=self.changes()).status_code,404)
+        with db.get_connection() as con:
+            self.assertEqual(con.execute("SELECT count(*) FROM setup_versions").fetchone()[0],0)
+
+    def test_parallel_edits_cannot_fork(self):
+        barrier = Barrier(2)
+        def save_one(title):
+            barrier.wait(timeout=5)
+            return self.client.post(self.url+"/revisions", json=self.changes(title=title)).status_code
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(save_one, ["First", "Second"])), [201,409])
+        self.assertEqual(len(sd.fetch_snapshot(self.original["id"])["versions"]),2)
+
+    def test_additive_migration_leaves_unedited_rows_untouched(self):
+        with db.get_connection(write=True) as con:
+            con.execute("DROP TABLE setup_versions")
+            con.execute("DELETE FROM setup_schema_migrations WHERE version=4")
+        sd.init_setup_db()
+        sd.init_setup_db()
+        self.assertEqual(sd.fetch_snapshot(self.original["id"]), self.original)
+        self.assertEqual(len(self.save()["versions"]), 2)

@@ -190,6 +190,8 @@ def build_catalog(snapshot):
             limitations.append(f"{zone['label']}: " + history_description(history))
         elif history["status"] == "partial_history":
             limitations.append(f"{zone['label']}: the origin predates saved history or candles are missing; observed counts are incomplete.")
+    if snapshot.get("edited_at"):
+        limitations.append("The trader revised the setup after capture. The proposed direction, zones, notes and plan are retrospective inputs, not evidence of what was known at the cutoff.")
     if snapshot["mode"] == "historical":
         limitations.append("Historical reconstruction: zones, notes and any trade plan entered now are not proof of what was known at the cutoff.")
     if snapshot.get("preview_id"):

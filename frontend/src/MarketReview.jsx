@@ -8,20 +8,25 @@ import ChartContextStatus from './ChartContextStatus.jsx'
 
 const MarketChart = lazy(() => import('./MarketChart.jsx'))
 
-export default function MarketReview({ snapshot, evaluation, guideRuleSet, setupZones, includeAfter = false, formingAt = null, breakdownRef }) {
+export default function MarketReview({ snapshot, includeAfter = false, ...props }) {
+  const extra = useChartContext(snapshot, includeAfter)
+  return <MarketReviewContent {...props} snapshot={snapshot} chart={extra.chart}
+    contextStatus={<ChartContextStatus {...extra} includeAfter={includeAfter} onRefresh={extra.refresh} />} />
+}
+
+export function MarketReviewContent({ snapshot, chart, contextStatus, evaluation, guideRuleSet, setupZones, breakdownRef, showCandleDetails }) {
   const [chosenTime, setChosenTime] = useState(null)
   const [zoneId, setZoneId] = useState(null)
   const [showCloses, setShowCloses] = useState(false)
   const [showPatterns, setShowPatterns] = useState(true)
   const chartRef = useRef(null)
-  const extra = useChartContext(snapshot,includeAfter,formingAt)
   const [selectionNotice,setSelectionNotice] = useState('')
   const selectedZone = setupZones?.find(zone => zone.id === zoneId) ?? setupZones?.[0]
-  const available = [...(extra.chart?.chart_context?.candles ?? []), ...(snapshot?.candles ?? []), ...(extra.chart?.chart_followup?.candles ?? []), ...(extra.chart?.chart_forming?.candle ? [extra.chart.chart_forming.candle] : [])]
+  const available = [...(chart?.chart_context?.candles ?? []), ...(snapshot?.candles ?? []), ...(chart?.chart_followup?.candles ?? []), ...(chart?.chart_forming?.candle ? [chart.chart_forming.candle] : [])]
   const selectedTime = available.some(candle => chartTime(candle.open_time) === chosenTime)
     ? chosenTime : chartTime(snapshot?.candles?.at(-1)?.open_time)
   return <>
-    {snapshot?.candles?.length !== 0 && <MarketEvidence snapshot={snapshot} />}
+    {snapshot?.candles?.length !== 0 && <MarketEvidence snapshot={snapshot} showCandleDetails={showCandleDetails} />}
     <SetupZoneHistory zones={setupZones} selectedZone={selectedZone} onZoneChange={setZoneId}
       showPatterns={showPatterns} onShowPatterns={setShowPatterns}
       showCloses={showCloses} onShowCloses={setShowCloses} onSelect={time => {
@@ -30,10 +35,10 @@ export default function MarketReview({ snapshot, evaluation, guideRuleSet, setup
         requestAnimationFrame(() => chartRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
       }} />
     <div ref={chartRef} style={{ scrollMarginTop: '4rem' }}>
-    <ChartContextStatus {...extra} includeAfter={includeAfter} onRefresh={extra.refresh} />
+    {contextStatus}
     {selectionNotice && <p role="status" className="mc-help">{selectionNotice}</p>}
     <Suspense fallback={<p className="ss-help" role="status">Loading market chart…</p>}>
-      <MarketChart snapshot={extra.chart} evaluation={evaluation} guideRuleSet={guideRuleSet} selectedTime={selectedTime} onSelect={setChosenTime}
+      <MarketChart snapshot={chart} evaluation={evaluation} guideRuleSet={guideRuleSet} selectedTime={selectedTime} onSelect={setChosenTime}
         zoneOverlay={selectedZone} showZoneCloses={showCloses} showZonePatterns={showPatterns} frozen={setupZones !== undefined} />
     </Suspense>
     </div>

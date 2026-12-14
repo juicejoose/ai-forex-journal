@@ -1,3 +1,5 @@
+import { localInputTime } from './setupDrawing.js'
+
 const validPrice = value => /^\d+(\.\d{1,5})?$/.test(value) && Number(value) > 0 && Number(value) <= 100
 
 export function tradePlanRequest(plan, direction) {
@@ -33,6 +35,26 @@ export function setupRequest(form, requestId, preview = null) {
   if (preview && ['mode', 'as_of', 'include_quote'].some(key => (key === 'as_of' ? (selection[key] ? Date.parse(selection[key]) : null) !== (preview.selection[key] ? Date.parse(preview.selection[key]) : null) : selection[key] !== preview.selection[key]))) {
     throw new Error('Reload the chart after changing the time settings.')
   }
+  const cutoff = preview?.snapshot.cutoff_at ?? asOf
+  return { ...setupEditRequest(form, requestId, cutoff), ...selection, ...(preview ? { preview_id: preview.id } : {}) }
+}
+
+export function setupEditForm(snapshot) {
+  const { entry } = snapshot
+  const plan = entry.trade_plan ?? snapshot.trade_plan
+  return {
+    title: entry.title ?? '', direction: entry.direction, observations: entry.observations ?? '',
+    tradePlan: { entryPrice: plan?.entry_price ?? '', stopLoss: plan?.stop_loss ?? '', takeProfit: plan?.take_profit ?? '' },
+    zones: (entry.zones ?? snapshot.zones ?? []).map((zone, index) => ({
+      key: `saved-${index}`, label: zone.label, kind: zone.kind, timeframe: zone.timeframe,
+      lower: zone.lower, upper: zone.upper, observedAt: zone.observed_at,
+      originalOrigin: zone.origin_at, originAt: zone.origin_at ? localInputTime(zone.origin_at) : '',
+    })),
+  }
+}
+
+export function setupEditRequest(form, requestId, cutoffAt) {
+  const cutoff = cutoffAt ? Date.parse(cutoffAt) : Date.now()
   const labels = new Set()
   const zones = form.zones.map(zone => {
     const label = zone.label.trim()
@@ -44,19 +66,20 @@ export function setupRequest(form, requestId, preview = null) {
     labels.add(label.toLowerCase())
     let origin = null
     if (zone.originAt) {
-      const date = new Date(zone.originAt)
-      const cutoff = preview ? Date.parse(preview.snapshot.cutoff_at) : asOf ? Date.parse(asOf) : Date.now()
-      if (!Number.isFinite(date.getTime()) || date.getTime() > cutoff) {
+      // Keep exact seconds and the original offset during a repeated DST hour.
+      const unchanged = zone.originalOrigin && zone.originAt === localInputTime(zone.originalOrigin)
+      const date = new Date(unchanged ? zone.originalOrigin : zone.originAt)
+      if (!Number.isFinite(cutoff) || !Number.isFinite(date.getTime()) || date.getTime() > cutoff) {
         throw new Error('Each zone origin must be a valid time at or before the evaluation cutoff.')
       }
-      origin = date.toISOString()
+      origin = unchanged ? zone.originalOrigin : date.toISOString()
     }
-    return { label, kind: zone.kind, lower, upper, timeframe: zone.timeframe, ...(origin ? { origin_at: origin } : {}) }
+    return { label, kind: zone.kind, lower, upper, timeframe: zone.timeframe,
+      ...(zone.observedAt ? { observed_at: zone.observedAt } : {}), ...(origin ? { origin_at: origin } : {}) }
   })
   const plan = tradePlanRequest(form.tradePlan, form.direction)
   return { request_id: requestId, title: form.title.trim(), direction: form.direction,
-    mode: form.mode, as_of: asOf, include_quote: form.mode === 'live' && form.includeQuote,
-    observations: form.observations.trim(), zones, ...(preview ? { preview_id: preview.id } : {}),
+    observations: form.observations.trim(), zones,
     ...(plan ? { trade_plan: plan } : {}) }
 }
 

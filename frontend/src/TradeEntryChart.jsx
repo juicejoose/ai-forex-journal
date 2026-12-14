@@ -4,11 +4,10 @@ import { API } from './api.js'
 import { chartTime } from './marketChartData.js'
 import { drawnZone, localInputTime } from './setupDrawing.js'
 import { chartZones } from './tradeZones.js'
-import { entryChartFields, entryChartPosition, entryChartWindow, pickTradeField } from './tradeEntryChart.js'
+import { entryChartFields, entryChartPosition, entryChartWindow, pickTradeField, tradePriceLevels } from './tradeEntryChart.js'
 
 const MarketChart = lazy(() => import('./MarketChart.jsx'))
 const noZones = []
-const levelColors = { stopLoss:'#d65e70', takeProfit:'#249c79'}
 
 export default function TradeEntryChart({active, guideRuleSet, form, onEdit, cutoff, linkedZones = noZones, disabled}) {
   const [visible,setVisible] = useState(true)
@@ -21,7 +20,7 @@ export default function TradeEntryChart({active, guideRuleSet, form, onEdit, cut
   const [feedback,setFeedback] = useState('')
   const chart = loaded?.request === request ? loaded.snapshot : null
   const error = fetchError?.request === request ? fetchError.message : ''
-  const {stopLoss,takeProfit,entryZones,zoneBoundary,entryAt} = form
+  const {direction,entryPrice,stopLoss,takeProfit,entryZones,zoneBoundary,entryAt} = form
   const entry = entryChartPosition(chart?.candles ?? [], entryAt)
   const selected = selection && selection.entryAt === entryAt ? selection.time : entry?.time ?? loaded?.selected
   const candle = chart?.candles.find(row=>chartTime(row.open_time)===selected)
@@ -30,10 +29,8 @@ export default function TradeEntryChart({active, guideRuleSet, form, onEdit, cut
   const allZones = useMemo(() => [...chartZones(linkedZones), ...entryZones], [linkedZones, entryZones])
   const zoneTool = tool === 'support' || tool === 'resistance'
   const maxZones = allZones.length >= 8
-  const levels = useMemo(() => Object.entries({stopLoss,takeProfit})
-    .filter(([,price]) => /^\d+(\.\d{1,5})?$/.test(price) && Number(price)>0 && Number(price)<=100)
-    .map(([key,price]) => ({title:entryChartFields[key],price:Number(price),color:levelColors[key]})),
-    [stopLoss,takeProfit])
+  const levels = useMemo(() => tradePriceLevels({direction, entryPrice, stopLoss, takeProfit}),
+    [direction, entryPrice, stopLoss, takeProfit])
 
   useEffect(() => {
     if (!active || !visible) return
