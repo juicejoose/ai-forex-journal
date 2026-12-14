@@ -6,6 +6,7 @@ import {
 } from './journalCalendar.js'
 import './JournalHistory.css'
 import { journalName } from './journalNames.js'
+import JournalAutoSave from './JournalAutoSave.jsx'
 
 const API_URL = `${API}/journals`
 const PAGE_SIZE = 20
@@ -42,16 +43,18 @@ function Chevron({ next = false }) {
   </svg>
 }
 
-export default function JournalHistory({ onOpen, onDelete, deletingId, busy, refreshVersion = 0 }) {
+export default function JournalHistory({ active, onOpen, onDelete, deletingId, busy, refreshVersion = 0 }) {
   const [view, setView] = useState(() => {
     const today = newYorkToday()
     return { month: today.slice(0, 7), date: today, offset: 0 }
   })
   const [reload, setReload] = useState(0)
+  const [lastProcessed, setLastProcessed] = useState('')
   const [calendarResult, setCalendarResult] = useState(null)
   const [entriesResult, setEntriesResult] = useState(null)
-  const calendarKey = `${view.month}:${refreshVersion}:${reload}`
-  const entriesKey = `${view.date}:${view.offset}:${refreshVersion}:${reload}`
+  const revision = `${refreshVersion}:${reload}:${lastProcessed}`
+  const calendarKey = `${view.month}:${revision}`
+  const entriesKey = `${view.date}:${view.offset}:${revision}`
   const calendar = calendarResult?.key === calendarKey ? calendarResult : null
   const entries = entriesResult?.key === entriesKey ? entriesResult : null
   const loadingCalendar = !calendar
@@ -132,6 +135,7 @@ export default function JournalHistory({ onOpen, onDelete, deletingId, busy, ref
         </div>
         <button className="jh-button" type="button" onClick={() => setReload((value) => value + 1)} disabled={busy}>Refresh calendar</button>
       </div>
+      <JournalAutoSave active={active} onProcessed={setLastProcessed} />
       <div className="jh-layout">
         <section className="jh-calendar" aria-labelledby="calendar-month" aria-busy={loadingCalendar}>
           <header className="jh-month-header">

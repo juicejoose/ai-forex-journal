@@ -127,7 +127,6 @@ def store_generated_draft(entry, original_draft, market_data, rule_evaluation=No
 
 
 def save_generated_journal(generation_id, edited_draft, *, title=""):
-    now = datetime.now(timezone.utc).isoformat()
     with get_connection(write=True) as connection:
         existing = connection.execute(
             "SELECT * FROM journals WHERE generation_id = ?", (generation_id,),
@@ -143,26 +142,34 @@ def save_generated_journal(generation_id, edited_draft, *, title=""):
         if draft is None:
             return None
 
-        entry = json.loads(draft["entry_json"])
-        cursor = connection.execute(
-            """
-            INSERT INTO journals (
-                pair, journal_date, timeframe, strategy, notes,
-                original_draft, edited_draft, created_at, updated_at,
-                market_data_json, generation_id, rule_evaluation_json, title
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                entry["pair"], entry["journal_date"], entry["timeframe"],
-                entry["strategy"], entry["notes"], draft["original_draft"],
-                edited_draft, now, now, draft["market_data_json"], generation_id, draft["rule_evaluation_json"], title,
-            ),
+        journal = insert_journal(
+            connection, generation_id, json.loads(draft["entry_json"]), draft["original_draft"],
+            edited_draft, title, draft["market_data_json"], draft["rule_evaluation_json"],
         )
         connection.execute("DELETE FROM generated_drafts WHERE id = ?", (generation_id,))
-        row = connection.execute(
-            "SELECT * FROM journals WHERE id = ?", (cursor.lastrowid,),
-        ).fetchone()
-        return _journal_from_row(row)
+        return journal
+
+
+def insert_journal(connection, generation_id, entry, original_draft, edited_draft, title,
+                   market_data_json, rule_evaluation_json):
+    """Insert within the caller's transaction, alongside draft removal or schedule advancement."""
+    now = datetime.now(timezone.utc).isoformat()
+    cursor = connection.execute(
+        """
+        INSERT INTO journals (
+            pair, journal_date, timeframe, strategy, notes,
+            original_draft, edited_draft, created_at, updated_at,
+            market_data_json, generation_id, rule_evaluation_json, title
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            entry["pair"], entry["journal_date"], entry["timeframe"],
+            entry["strategy"], entry["notes"], original_draft, edited_draft,
+            now, now, market_data_json, generation_id, rule_evaluation_json, title,
+        ),
+    )
+    row = connection.execute("SELECT * FROM journals WHERE id = ?", (cursor.lastrowid,)).fetchone()
+    return _journal_from_row(row)
 
 
 def fetch_journal(journal_id):
@@ -255,7 +262,17 @@ def fetch_journals(limit=20, offset=0, journal_date=None):
         }
 
 
-def _session_average_net_score(row, *, allow_partial=False):
+def has_scored_session(connection, day, rule_set_id):
+    rows = connection.execute("""
+        SELECT pair, timeframe, journal_date, market_data_json, rule_evaluation_json
+        FROM journals WHERE journal_date = ?
+    """, (day.isoformat(),))
+    return any(_session_change_percent(row) is not None
+               and _session_average_net_score(row, rule_set_id=rule_set_id) is not None
+               for row in rows)
+
+
+def _session_average_net_score(row, *, allow_partial=False, rule_set_id=None):
     """Read stored averages; only entry cards may include a provisional average."""
     try:
         evaluation = json.loads(row["rule_evaluation_json"])
@@ -263,6 +280,7 @@ def _session_average_net_score(row, *, allow_partial=False):
             return None
         definition, summary = evaluation.get("rule_set"), evaluation.get("summary")
         if (not isinstance(definition, dict) or definition.get("id") not in SESSION_RULE_SET_IDS
+                or (rule_set_id is not None and definition["id"] != rule_set_id)
                 or not isinstance(summary, dict) or summary.get("complete") is not True):
             return None
         method, count = summary.get("method"), summary.get("candle_count")

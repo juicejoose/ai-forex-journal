@@ -497,6 +497,7 @@ function App() {
           {opening && <p role="status">Opening journal...</p>}
 
           <JournalHistory
+            active={activeTab === 'saved'}
             refreshVersion={historyVersion}
             onOpen={handleOpenJournal}
             onDelete={requestDeleteJournal}

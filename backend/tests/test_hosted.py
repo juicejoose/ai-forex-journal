@@ -34,6 +34,7 @@ class HostedTests(unittest.TestCase):
             self.assertEqual(client.get("/healthz").text, "ok")
             for method, path in [("GET", "/"), ("GET", "/assets/app.js"), ("GET", "/api/docs"),
                                  ("GET", "/api/journals"), ("GET", "/api/strategy-profiles"),
+                                 ("GET", "/api/journal/auto-save"), ("PATCH", "/api/journal/auto-save"),
                                  ("POST", "/api/journal/generate"), ("DELETE", "/api/journals/1"),
                                  ("DELETE", "/api/setup-snapshots/00000000-0000-0000-0000-000000000000"),
                                  ("POST", "/api/setup-previews"), ("GET", "/api/setup-snapshots"), ("POST", "/api/setup-snapshots"),

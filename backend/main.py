@@ -38,6 +38,7 @@ from trade_api import router as trade_router
 from trade_coach_api import coach_router
 from chart_context import router as chart_router
 from economic_calendar import router as calendar_router, init_calendar
+import journal_schedule
 
 load_dotenv(Path(__file__).with_name(".env"))
 
@@ -51,7 +52,8 @@ async def lifespan(app: FastAPI):
     init_setup_db()
     init_calendar()
     init_trade_db()
-    yield
+    async with journal_schedule.worker(_automatic_draft):
+        yield
 
 
 app = FastAPI(lifespan=lifespan)
@@ -60,6 +62,7 @@ app.include_router(trade_router)
 app.include_router(coach_router(lambda: client))
 app.include_router(chart_router)
 app.include_router(calendar_router)
+app.include_router(journal_schedule.router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -139,6 +142,17 @@ def preview_journal(entry: JournalInput):
 
 @app.post("/journal/generate")
 def generate_journal(entry: JournalInput):
+    return _stage_draft(_daily_draft(entry))
+
+
+def _automatic_draft(day):
+    return _daily_draft(JournalInput(
+        pair="EURUSD", timeframe="4h", journal_date=day,
+        rule_set_id=RULE_SET_ID, strategy=rule_set_definition()["rules"],
+    ))
+
+
+def _daily_draft(entry: JournalInput):
     normalized_pair = entry.pair.upper().replace("/", "").replace("_", "")
     if normalized_pair != "EURUSD" or entry.timeframe != "4h":
         raise HTTPException(
@@ -161,7 +175,7 @@ def generate_journal(entry: JournalInput):
     return _generate_draft(entry_data, market_data, evidence_catalog, evaluation)
 
 
-def _generate_draft(entry_data, market_data, evidence_catalog, evaluation, *, custom_range=False):
+def _generate_draft(entry_data, market_data, evidence_catalog, evaluation):
     # Chart-only history stays in the saved snapshot, outside AI review input.
     analysis_data = {key: value for key, value in market_data.items() if key != "chart_context"}
     ai_input = {"entry": entry_data, "market_data": analysis_data, "evidence_catalog": evidence_catalog}
@@ -208,15 +222,19 @@ def _generate_draft(entry_data, market_data, evidence_catalog, evaluation, *, cu
             ),
         ) from None
 
-    store = store_range_draft if custom_range else store_generated_draft
-    generation_id = store(entry_data, draft, market_data, evaluation)
     return {
-        "generation_id": generation_id,
         "entry": entry_data,
         "draft": draft,
         "market_data": market_data,
         "rule_evaluation": evaluation,
     }
+
+
+def _stage_draft(result, *, custom_range=False):
+    store = store_range_draft if custom_range else store_generated_draft
+    generation_id = store(result["entry"], result["draft"], result["market_data"], result["rule_evaluation"])
+    return {"generation_id": generation_id, **result}
+
 
 @app.post("/journals", status_code=201)
 def save_journal(payload: JournalSaveInput):
@@ -353,7 +371,7 @@ def generate_today_journal(entry: TodayJournalInput):
         raise HTTPException(status_code=502, detail="Today's market evidence could not be validated.") from None
     entry_data = {"pair": "EURUSD", "timeframe": "4h", "journal_date": view["journal_date"],
                   "rule_set_id": evaluation["rule_set"]["id"], "strategy": evaluation["rule_set"]["rules"], "notes": entry.notes}
-    return _generate_draft(entry_data, snapshot, catalog, evaluation)
+    return _stage_draft(_generate_draft(entry_data, snapshot, catalog, evaluation))
 
 
 @app.post("/range-journal/generate")
@@ -370,7 +388,7 @@ def generate_range_journal(entry: RangeJournalInput):
         raise HTTPException(status_code=502, detail="The market data could not support a complete custom range.") from None
     entry_data = entry.model_dump(mode="json")
     entry_data["strategy"] = evaluation["rule_set"]["rules"]
-    return _generate_draft(entry_data, snapshot, catalog, evaluation, custom_range=True)
+    return _stage_draft(_generate_draft(entry_data, snapshot, catalog, evaluation), custom_range=True)
 
 
 @app.post("/range-journals", status_code=201)

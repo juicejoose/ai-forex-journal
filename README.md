@@ -77,6 +77,14 @@ Session dates refer to the ending 5 p.m. New York cutoff. For example, Tuesday a
 
 The backend shares successful Today polls through a 55-second in-memory cache, invalidated at candle/session boundaries. A manual refresh can use this same cache. Up to 64 immutable generation snapshots are retained for 30 minutes, and generation accepts only their server IDs plus optional notes. If the ID expires or the backend restarts, refresh Today and generate again. Existing generated/saved journals remain in SQLite. No new database tables, dependencies, or credential settings are needed for Today. Old daily and custom-range generation still require their full completed sessions.
 
+## Automatic session journals
+
+In **Saved journals**, turn on **Auto-save session journals** to start with the next weekday close. The setting defaults to off and applies to the current database. Enable it on the hosted app if you want Render to do the work while your devices are off. Enabling it locally as well runs a separate schedule with its own API usage.
+
+After 5 p.m. New York time, the backend checks for all six completed EUR/USD H4 candles. It runs the current four-factor session average with blank notes and the same validated OpenAI summary as **Generate journal**. The calendar uses the session's New York end date, even when the backend saves later. Open, rename, edit or delete a **Session close** entry like any other journal. A complete journal for the same strategy version already saved for that day counts as the review. Intraday snapshots and written-strategy reviews stay separate.
+
+The backend checks every 30 seconds, even with the browser closed. SQLite stores the next session so missed weekdays since activation resume after a restart. If data is incomplete or generation fails, it retries after 5 minutes and then 15 more minutes. After three unsuccessful attempts it skips the date and moves on. The switch shows the most recent result. You can generate a missed date manually. **OpenAI charges can apply to catch-up sessions and retries.** Switching off cancels pending saves, including any result still being generated. Requests already sent may still incur charges.
+
 ## Custom date-range journals
 
 Open **Custom range journal**, choose a start and end date, and optionally add observations. Both dates are included. For example, **October 19–23, 2026** includes five trading sessions: **October 18 at 5 p.m. through October 23 at 5 p.m. New York time**, with **30 H4 candles**. Weekend dates are skipped; if an endpoint is a weekend, the actual analysis bounds use the first and last included weekday. A weekend-only range is rejected. The form previews the actual coverage before generation.
