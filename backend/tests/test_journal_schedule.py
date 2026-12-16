@@ -45,7 +45,7 @@ class SessionJournalTests(ScoredJournalTestCase):
         self.market.assert_not_called()
         schedule.run_due(main._automatic_draft, CLOSE)
         self.market.assert_called_once_with(CLOSE.date())
-        self.ai.assert_called_once()
+        self.ai.assert_not_called()
         status = self.client.get(URL).json()
         self.assertEqual((status["last_status"], status["next_date"]), ("saved", "2026-10-21"))
         calendar = self.client.get("/journals/calendar?month=2026-10").json()
@@ -60,6 +60,7 @@ class SessionJournalTests(ScoredJournalTestCase):
         self.assertEqual(saved["market_data"], self.snapshot)
         self.assertEqual(saved["rule_evaluation"], self.evaluation)
         self.assertEqual(saved["original_draft"], saved["edited_draft"])
+        self.assertEqual(saved["ai_summary"], "")
         self.assertIn("Session recap", saved["original_draft"])
         with db.get_connection() as con:
             self.assertEqual(con.execute("SELECT COUNT(*) FROM generated_drafts").fetchone()[0], 0)
@@ -67,7 +68,7 @@ class SessionJournalTests(ScoredJournalTestCase):
         schedule.init_schedule()
         schedule.run_due(main._automatic_draft, CLOSE + timedelta(hours=4))
         self.assertEqual(self.client.get("/journals").json()["total"], 0)
-        self.ai.assert_called_once()
+        self.ai.assert_not_called()
 
     def test_after_close_weekend_and_daylight_saving_transitions(self):
         for friday, monday in [("2026-10-30T21:00:00+00:00", "2026-11-02T22:00:00+00:00"),
@@ -77,6 +78,77 @@ class SessionJournalTests(ScoredJournalTestCase):
             self.assertEqual(schedule.configure(True, start)["next_date"], monday[:10])
             self.assertIsNone(schedule._claim(end - timedelta(seconds=1)))
             self.assertEqual(schedule._claim(end)[0], end.date())
+
+    def automatic_journal(self):
+        schedule.configure(True, BEFORE)
+        schedule.run_due(main._automatic_draft, CLOSE)
+        journal_id = self.client.get("/journals").json()["items"][0]["id"]
+        path = f"/journals/{journal_id}"
+        journal = self.client.get(path).json()
+        self.ai.assert_not_called()
+        self.assertEqual(journal["ai_summary"], "")
+        return path, journal
+
+    def test_only_explicit_summary_uses_ai_once_on_recorded_evidence(self):
+        path, original = self.automatic_journal()
+        self.market.reset_mock()
+        response = self.client.post(path + "/summary")
+        self.assertEqual(response.status_code, 200, response.text)
+        saved = response.json()
+        self.assertIn("Agreement and conflict", saved["ai_summary"])
+        self.assertEqual(saved["ai_summary"], saved["edited_draft"])
+        for key in ("id", "market_data", "rule_evaluation", "original_draft", "title"):
+            self.assertEqual(saved[key], original[key])
+        sent = json.loads(self.ai.call_args.kwargs["input"])
+        self.assertEqual(sent["rule_evaluation"], original["rule_evaluation"])
+        self.assertNotIn("chart_context", sent["market_data"])
+        self.assertEqual(self.client.post(path + "/summary").json(), saved)
+        self.assertEqual(self.client.get(path).json(), saved)
+        self.market.assert_not_called()
+        self.ai.assert_called_once()
+
+    def test_summary_respects_manual_edits_and_rejects_duplicate_inflight_call(self):
+        path, original = self.automatic_journal()
+        def during(**kwargs):
+            self.assertEqual(self.client.post(path + "/summary").status_code, 409)
+            self.client.patch(path, json={"title": "My title", "edited_draft": "My own analysis"})
+            return self.ai.return_value
+        self.ai.side_effect = during
+        saved = self.client.post(path + "/summary").json()
+        self.assertEqual(saved["original_draft"], original["original_draft"])
+        self.assertEqual(saved["edited_draft"], "My own analysis")
+        self.assertEqual(saved["title"], "My title")
+        self.assertIn("Agreement and conflict", saved["ai_summary"])
+        self.ai.assert_called_once()
+
+    def test_unverified_summary_does_not_change_journal_and_user_can_retry(self):
+        path, original = self.automatic_journal()
+        valid = self.ai.return_value.output_text
+        self.ai.return_value.output_text = "{}"
+        self.assertEqual(self.client.post(path + "/summary").status_code, 502)
+        self.assertEqual(self.client.get(path).json(), original)
+        self.ai.return_value.output_text = valid
+        self.assertEqual(self.client.post(path + "/summary").status_code, 200)
+        self.assertEqual(self.ai.call_count, 2)
+
+    def test_mismatched_saved_evidence_rejected_before_spending_credits(self):
+        path, journal = self.automatic_journal()
+        evaluation = journal["rule_evaluation"]
+        evaluation["candles"][0]["close_time"] = evaluation["candles"][1]["close_time"]
+        with db.get_connection(write=True) as con:
+            con.execute("UPDATE journals SET rule_evaluation_json = ? WHERE id = ?",
+                        (json.dumps(evaluation), journal["id"]))
+        self.assertEqual(self.client.post(path + "/summary").status_code, 422)
+        self.ai.assert_not_called()
+
+    def test_existing_or_deleted_journal_cannot_request_more_ai(self):
+        manual = self.generate({**ENTRY, "rule_set_id": RULE_SET_ID})
+        saved = db.save_generated_journal(manual["generation_id"], "My edits")
+        path = f"/journals/{saved['id']}"
+        self.assertEqual(self.client.post(path + "/summary").status_code, 409)
+        self.assertEqual(self.client.delete(path).status_code, 204)
+        self.assertEqual(self.client.post(path + "/summary").status_code, 404)
+        self.ai.assert_called_once()
 
     def test_manual_full_save_before_or_during_request_wins(self):
         for before in (True, False):
@@ -108,9 +180,9 @@ class SessionJournalTests(ScoredJournalTestCase):
             db.save_generated_journal(generation, "My notes")
         schedule.run_due(main._automatic_draft, CLOSE)
         self.assertEqual(self.client.get("/journals").json()["total"], 3)
-        self.ai.assert_called_once()
+        self.ai.assert_not_called()
 
-    def test_late_data_retries_then_saves_without_early_ai_call(self):
+    def test_late_data_retries_then_saves_without_any_ai_call(self):
         schedule.configure(True, BEFORE)
         self.market.side_effect = [MarketDataError("Late", 422), self.snapshot]
         schedule.run_due(main._automatic_draft, CLOSE)
@@ -121,20 +193,19 @@ class SessionJournalTests(ScoredJournalTestCase):
         self.ai.assert_not_called()
         schedule.run_due(main._automatic_draft, retry)
         self.assertEqual(schedule.get_schedule()["last_status"], "saved")
-        self.ai.assert_called_once()
+        self.ai.assert_not_called()
 
-    def test_short_session_and_unverified_ai_never_save_or_block_next_day(self):
+    def test_short_session_and_provider_failure_never_save_or_block_next_day(self):
         for reason in ["incomplete", "failed"]:
             schedule.configure(False, BEFORE)
             schedule.configure(True, BEFORE)
-            self.market.side_effect = MarketDataError("Holiday", 422) if reason == "incomplete" else None
-            self.ai.return_value.output_text = "{}"
+            self.market.side_effect = MarketDataError("Unavailable", 422 if reason == "incomplete" else 502)
             for minutes in (0, 5, 20, 40):
                 schedule.run_due(main._automatic_draft, CLOSE + timedelta(minutes=minutes))
             status = schedule.get_schedule()
             self.assertEqual((status["last_status"], status["next_date"]), (reason, "2026-10-21"))
             self.assertEqual(self.client.get("/journals").json()["total"], 0)
-        self.assertEqual(self.ai.call_count, 3)
+        self.ai.assert_not_called()
 
     def test_interrupted_claim_expires_and_disable_revokes_inflight_work(self):
         schedule.configure(True, BEFORE)
@@ -147,7 +218,7 @@ class SessionJournalTests(ScoredJournalTestCase):
             schedule.configure(False, CLOSE + schedule.LEASE)
             return result
         schedule.run_due(turn_off, CLOSE + schedule.LEASE)
-        self.ai.assert_called_once()
+        self.ai.assert_not_called()
         self.assertFalse(schedule.get_schedule()["enabled"])
         self.assertEqual(self.client.get("/journals").json()["total"], 0)
 
@@ -165,4 +236,4 @@ class SessionJournalTests(ScoredJournalTestCase):
         with patch.object(schedule, "POLL_SECONDS", 0.01), patch.object(schedule, "datetime", Clock):
             asyncio.run(restart())
         self.assertEqual(schedule.get_schedule()["last_status"], "saved")
-        self.ai.assert_called_once()
+        self.ai.assert_not_called()

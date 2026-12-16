@@ -1,5 +1,5 @@
 import { API } from './api.js'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import {
   calendarCells, changeTone, formatChange, formatAverageNet, formatDay, formatMonth,
   isDateKey, isMonthKey, newYorkToday, shiftDate, shiftMonth,
@@ -8,6 +8,7 @@ import './JournalHistory.css'
 import { journalName } from './journalNames.js'
 import JournalAutoSave from './JournalAutoSave.jsx'
 
+const JournalMonth = lazy(() => import('./JournalMonth.jsx'))
 const API_URL = `${API}/journals`
 const PAGE_SIZE = 20
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -50,9 +51,10 @@ export default function JournalHistory({ active, onOpen, onDelete, deletingId, b
   })
   const [reload, setReload] = useState(0)
   const [lastProcessed, setLastProcessed] = useState('')
+  const [monthProgress, setMonthProgress] = useState('')
   const [calendarResult, setCalendarResult] = useState(null)
   const [entriesResult, setEntriesResult] = useState(null)
-  const revision = `${refreshVersion}:${reload}:${lastProcessed}`
+  const revision = `${refreshVersion}:${reload}:${lastProcessed}:${monthProgress}`
   const calendarKey = `${view.month}:${revision}`
   const entriesKey = `${view.date}:${view.offset}:${revision}`
   const calendar = calendarResult?.key === calendarKey ? calendarResult : null
@@ -156,6 +158,10 @@ export default function JournalHistory({ active, onOpen, onDelete, deletingId, b
             <label htmlFor="journal-month">Jump to month</label>
             <input id="journal-month" type="month" min="0001-01" max="9999-12" value={view.month} onChange={(event) => selectMonth(event.target.value)} disabled={busy} />
             {calendar?.data?.latest_journal_date && <button className="jh-text-button" type="button" onClick={() => selectDate(calendar.data.latest_journal_date)} disabled={busy}>Latest saved date</button>}
+            {active && <Suspense fallback={null}>
+              <JournalMonth key={view.month} month={view.month} onProcessed={setMonthProgress}
+                disabled={busy || loadingCalendar || Boolean(calendar?.error)} />
+            </Suspense>}
           </div>
           {calendar?.error && <p role="alert" className="jh-notice jh-error">{calendar.error}</p>}
           {calendar?.data?.total_journals === 0 && <p className="jh-notice">Your calendar is ready. Save your first journal to add a session.</p>}

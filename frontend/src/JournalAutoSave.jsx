@@ -98,7 +98,7 @@ export default function JournalAutoSave({ active, onProcessed }) {
             disabled={!schedule || saving || loadFailed} onChange={changeSchedule} aria-describedby="auto-save-info" />
           Auto-save session journals
         </label>
-        <p id="auto-save-info">EUR/USD · Four-factor review after 5 p.m. New York, Monday–Friday. Uses OpenAI credits, including missed sessions after restart.</p>
+        <p id="auto-save-info">EUR/USD · Four-factor review after 5 p.m. New York, Monday–Friday. AI summaries are optional and use credits only when requested.</p>
       </div>
       <div role="status">
         {loadFailed ? <span className="jh-error">Schedule unavailable. Retrying…</span> :

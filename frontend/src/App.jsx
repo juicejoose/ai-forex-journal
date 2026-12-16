@@ -64,6 +64,7 @@ function App() {
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [savedJournal, setSavedJournal] = useState(null)
+  const [summarizing, setSummarizing] = useState(false)
   const [opening, setOpening] = useState(false)
   const [historyError, setHistoryError] = useState('')
   const [historyVersion, setHistoryVersion] = useState(0)
@@ -73,7 +74,7 @@ function App() {
   const [deleteMessage, setDeleteMessage] = useState('')
 
   const ruleDefinition = ruleDefinitions.find((item) => item.id === ruleSetId)
-  const busy = tradeBusy || setupBusy || todayBusy || rangeBusy || loading || saving || opening || profileBusy || deletingId !== null
+  const busy = tradeBusy || setupBusy || todayBusy || rangeBusy || loading || saving || opening || summarizing || profileBusy || deletingId !== null
 
   const isSaved =
     journalEditsSaved(savedJournal, editedDraft, journalTitle)
@@ -278,6 +279,27 @@ function App() {
     }
   }
 
+  async function handleSavedSummary() {
+    if (busy || !isSaved || savedJournal?.ai_summary !== '') return
+    setSummarizing(true)
+    setSaveError('')
+    try {
+      const response = await fetch(`${API}/journals/${savedJournal.id}/summary`, { method: 'POST' })
+      const data = await response.json().catch(() => null)
+      if (!response.ok || data?.id !== savedJournal.id || typeof data.ai_summary !== 'string' ||
+          !data.ai_summary.trim() || typeof data.edited_draft !== 'string') {
+        throw new Error(typeof data?.detail === 'string' ? data.detail : 'Could not confirm the summary. Reopen the journal to check.')
+      }
+      setSavedJournal(data)
+      setEditedDraft(data.edited_draft)
+      setJournalTitle(data.title ?? '')
+    } catch (err) {
+      setSaveError(err.message)
+    } finally {
+      setSummarizing(false)
+    }
+  }
+
   async function handleOpenJournal(journalId) {
     if (busy) return
 
@@ -402,6 +424,8 @@ function App() {
       onNameChange={setJournalTitle}
       onChange={setEditedDraft}
       onSave={handleSave}
+      onGenerateSummary={handleSavedSummary}
+      summarizing={summarizing}
       onDelete={() => requestDeleteJournal(savedJournal)}
       busy={busy}
       saving={saving}

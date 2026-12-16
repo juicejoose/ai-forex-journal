@@ -4,7 +4,7 @@ import os
 import sqlite3
 from calendar import monthrange
 from contextlib import contextmanager
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -14,6 +14,10 @@ DB_PATH = Path(os.environ.get("JOURNAL_DB_PATH", Path(__file__).resolve().parent
 
 
 class DraftAlreadySavedError(Exception):
+    pass
+
+
+class SummaryInProgressError(Exception):
     pass
 
 
@@ -60,6 +64,11 @@ def init_db():
             connection.execute("ALTER TABLE journals ADD COLUMN generation_id TEXT")
         if "title" not in columns:
             connection.execute("ALTER TABLE journals ADD COLUMN title TEXT NOT NULL DEFAULT ''")
+        # NULL for existing/manual journals, empty for a deferred summary, text once generated.
+        if "ai_summary" not in columns:
+            connection.execute("ALTER TABLE journals ADD COLUMN ai_summary TEXT")
+        if "summary_claim" not in columns:
+            connection.execute("ALTER TABLE journals ADD COLUMN summary_claim TEXT")
         connection.execute("""
             CREATE UNIQUE INDEX IF NOT EXISTS journals_generation_id
             ON journals(generation_id)
@@ -99,6 +108,9 @@ def _journal_from_row(row):
     if row is None:
         return None
     journal = dict(row)
+    journal.pop("summary_claim", None)
+    if journal.get("ai_summary") is None:
+        journal.pop("ai_summary", None)
     snapshot = journal.pop("market_data_json")
     journal["market_data"] = json.loads(snapshot) if snapshot is not None else None
     evaluation = journal.pop("rule_evaluation_json")
@@ -151,7 +163,7 @@ def save_generated_journal(generation_id, edited_draft, *, title=""):
 
 
 def insert_journal(connection, generation_id, entry, original_draft, edited_draft, title,
-                   market_data_json, rule_evaluation_json):
+                   market_data_json, rule_evaluation_json, *, defer_summary=False):
     """Insert within the caller's transaction, alongside draft removal or schedule advancement."""
     now = datetime.now(timezone.utc).isoformat()
     cursor = connection.execute(
@@ -159,13 +171,14 @@ def insert_journal(connection, generation_id, entry, original_draft, edited_draf
         INSERT INTO journals (
             pair, journal_date, timeframe, strategy, notes,
             original_draft, edited_draft, created_at, updated_at,
-            market_data_json, generation_id, rule_evaluation_json, title
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            market_data_json, generation_id, rule_evaluation_json, title, ai_summary
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             entry["pair"], entry["journal_date"], entry["timeframe"],
             entry["strategy"], entry["notes"], original_draft, edited_draft,
             now, now, market_data_json, generation_id, rule_evaluation_json, title,
+            "" if defer_summary else None,
         ),
     )
     row = connection.execute("SELECT * FROM journals WHERE id = ?", (cursor.lastrowid,)).fetchone()
@@ -178,6 +191,37 @@ def fetch_journal(journal_id):
             "SELECT * FROM journals WHERE id = ?", (journal_id,),
         ).fetchone()
         return _journal_from_row(row)
+
+
+def claim_summary(journal_id):
+    """Only one paid request per journal, even if two browser tabs submit."""
+    now = datetime.now(timezone.utc)
+    with get_connection(write=True) as con:
+        row = con.execute("SELECT * FROM journals WHERE id = ?", (journal_id,)).fetchone()
+        if row is None or row["ai_summary"] != "":
+            return _journal_from_row(row), None
+        if row["summary_claim"] and datetime.fromisoformat(row["summary_claim"]) > now - timedelta(minutes=5):
+            raise SummaryInProgressError
+        token = now.isoformat()
+        con.execute("UPDATE journals SET summary_claim = ? WHERE id = ?", (token, journal_id))
+        return _journal_from_row(row), token
+
+
+def finish_summary(journal_id, token, summary=None):
+    """Keep the original snapshot and any user-edited review, including concurrent edits."""
+    with get_connection(write=True) as con:
+        if summary is None:
+            con.execute("UPDATE journals SET summary_claim = NULL WHERE id = ? AND summary_claim = ?",
+                        (journal_id, token))
+            return None
+        cursor = con.execute("""
+            UPDATE journals SET ai_summary = ?, summary_claim = NULL, updated_at = ?,
+                edited_draft = CASE WHEN edited_draft = original_draft THEN ? ELSE edited_draft END
+            WHERE id = ? AND summary_claim = ? AND ai_summary = ''
+        """, (summary, datetime.now(timezone.utc).isoformat(), summary, journal_id, token))
+        if not cursor.rowcount:
+            return None
+        return _journal_from_row(con.execute("SELECT * FROM journals WHERE id = ?", (journal_id,)).fetchone())
 
 
 def update_journal_text(journal_id, edited_draft, *, title=None):

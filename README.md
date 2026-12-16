@@ -13,7 +13,7 @@ The frontend uses React and Vite. The backend uses FastAPI and a local SQLite da
 - **Today:** follow the active New York session with automatic completed-candle updates, provisional strategy averages, pending candle slots, and a manually generated AI summary. Save a frozen intraday review into Saved journals.
 - **Generate journal:** choose a session date, select the scored four-factor strategy or a written strategy, add optional observations, then generate and edit a journal.
 - **Strategy scores:** inspect each candle's factor outcomes, bullish/bearish points and alignment, with the current four-factor preset averaging all six completed candles and showing the final candle’s bias separately. Saved calculations remain separate from editable journal text.
-- **Saved journals:** browse a month calendar, select a session date to see its saved entries, then reopen, edit, restore the original draft, or delete after confirmation. Green/red days show the saved EUR/USD session's positive/negative price change.
+- **Saved journals:** browse the calendar, fill missing dates for a month or enable daily auto-save. Open a saved session to request an optional AI summary, edit the journal or delete it after confirmation. Green/red days show the saved EUR/USD session's positive/negative price change.
 - **Custom range journal:** choose inclusive start and end dates for up to 31 calendar days, review all completed H4 candles with the same four-factor rules as daily journals, and generate a short summary of the whole period.
 - **Saved custom journals:** browse a separate date-range library, reopen the original calculations, edit or restore the summary, and delete after confirmation.
 - **Strategy profiles:** save named rule sets, update them, copy their rules into the generation form, or delete a profile after confirmation.
@@ -81,9 +81,19 @@ The backend shares successful Today polls through a 55-second in-memory cache, i
 
 In **Saved journals**, turn on **Auto-save session journals** to start with the next weekday close. The setting defaults to off and applies to the current database. Enable it on the hosted app if you want Render to do the work while your devices are off. Enabling it locally as well runs a separate schedule with its own API usage.
 
-After 5 p.m. New York time, the backend checks for all six completed EUR/USD H4 candles. It runs the current four-factor session average with blank notes and the same validated OpenAI summary as **Generate journal**. The calendar uses the session's New York end date, even when the backend saves later. Open, rename, edit or delete a **Session close** entry like any other journal. A complete journal for the same strategy version already saved for that day counts as the review. Intraday snapshots and written-strategy reviews stay separate.
+After 5 p.m. New York time, the backend checks for all six completed EUR/USD H4 candles. It saves the current four-factor session average, chart evidence and a short recap calculated in Python. The calendar uses the session's New York end date, even when the backend saves later. Open, rename, edit or delete a **Session close** entry like any other journal. A complete journal for the same strategy version already saved for that day counts as the review. Intraday snapshots and written-strategy reviews stay separate.
 
-The backend checks every 30 seconds, even with the browser closed. SQLite stores the next session so missed weekdays since activation resume after a restart. If data is incomplete or generation fails, it retries after 5 minutes and then 15 more minutes. After three unsuccessful attempts it skips the date and moves on. The switch shows the most recent result. You can generate a missed date manually. **OpenAI charges can apply to catch-up sessions and retries.** Switching off cancels pending saves, including any result still being generated. Requests already sent may still incur charges.
+The backend checks every 30 seconds, even with the browser closed. SQLite stores the next session so missed weekdays since activation resume after a restart. If data is incomplete or generation fails, it retries after 5 minutes and then 15 more minutes. After three unsuccessful attempts it skips the date and moves on. The switch shows the most recent result. Switching off cancels scheduled saves, including any result still being generated.
+
+## Fill missing dates in a month
+
+In **Saved journals**, select a month and choose **Generate missing journals**. Review the count and click **Generate & save**. Only empty weekdays whose 5 p.m. New York close has passed qualify. Any daily calendar entry, including an intraday snapshot or written review, covers its date. Custom ranges are separate. Short holidays and other sessions missing any of the six completed candles are skipped.
+
+One month runs at a time. The server processes each date separately, even after you close the tab. **Stop remaining** skips queued dates and lets the current date finish. Saved entries stay available. The calendar reports incomplete or failed dates, and you can run the check again later. The monthly action works independently of the daily auto-save switch.
+
+## Optional AI summaries
+
+**Daily auto-save and monthly generation use no OpenAI credits.** Open one of these journals and click **Generate AI summary** to request a paid review of its saved market snapshot and four-factor results. The summary is saved once. A journal you have already edited keeps your text, with the summary available under **View saved AI summary**. The separate **Generate journal** form still requests AI when you click its generate button.
 
 ## Custom date-range journals
 

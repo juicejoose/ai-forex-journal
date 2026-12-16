@@ -66,7 +66,7 @@ export default function GenerateJournalForm({ pair, journalDate, timeframe, stra
           <div className="gf-submit-area">
             {error && <div className="gf-error" role="alert"><strong>Could not generate journal</strong><p>{error}</p></div>}
             <div className="gf-submit-row">
-              <p>Review and edit your draft<br />before saving it to your journal.</p>
+              <p>Includes an AI review using OpenAI credits.<br />Review and edit the draft before saving.</p>
               <button className="gf-primary" type="submit" disabled={busy || Boolean(ruleSetId && !ruleDefinition)}>{loading ? <><span className="gf-spinner" aria-hidden="true" />Generating journal…</> : <>Generate journal <Arrow /></>}</button>
             </div>
             {loading && <p className="gf-progress" role="status">Preparing your journal. This may take a moment.</p>}

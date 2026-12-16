@@ -205,6 +205,17 @@ def _consensus_text(evaluation):
     return text
 
 
+def render_session_facts(snapshot, evaluation):
+    """Editable recap for calendar entries, without any model-generated commentary."""
+    market = build_summary_context(snapshot, evaluation)["market"]
+    return (
+        f"## Session recap\nEUR/USD opened at {_fixed(market['open'], 5)} and closed at "
+        f"{_fixed(market['close'], 5)}. The session change was {_fixed(market['change_percent'], 2)}% "
+        f"({_fixed(market['change_pips'], 1)} pips).\n\n"
+        f"## Directional consensus\n{_consensus_text(evaluation)}"
+    )
+
+
 def render_scored_journal(raw, snapshot, evaluation):
     commentary = parse_commentary(raw)
     context = build_summary_context(snapshot, evaluation)

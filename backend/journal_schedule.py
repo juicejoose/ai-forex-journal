@@ -35,6 +35,13 @@ def init_schedule():
             )
         """)
         con.execute("INSERT OR IGNORE INTO journal_schedule (id) VALUES (1)")
+        # Progress for the most recent user-confirmed calendar month only.
+        con.execute("""
+            CREATE TABLE IF NOT EXISTS journal_month_days (
+                day TEXT PRIMARY KEY, batch_id TEXT NOT NULL, status TEXT NOT NULL,
+                claim_token TEXT, lease_until TEXT
+            )
+        """)
 
 
 def _weekday(day):
@@ -106,6 +113,11 @@ def _claim(now):
         if db.has_scored_session(con, day, RULE_SET_ID):
             _advance(con, day, "existing")
             return None
+        if con.execute("""
+            SELECT 1 FROM journal_month_days
+            WHERE day = ? AND status = 'running' AND lease_until > ?
+        """, (day.isoformat(), now.isoformat())).fetchone():
+            return None
         if row["attempts"] > len(RETRY_MINUTES):
             _advance(con, day, "failed")  # The final attempt stopped mid-request.
             return None
@@ -117,22 +129,38 @@ def _claim(now):
         return day, token
 
 
-def run_due(generate, now):
-    """Process at most one eligible weekday per poll, including after a restart."""
-    claim = _claim(now)
-    if claim is None:
-        return
-    day, token = claim
+def session_draft(generate, day):
+    """Both background jobs use the same validated daily journal pipeline."""
     try:
         result = generate(day)
         if (result["entry"]["journal_date"] != day.isoformat()
                 or result["market_data"]["journal_date"] != day.isoformat()
                 or result["rule_evaluation"]["rule_set"]["id"] != RULE_SET_ID):
             raise ValueError("Unexpected automatic journal date or strategy")
+        return result, "saved"
     except Exception as exc:
         status = "incomplete" if isinstance(exc, HTTPException) and exc.status_code == 422 else "failed"
         logger.warning("Session journal for %s unavailable (%s)", day, type(exc).__name__)
-        result = None
+        return None, status
+
+
+def save_session(con, day, token, result):
+    db.insert_journal(
+        con, token, result["entry"], result["draft"], result["draft"],
+        f"Session close · {day.isoformat()}",
+        json.dumps(result["market_data"], allow_nan=False),
+        json.dumps(result["rule_evaluation"], allow_nan=False),
+        defer_summary=True,
+    )
+
+
+def run_due(generate, now):
+    """Process at most one eligible weekday per poll, including after a restart."""
+    claim = _claim(now)
+    if claim is None:
+        return
+    day, token = claim
+    result, status = session_draft(generate, day)
 
     with db.get_connection(write=True) as con:
         row = _row(con)
@@ -141,12 +169,7 @@ def run_due(generate, now):
         if db.has_scored_session(con, day, RULE_SET_ID):
             _advance(con, day, "existing")
         elif result is not None:
-            db.insert_journal(
-                con, token, result["entry"], result["draft"], result["draft"],
-                f"Session close · {day.isoformat()}",
-                json.dumps(result["market_data"], allow_nan=False),
-                json.dumps(result["rule_evaluation"], allow_nan=False),
-            )
+            save_session(con, day, token, result)
             _advance(con, day, "saved")
         elif row["attempts"] <= len(RETRY_MINUTES):
             retry = now + timedelta(minutes=RETRY_MINUTES[row["attempts"] - 1])
