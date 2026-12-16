@@ -246,8 +246,8 @@ def delete_journal(journal_id):
         return cursor.rowcount == 1
 
 
-def _session_change_percent(row):
-    """Read a saved EUR/USD H4 session's return, never a journal's AI prose."""
+def _session_prices(row):
+    """Read the return and price summary from one completed EUR/USD H4 snapshot."""
     if row["pair"].upper().replace("/", "").replace("_", "") != "EURUSD" or row["timeframe"] != "4h":
         return None
     try:
@@ -264,9 +264,26 @@ def _session_change_percent(row):
                or not math.isfinite(value) or value <= 0 for value in (opened, closed)):
             return None
         change = (closed - opened) / opened * 100
-        return change if math.isfinite(change) else None
+        return (change, summary) if math.isfinite(change) else None
     except (TypeError, ValueError, KeyError, OverflowError):
         return None
+
+
+def _session_change_percent(row):
+    prices = _session_prices(row)
+    return prices[0] if prices is not None else None
+
+
+def _session_high_low(summary):
+    # Missing or malformed extremes must not hide an otherwise usable return.
+    high, low = summary.get("high"), summary.get("low")
+    try:
+        if (all(type(value) in (int, float) and math.isfinite(value) for value in (high, low))
+                and 0 < low <= high and math.isfinite((high - low) * 10000)):
+            return high, low
+    except OverflowError:
+        pass
+    return None, None
 
 
 def fetch_journals(limit=20, offset=0, journal_date=None):
@@ -371,16 +388,17 @@ def fetch_journal_calendar(month):
             day = days.setdefault(row["journal_date"], {
                 "date": row["journal_date"], "journal_count": 0,
                 "change_percent": None, "average_net_score": None, "source_journal_id": None,
+                "session_high": None, "session_low": None,
             })
             day["journal_count"] += 1
             # Several strategies can share a session. Do not add their returns.
             # The first usable snapshot is the most recently saved one for this date.
             if day["source_journal_id"] is None:
-                change = _session_change_percent(row)
-                if change is not None:
-                    day["change_percent"] = change
-                    # Keep both values tied to one journal; never combine strategies
-                    # or substitute a final-candle/provisional score for a daily mean.
+                prices = _session_prices(row)
+                if prices is not None:
+                    day["change_percent"], summary = prices
+                    day["session_high"], day["session_low"] = _session_high_low(summary)
+                    # Keep all metrics tied to this journal even if some are unavailable.
                     day["average_net_score"] = _session_average_net_score(row)
                     day["source_journal_id"] = row["id"]
         return {

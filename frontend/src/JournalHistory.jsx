@@ -2,7 +2,7 @@ import { API } from './api.js'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import {
   calendarCells, changeTone, formatChange, formatAverageNet, formatDay, formatMonth,
-  isDateKey, isMonthKey, newYorkToday, shiftDate, shiftMonth,
+  formatSessionRangePips, isDateKey, isMonthKey, newYorkToday, shiftDate, shiftMonth,
 } from './journalCalendar.js'
 import './JournalHistory.css'
 import { journalName } from './journalNames.js'
@@ -25,7 +25,8 @@ function validCalendar(data, month) {
     (data.latest_journal_date === null || isDateKey(data.latest_journal_date)) &&
     data.days.every((day) => isDateKey(day?.date) && day.date.startsWith(`${month}-`) &&
       Number.isInteger(day.journal_count) && day.journal_count > 0 && validChange(day.change_percent) &&
-      validChange(day.average_net_score ?? null)) &&
+      validChange(day.average_net_score ?? null) && validChange(day.session_high ?? null) &&
+      validChange(day.session_low ?? null)) &&
     new Set(data.days.map((day) => day.date)).size === data.days.length &&
     data.days.reduce((total, day) => total + day.journal_count, 0) === data.journal_count
 }
@@ -172,10 +173,18 @@ export default function JournalHistory({ active, onOpen, onDelete, deletingId, b
                 if (!date) return <td key={`empty-${weekday}`} className="jh-empty-cell" />
                 const savedDay = days.get(date)
                 const change = savedDay?.change_percent
+                const changeText = formatChange(change)
                 const averageNet = savedDay?.average_net_score
+                const range = formatSessionRangePips(savedDay?.session_high, savedDay?.session_low)
                 const tone = changeTone(change)
                 const count = savedDay?.journal_count ?? 0
-                const label = `${formatDay(date)}. ${loadingCalendar || calendar?.error ? 'Saved entries unavailable.' : `${countLabel(count)}.`}${count ? ` EUR/USD session change ${Number.isFinite(change) ? formatChange(change) : 'unavailable'}. Strategy average net score ${Number.isFinite(averageNet) ? `${formatAverageNet(averageNet)} points` : 'unavailable'}.` : ''}`
+                const label = [
+                  `${formatDay(date)}.`,
+                  loadingCalendar || calendar?.error ? 'Saved entries unavailable.' : `${countLabel(count)}.`,
+                  count > 0 && `EUR/USD session change ${Number.isFinite(change) ? changeText : 'unavailable'}.`,
+                  count > 0 && `Strategy average net score ${Number.isFinite(averageNet) ? `${formatAverageNet(averageNet)} points` : 'unavailable'}.`,
+                  count > 0 && `Session range ${range === '—' ? 'unavailable' : `${range} pips`}.`,
+                ].filter(Boolean).join(' ')
                 return <td key={date}>
                   <button id={`journal-day-${date}`} type="button"
                     className={`jh-day jh-day-${tone}${view.date === date ? ' is-selected' : ''}${date === today ? ' is-today' : ''}`}
@@ -184,10 +193,14 @@ export default function JournalHistory({ active, onOpen, onDelete, deletingId, b
                     onClick={() => selectDate(date)} onKeyDown={(event) => calendarKeyDown(event, date)} disabled={busy}>
                     <span className="jh-day-number">{Number(date.slice(-2))}</span>
                     {count > 0 && <>
-                      <span className="jh-day-change" aria-hidden="true">{formatChange(change)}</span>
-                      <span className="jh-day-net" aria-hidden="true"
+                      <span className={`jh-day-change${changeText.length > 6 ? ' is-long' : ''}`} aria-hidden="true">{changeText}</span>
+                      <span className="jh-day-metric jh-day-net" aria-hidden="true"
                         title={Number.isFinite(averageNet) ? `Average bullish minus average bearish points · Journal #${savedDay.source_journal_id}` : 'No complete session-average strategy score in this saved snapshot'}>
                         <span>Avg net</span><span>{formatAverageNet(averageNet)}</span>
+                      </span>
+                      <span className="jh-day-metric jh-day-range" aria-hidden="true"
+                        title={range === '—' ? 'No complete session range available' : `High minus low · ${range} pips · Journal #${savedDay.source_journal_id}`}>
+                        <span>Range</span><span>{range}{range !== '—' && <span className="jh-pip-unit"> pips</span>}</span>
                       </span>
                       <span className="jh-day-count" aria-hidden="true"><span className="jh-entry-dot" />{count}<span className="jh-count-word">{count === 1 ? 'entry' : 'entries'}</span></span>
                     </>}
@@ -203,7 +216,7 @@ export default function JournalHistory({ active, onOpen, onDelete, deletingId, b
               <span><i className="jh-dot-neutral" />Flat / unavailable</span>
             </div>
             <p>EUR/USD session change · 5 p.m. to 5 p.m. New York.<br />Colors use the latest available saved snapshot for each date.</p>
-            <p>Avg net = average bullish minus average bearish points, from the same saved journal as the percent change. — means no complete session-average score.</p>
+            <p>Avg net is average bullish points minus average bearish points. Range is the session high minus the low in pips. All three values use the same saved journal. A dash means the value is unavailable.</p>
           </footer>
         </section>
         <section id="journal-day-entries" className="jh-entries" aria-labelledby="selected-date-heading" aria-busy={loadingEntries}>
