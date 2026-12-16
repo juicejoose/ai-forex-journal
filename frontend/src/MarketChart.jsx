@@ -350,19 +350,33 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     scale.setVisibleLogicalRange(zoomedRange(range, multiplier))
   }
   if (!model.rows.length) return null
+
+  const chartControls = (
+    <div className="mc-toolbar" role="group" aria-label="Chart view">
+      {!entryChart && <button type="button" onClick={focusPeriod} disabled={model.startIndex >= model.rows.length}>{tradeTimeline ? 'Focus trade' : `${period} only`}</button>}
+      {onShowAllZones && <button type="button" aria-pressed={Boolean(allZones)} onClick={() => onShowAllZones(!allZones)}>Show all zones</button>}
+      {(zoneOverlay?.history?.coverage_start || historyBands.length > 0) && <button type="button" onClick={focusZone}>Zone window</button>}
+      <button type="button" onClick={() => apiRef.current?.chart.timeScale().fitContent()}>All history</button>
+      <span className="mc-zoom">
+        <button type="button" aria-label="Zoom in" onClick={() => zoom(0.7)}>+</button>
+        <button type="button" aria-label="Zoom out" onClick={() => zoom(zoomOutStep)}>−</button>
+      </span>
+    </div>
+  )
+  const candleDetails = (
+    <>
+      <p className="mc-readout">{inspected && <>{candleLabel(inspected.candle)}{(tradeTimeline || inspected.candle.complete === false || inspected.candle.timeline_phase === 'after_review') && ` · ${timelineCandleState(inspected.candle)}`} · {inspected.candle.complete === false ? 'Latest' : 'Close'} <b>{chartNumber(inspected.candle.close)}</b> · {model.hasRsiMa ? 'RSI MA' : 'RSI14'} <b>{chartNumber(inspected.candle.indicators?.[model.hasRsiMa ? 'rsi14_sma14' : 'rsi14'], 2)}</b> · Momentum <b>{chartNumber(inspected.candle.indicators?.squeeze?.momentum)}</b></>}</p>
+      {formingRow && <p className="mc-forming-note"><strong>◐ Forming H4</strong> · provisional prices and indicators · no strategy points{formingAsOf && ` · updated ${chartStamp(Date.parse(formingAsOf)/1000)}`}{frozen && ' · live context outside the captured assessment'}</p>}
+      {combined && <div className="mc-zone-readout" role="region" aria-label="Zone events for this candle" tabIndex={0}>
+        {combined.byTime.get(inspected?.time)?.map((event, i) => <span key={i}>{event}</span>) ??
+          (combined.byTime.size ? 'Hover over or select a marked candle to see all its zone events.' : 'No saved zone events in this chart window.')}
+      </div>}
+    </>
+  )
   return <section className={`market-chart${drawing ? ' mc-drawing' : ''}`} aria-labelledby={`${id}-heading`}>
     <header className="mc-header"><div><h3 id={`${id}-heading`}>{tradeTimeline ? 'Trade market chart' : 'Market chart'}</h3>
       <p>EUR/USD · H4 · New York time</p></div>
-      <div className="mc-toolbar" role="group" aria-label="Chart view">
-        {!entryChart && <button type="button" onClick={focusPeriod} disabled={model.startIndex >= model.rows.length}>{tradeTimeline ? 'Focus trade' : `${period} only`}</button>}
-        {onShowAllZones && <button type="button" aria-pressed={Boolean(allZones)} onClick={() => onShowAllZones(!allZones)}>Show all zones</button>}
-        {(zoneOverlay?.history?.coverage_start || historyBands.length > 0) && <button type="button" onClick={focusZone}>Zone window</button>}
-        <button type="button" onClick={() => apiRef.current?.chart.timeScale().fitContent()}>All history</button>
-        <span className="mc-zoom">
-          <button type="button" aria-label="Zoom in" onClick={() => zoom(0.7)}>+</button>
-          <button type="button" aria-label="Zoom out" onClick={() => zoom(zoomOutStep)}>−</button>
-        </span>
-      </div>
+      {!tradeTimeline && chartControls}
     </header>
     <div className="mc-legend"><span style={{ '--series-color': colors.ema }}>EMA20</span><span style={{ '--series-color': colors.sma }}>SMA190</span>
       {model.hasRsiMa && <span style={{ '--series-color': colors.ma }}>RSI MA · SMA14</span>}
@@ -375,12 +389,12 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       {combined && <span style={{ '--series-color': '#d8a64b' }}>Markers · All zones</span>}
       {zoneOverlay?.history?.coverage_start && <span style={{ '--series-color': '#d8a64b' }}>{allZones ? 'Markers' : 'User zone'} · {zoneOverlay.label}</span>}</div>
     {referenceZones.length > 0 && <p className="mc-help">Dashed bands show reference levels only · {referenceZones.map(band => band.label).join(', ')}</p>}
-    <p className="mc-readout">{inspected && <>{candleLabel(inspected.candle)}{(tradeTimeline || inspected.candle.complete === false || inspected.candle.timeline_phase === 'after_review') && ` · ${timelineCandleState(inspected.candle)}`} · {inspected.candle.complete === false ? 'Latest' : 'Close'} <b>{chartNumber(inspected.candle.close)}</b> · {model.hasRsiMa ? 'RSI MA' : 'RSI14'} <b>{chartNumber(inspected.candle.indicators?.[model.hasRsiMa ? 'rsi14_sma14' : 'rsi14'], 2)}</b> · Momentum <b>{chartNumber(inspected.candle.indicators?.squeeze?.momentum)}</b></>}</p>
-    {formingRow && <p className="mc-forming-note"><strong>◐ Forming H4</strong> · provisional prices and indicators · no strategy points{formingAsOf && ` · updated ${chartStamp(Date.parse(formingAsOf)/1000)}`}{frozen && ' · live context outside the captured assessment'}</p>}
-    {combined && <div className="mc-zone-readout" role="region" aria-label="Zone events for this candle" tabIndex={0}>
-      {combined.byTime.get(inspected?.time)?.map((event, i) => <span key={i}>{event}</span>) ??
-        (combined.byTime.size ? 'Hover over or select a marked candle to see all its zone events.' : 'No saved zone events in this chart window.')}
-    </div>}
+    {tradeTimeline ? (
+      <div className="mc-trade-bar">
+        <div className="mc-trade-info">{candleDetails}</div>
+        {chartControls}
+      </div>
+    ) : candleDetails}
     <div className="mc-plot-wrap">
       <div ref={hostRef} className="mc-plot" aria-label="Interactive price, RSI and momentum chart. Use the candle selector below for keyboard access." />
       <div ref={shadeRef} className="mc-period-shade" aria-hidden="true" />
