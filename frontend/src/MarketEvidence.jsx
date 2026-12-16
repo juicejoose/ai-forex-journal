@@ -29,7 +29,7 @@ function change(open, close) {
   return Number.isFinite(result) ? result : null
 }
 
-export default function MarketEvidence({ snapshot, showCandleDetails = true }) {
+export default function MarketEvidence({ snapshot, showCandleDetails = true, showPriceSummary = true }) {
   if (!snapshot) return <div className="jv-legacy"><h3>Market evidence</h3><p>No market snapshot was stored with this older journal. Its text is available below.</p></div>
 
   const { session = {}, summary = {}, indicator_settings: settings = {} } = snapshot
@@ -41,7 +41,7 @@ export default function MarketEvidence({ snapshot, showCandleDetails = true }) {
   const pips = Number.isFinite(sessionChange) ? (summary.close - summary.open) * 10000 : null
 
   return <section className={`jv-market${customRange ? ' jv-market-range' : ''}`} aria-label="Market evidence">
-    <div className="jv-price-strip">
+    {showPriceSummary && <div className="jv-price-strip">
       <div className={`jv-return jv-tone-${changeTone(sessionChange)}`}>
         <span>{partial ? 'Session so far' : customRange ? 'Range change' : 'Session change'}</span><strong>{formatChange(sessionChange)}</strong>
         <span>{pips > 0 ? '+' : ''}{number(pips, 1)} pips</span>
@@ -49,7 +49,7 @@ export default function MarketEvidence({ snapshot, showCandleDetails = true }) {
       <dl className="jv-ohlc">
         {['open', 'high', 'low', 'close'].map((key) => <div key={key}><dt>{key}</dt><dd>{number(summary[key])}</dd></div>)}
       </dl>
-    </div>
+    </div>}
     {showCandleDetails && <details className="jv-candles">
       <summary><span>Market details & candles</span><span className="jv-summary-hint">{session.candle_count ?? candles.length} completed</span></summary>
       <header className="jv-market-header">

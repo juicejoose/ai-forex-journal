@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { API } from './api.js'
 import SetupReview from './SetupReview.jsx'
-import { setupRequest, setupEditForm, setupEditRequest, setupTime, previewRequest, setupPageOffset } from './setupEvaluation.js'
+import { setupRequest, setupEditForm, setupEditRequest, setupTime, setupZoneOrigin, previewRequest, setupPageOffset, clearCopiedEntry } from './setupEvaluation.js'
+import ZoneCard, { ZoneRow } from './ZoneCard.jsx'
 import SetupChartEditor from './SetupChartEditor.jsx'
 import { TradePlanFields } from './SetupTradePlan.jsx'
 import DeleteSetupDialog from './DeleteSetupDialog.jsx'
 import './SetupEvaluator.css'
 
 const freshForm = () => ({ title: '', direction: 'long', mode: 'live', asOf: '', includeQuote: true, zones: [], observations: '',
-  tradePlan: { entryPrice: '', stopLoss: '', takeProfit: '' } })
+  assessmentMode: 'market_setup', tradePlan: { entryPrice: '', stopLoss: '', takeProfit: '' } })
 
 async function request(path, body, signal, method = body === undefined ? 'GET' : 'POST') {
   const response = await fetch(`${API}${path}`, { method, signal,
@@ -41,7 +42,7 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
   const nameRef = useRef(null)
   const deleteReturnRef = useRef(null)
   const historyRevision = useRef(0)
-  const [preview, setPreview] = useState(null)
+  const [{preview = null, error: chartError = '', refreshing = false}, setChartState] = useState({})
   const [drawing, setDrawing] = useState(null)
   const previewRetry = useRef(null)
   const previewRef = useRef(null)
@@ -81,12 +82,42 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
     return () => controller.abort()
   }, [active, offset, refresh])
 
+  // Refresh only for market settings. Annotations stay editable during loading.
+  const {mode, asOf, includeQuote} = form
+  const loadingChart = creating && !editing && (mode === 'live' || Boolean(asOf)) && !chartError && (!preview || refreshing)
+  useEffect(() => {
+    if (!active || !loadingChart) return
+    const controller = new AbortController()
+    let disposed = false
+    async function load() {
+      const timeout = setTimeout(() => controller.abort(), 90000)
+      try {
+        const body = previewRequest({mode, asOf, includeQuote}, 'pending')
+        const signature = JSON.stringify(body)
+        if (previewRetry.current?.signature !== signature) previewRetry.current = { signature, id: crypto.randomUUID() }
+        body.request_id = previewRetry.current.id
+        const data = await request('/setup-previews', body, controller.signal)
+        if (disposed) return
+        previewRetry.current = null
+        setChartState({preview:data})
+      } catch (err) {
+        if (disposed) return
+        // Reuse the request ID on network retries, but not after server-side expiry.
+        if (err.status === 409) previewRetry.current = null
+        setChartState({preview, error:controller.signal.aborted ? 'The chart request timed out.' : err.message})
+      } finally { clearTimeout(timeout) }
+    }
+    // A date and time can change several times while the user types.
+    const timer = setTimeout(load, mode === 'historical' && !refreshing ? 450 : 0)
+    return () => { disposed = true; clearTimeout(timer); controller.abort() }
+  }, [active, loadingChart, mode, asOf, includeQuote, refreshing, preview])
+
   function resetDraft() {
     setEditing(false)
     setForm(freshForm())
     setDirty(false)
     setDrawing(null)
-    setPreview(null)
+    setChartState({})
     previewRetry.current = null
     captureRequest.current = null
   }
@@ -98,7 +129,7 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
     requestAnimationFrame(() => nameRef.current?.focus())
   }
   function editSetup() {
-    if ((dirty || drawing || preview) && !window.confirm('Discard the current draft to edit this saved setup?')) return
+    if ((dirty || drawing) && !window.confirm('Discard the current draft to edit this saved setup?')) return
     resetDraft()
     setForm(setupEditForm(record.snapshot))
     setEditing(true)
@@ -113,7 +144,8 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
   }
   function edit(values) {
     if (['mode', 'asOf', 'includeQuote'].some(key => key in values)) {
-      setPreview(null)
+      values = { ...values, tradePlan:clearCopiedEntry(form.tradePlan) }
+      setChartState({})
       setDrawing(null)
       previewRetry.current = null
     }
@@ -125,7 +157,15 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
   function editZone(index, values) {
     edit({ zones: form.zones.map((zone, i) => i === index ? { ...zone, ...values } : zone) })
   }
+  function addZone() {
+    edit({ zones: [...form.zones, { key: crypto.randomUUID(), label: '', kind: 'support', timeframe: 'H4', lower: '', upper: '', originAt: '' }] })
+  }
   function showRecord(value, { keepHistoryOpen = false } = {}) {
+    // A chart loaded automatically isn't an unsaved draft.
+    if (creating && !dirty && !drawing) {
+      setChartState({})
+      previewRetry.current = null
+    }
     setCreating(false)
     if (!keepHistoryOpen) setHistoryOpen(false)
     setNotice('')
@@ -136,25 +176,11 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
       resultRef.current?.focus({ preventScroll: true })
     })
   }
-  async function loadPreview() {
-    if (busy) return
+  function refreshChart() {
+    if (busy || loadingChart) return
     setError('')
     setDrawing(null)
-    try {
-      const body = previewRequest(form, 'pending')
-      const signature = JSON.stringify(body)
-      if (previewRetry.current?.signature !== signature) previewRetry.current = { signature, id: crypto.randomUUID() }
-      body.request_id = previewRetry.current.id
-      setBusy('Loading a fixed chart preview…')
-      const data = await request('/setup-previews', body)
-      setPreview(data)
-      previewRetry.current = null
-    } catch (err) {
-      // An expired retry needs a new preview ID; network failures keep the old ID.
-      if (err.status === 409) previewRetry.current = null
-      setError(err.message)
-    }
-    finally { setBusy('') }
+    setChartState({preview, refreshing:true})
   }
   function pickOrigin(key) {
     setDrawing({ kind: 'origin', key })
@@ -162,7 +188,7 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
   }
   async function capture(event) {
     event.preventDefault()
-    if (busy) return
+    if (busy || loadingChart) return
     setError('')
     try {
       if (drawing) throw new Error('Finish or cancel the drawing before capturing the setup.')
@@ -247,7 +273,7 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
       {creating
         ? <button type="button" disabled={fieldsDisabled} onClick={cancelSetup}>{editing ? 'Cancel edit' : 'Cancel setup'}</button>
         : <button type="button" className="se-primary" disabled={fieldsDisabled} onClick={openForm}>
-          {dirty || drawing || preview ? 'Resume draft' : 'New setup'}
+          {dirty || drawing ? 'Resume draft' : 'New setup'}
         </button>}
     </header>
     {error && <p ref={errorRef} className="se-error" role="alert">{error}</p>}
@@ -278,9 +304,8 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
         </div>
       </aside>
       {creating && <form className="se-card se-form" aria-label={editing ? 'Edit setup' : 'New setup'} onSubmit={capture}>
-        {editing && <p className="se-notice">Market data and scores stay fixed at {setupTime(record.snapshot.cutoff_at)}. Saving preserves earlier versions, AI assessments and linked trades.</p>}
         <fieldset disabled={fieldsDisabled}>
-          <div className={chart ? 'se-capture-layout se-with-chart' : 'se-capture-layout'}>
+          <div className={chart || loadingChart ? 'se-capture-layout se-with-chart' : 'se-capture-layout'}>
             <div className="se-inputs">
               <div>
                 <div className="se-fields">
@@ -299,38 +324,42 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
                     </label> : <label className="se-checkbox"><input type="checkbox" checked={form.includeQuote} onChange={e => edit({ includeQuote: e.target.checked })} />Include a fresh practice quote</label>}
                   </>}
                 </div>
-                {form.mode === 'historical' && <p className="se-notice">A historical reconstruction uses only candles completed by the cutoff. Zones, notes and any trade plan entered now are labelled retrospective.</p>}
+                {form.mode === 'historical' && <p className="se-help">Market data ends at the cutoff. Your zones, notes and trade plan are retrospective.</p>}
               </div>
-              <TradePlanFields value={form.tradePlan} direction={form.direction} onChange={tradePlan => edit({ tradePlan })} />
+              <TradePlanFields value={form.tradePlan} direction={form.direction} assessmentMode={form.assessmentMode}
+                snapshot={chart?.snapshot} editing={editing} loading={loadingChart} onChange={edit} />
             </div>
-            <div className="se-preview" ref={previewRef}>
-              {!editing && <>
-                <div className="se-row"><div><h4>Chart preview</h4>{!preview && <p className="se-help">Load completed candles to mark zones visually, or enter prices manually.</p>}</div>
-                  <button type="button" onClick={loadPreview}>{preview ? 'Refresh chart' : 'Load chart'}</button></div>
-                {preview && <p className="se-help">Refreshing keeps your zones. Capture this preview by {setupTime(preview.expires_at)} to save it.</p>}
-              </>}
+            {(chart || loadingChart || chartError) && <div className="se-preview" ref={previewRef} aria-busy={loadingChart}>
+              {loadingChart && !chart && <p role="status">Loading EUR/USD chart…</p>}
+              {chartError && <div className="se-row">
+                <p className="se-error" role="alert">{chartError}{chart && ' Showing the previous chart.'}</p>
+                {!chart && <button type="button" onClick={refreshChart}>Retry chart</button>}
+              </div>}
               {chart && active && <SetupChartEditor key={chart.id} preview={chart} editing={editing} zones={form.zones} onZonesChange={zones => edit({ zones })}
-                drawing={drawing} onDrawingChange={setDrawing} disabled={fieldsDisabled} />}
-            </div>
+                drawing={drawing} onDrawingChange={setDrawing} disabled={fieldsDisabled || loadingChart}
+                onRefresh={refreshChart} refreshing={loadingChart} />}
+            </div>}
             <div className="se-annotations">
-              <div className="se-row se-zone-heading"><div><h4>Your support &amp; resistance</h4><p className="se-help">Optional · up to eight zones · equal prices create a single level</p></div>
-                <button type="button" onClick={() => edit({ zones: [...form.zones, { key: crypto.randomUUID(), label: '', kind: 'support', timeframe: 'H4', lower: '', upper: '', originAt: '' }] })} disabled={form.zones.length >= 8}>+ Add zone</button></div>
-              {form.zones.length === 0 && <p className="se-empty">Add your levels to compare price with support and resistance. Without zones, the review covers strategy evidence only.</p>}
-              {form.zones.map((zone, index) => <div className="se-zone" key={zone.key}>
-                <div className="se-row"><strong>Zone {index + 1}</strong><button type="button" aria-label={`Remove zone ${index + 1}`} onClick={() => edit({ zones: form.zones.filter((_, i) => i !== index) })}>Remove</button></div>
-                <div className="se-fields se-zone-fields">
-                  <label>Name<input required maxLength={80} value={zone.label} onChange={e => editZone(index, { label: e.target.value })} placeholder="e.g. Prior swing low" /></label>
-                  <label>Type<select value={zone.kind} onChange={e => editZone(index, { kind: e.target.value })}><option value="support">Support</option><option value="resistance">Resistance</option></select></label>
-                  <label>Chart<select value={zone.timeframe} onChange={e => editZone(index, { timeframe: e.target.value })}><option>H4</option><option>D1</option><option>W1</option></select></label>
-                  <label>Lower price<input required inputMode="decimal" value={zone.lower} onChange={e => editZone(index, { lower: e.target.value })} placeholder="1.08000" /></label>
-                  <label>Upper price<input required inputMode="decimal" value={zone.upper} onChange={e => editZone(index, { upper: e.target.value })} placeholder="1.08200" /></label>
-                  <label className="se-zone-origin">Origin time · {timezone} <span className="se-help">(optional)</span>
-                    <input type="datetime-local" value={zone.originAt ?? ''} onChange={e => editZone(index, { originAt: e.target.value })} />
-                  </label>
-                </div>
-                {chart && <button type="button" onClick={() => pickOrigin(zone.key)}>Pick origin for {zone.label || `zone ${index + 1}`} on chart</button>}
-                <p className="se-help">Historical checks use whole H4 candles opening at or after this time, up to the cutoff. Up to 300 earlier candles are available; older origins show partial coverage.</p>
-              </div>)}
+              <ZoneCard count={form.zones.length} onAdd={addZone}>
+                {form.zones.map((zone, index) => <ZoneRow key={zone.key} zone={zone} source={`Zone ${index + 1}`}
+                  origin={setupZoneOrigin(zone)} startOpen={!zone.saved}>
+                  <div className="se-fields se-zone-fields">
+                    <label>Name<input required autoFocus={!zone.saved && !zone.label} maxLength={80} value={zone.label} onChange={e => editZone(index, { label: e.target.value })} placeholder="e.g. Prior swing low" /></label>
+                    <label>Type<select value={zone.kind} onChange={e => editZone(index, { kind: e.target.value })}><option value="support">Support</option><option value="resistance">Resistance</option></select></label>
+                    <label>Lower price<input required inputMode="decimal" value={zone.lower} onChange={e => editZone(index, { lower: e.target.value })} placeholder="1.08000" /></label>
+                    <label>Upper price<input required inputMode="decimal" value={zone.upper} onChange={e => editZone(index, { upper: e.target.value })} placeholder="1.08200" /></label>
+                    <label>Timeframe<select value={zone.timeframe} onChange={e => editZone(index, { timeframe: e.target.value })}><option>H4</option><option>D1</option><option>W1</option></select></label>
+                    <label className="se-zone-origin">Origin time · {timezone} <span className="se-help">(optional)</span>
+                      <input type="datetime-local" value={zone.originAt ?? ''} onChange={e => editZone(index, { originAt: e.target.value })} />
+                    </label>
+                  </div>
+                  <div className="se-row">
+                    <button type="button" aria-label={`Remove zone ${index + 1}`} onClick={() => edit({ zones: form.zones.filter((_, i) => i !== index) })}>Remove</button>
+                    {chart && <button type="button" disabled={loadingChart} onClick={() => pickOrigin(zone.key)}>Pick origin on chart</button>}
+                  </div>
+                  <p className="se-help">Equal prices mark a single level. Historical checks start with the first full H4 candle at or after the origin, with up to 300 earlier candles available.</p>
+                </ZoneRow>)}
+              </ZoneCard>
               <label className="se-notes">Your chart observations <span className="se-help">(optional)</span>
                 <textarea rows={3} maxLength={5000} value={form.observations} onChange={e => edit({ observations: e.target.value })} placeholder="What are you watching? Keep observations separate from a confirmed signal." />
               </label>
@@ -339,7 +368,7 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
           <div className="se-row se-submit">
             <p className="se-help">{editing ? 'Saves a new version. You can request a fresh AI assessment after saving.' :
               <>Saves a fixed record of your inputs and market evidence.<br />AI review is a separate next step.</>}</p>
-            <button className="se-primary" type="submit" disabled={editing && !dirty}>{editing ? 'Save changes' : 'Capture setup'}</button>
+            <button className="se-primary" type="submit" disabled={loadingChart || (editing && !dirty)}>{editing ? 'Save changes' : 'Capture setup'}</button>
           </div>
         </fieldset>
       </form>}

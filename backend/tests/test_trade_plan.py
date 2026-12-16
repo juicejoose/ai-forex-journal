@@ -182,6 +182,7 @@ class TradePlanAPITests(unittest.TestCase):
         self.assertEqual(response.status_code,200,response.text)
         self.assertEqual(response.json()['status'],'completed')
         sent=json.loads(self.provider.call_args.kwargs['input'])
+        self.assertEqual(sent['assessment_mode'],'planned_trade')
         plan=next(f['evidence']['trade_plan'] for f in sent['facts'] if 'trade_plan' in f['evidence'])
         self.assertEqual(plan,saved['snapshot']['trade_plan'])
         self.assertEqual(self.client.get('/setup-snapshots/'+saved['id']).json()['evaluations'][0]['result'],result)

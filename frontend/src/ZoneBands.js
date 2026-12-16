@@ -1,4 +1,4 @@
-// A series primitive keeps draft zones aligned during pan, zoom and resize.
+// A series primitive keeps zone boundaries aligned during pan, zoom and resize.
 export class ZoneBands {
   constructor() {
     this.bands = []
@@ -12,11 +12,25 @@ export class ZoneBands {
   }
   detached() { this.chart = null; this.series = null; this.requestUpdate = null }
   paneViews() { return this.views }
-  setBands(bands) { this.bands = bands; this.requestUpdate?.() }
+  setBands(bands, { history = false } = {}) {
+    this.bands = bands
+    this.history = history
+    this.requestUpdate?.()
+  }
+  autoscaleInfo(from, to) {
+    if (!this.history) return null
+    const visible = this.bands.filter(band => band.end >= from && band.start <= to)
+    if (!visible.length) return null
+    return { priceRange: {
+      minValue: Math.min(...visible.map(band => band.lower)),
+      maxValue: Math.max(...visible.map(band => band.upper)),
+    } }
+  }
   draw(target) {
     if (!this.chart || !this.series) return
     const scale = this.chart.timeScale()
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+      const labels = []
       for (const band of this.bands) {
         const first = scale.logicalToCoordinate(band.start)
         const last = scale.logicalToCoordinate(band.end)
@@ -35,10 +49,15 @@ export class ZoneBands {
         ctx.fillRect(left, top, right-left, Math.max(1,bottom-top))
         ctx.strokeStyle = color
         ctx.lineWidth = 1
+        if (band.referenceOnly) ctx.setLineDash([3, 3])
         ctx.strokeRect(left, top, right-left, Math.max(1,bottom-top))
-        ctx.fillStyle = color
-        ctx.font = '11px sans-serif'
-        ctx.fillText(band.label, left+5, Math.max(13,top-5), Math.max(1,right-left-10))
+        const y = Math.max(13, top-5)
+        if (!this.history || (right-left >= 50 && !labels.some(other => Math.abs(other-y) < 14))) {
+          ctx.fillStyle = color
+          ctx.font = '11px sans-serif'
+          ctx.fillText(band.label, left+5, y, Math.max(1, right-left-10))
+          labels.push(y)
+        }
         ctx.restore()
       }
     })

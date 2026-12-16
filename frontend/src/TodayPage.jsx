@@ -27,7 +27,7 @@ export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, o
     }
   }, [active, view])
   const formingAt = view?.slots.some(slot => slot.status === 'forming') ? view.as_of : null
-  const context = useChartContext(snapshot, false, formingAt, completedReload)
+  const context = useChartContext(snapshot, {formingAt, refreshKey:completedReload})
   const refreshing = fetching || context.loading
   const [notes, setNotes] = useState('')
   const [preview, setPreview] = useState(null)

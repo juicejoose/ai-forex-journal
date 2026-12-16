@@ -2,12 +2,32 @@ import { localInputTime } from './setupDrawing.js'
 
 const validPrice = value => /^\d+(\.\d{1,5})?$/.test(value) && Number(value) > 0 && Number(value) <= 100
 
+// The preview or saved setup owns the reference. Chart candles can extend beyond the cutoff.
+export function setupEntryReference(snapshot) {
+  const ref = snapshot?.reference_price
+  if (!ref || !Number.isFinite(ref.value) || !(Date.parse(ref.time) <= Date.parse(snapshot.cutoff_at))) return null
+  const quote = ref.basis === 'quote_midpoint'
+  if (quote ? snapshot.mode !== 'live' : ref.basis !== 'last_completed_close') return null
+  const price = ref.value.toFixed(5)
+  return validPrice(price) ? {price, time:ref.time, quote} : null
+}
+
+export function copyReferenceEntry(tradePlan, reference) {
+  return {assessmentMode:'planned_trade', tradePlan:{...tradePlan, entryPrice:reference.price, copiedAt:reference.time}}
+}
+
+export function clearCopiedEntry(tradePlan) {
+  // Don't carry a copied live price into a different historical window.
+  if (!tradePlan.copiedAt) return tradePlan
+  return {...tradePlan, entryPrice:'', copiedAt:null}
+}
+
 export function tradePlanRequest(plan, direction) {
   const entry = (plan?.entryPrice ?? '').trim()
   const stop = (plan?.stopLoss ?? '').trim()
   const target = (plan?.takeProfit ?? '').trim()
   if (![entry, stop, target].some(Boolean)) return null
-  if (![entry, stop, target].every(Boolean)) throw new Error('Enter entry, stop loss, and take profit together, or clear all three to omit the trade plan.')
+  if (![entry, stop, target].every(Boolean)) throw new Error('Enter entry, stop loss, and take profit together, or choose Market setup.')
   if (![entry, stop, target].every(validPrice)) throw new Error('Trade-plan prices must be positive, no more than 100, and have up to five decimal places.')
   const ordered = direction === 'long' ? Number(stop) < Number(entry) && Number(entry) < Number(target)
     : direction === 'short' && Number(target) < Number(entry) && Number(entry) < Number(stop)
@@ -43,14 +63,20 @@ export function setupEditForm(snapshot) {
   const { entry } = snapshot
   const plan = entry.trade_plan ?? snapshot.trade_plan
   return {
+    assessmentMode: plan ? 'planned_trade' : 'market_setup',
     title: entry.title ?? '', direction: entry.direction, observations: entry.observations ?? '',
     tradePlan: { entryPrice: plan?.entry_price ?? '', stopLoss: plan?.stop_loss ?? '', takeProfit: plan?.take_profit ?? '' },
     zones: (entry.zones ?? snapshot.zones ?? []).map((zone, index) => ({
-      key: `saved-${index}`, label: zone.label, kind: zone.kind, timeframe: zone.timeframe,
+      key: `saved-${index}`, saved: true, label: zone.label, kind: zone.kind, timeframe: zone.timeframe,
       lower: zone.lower, upper: zone.upper, observedAt: zone.observed_at,
       originalOrigin: zone.origin_at, originAt: zone.origin_at ? localInputTime(zone.origin_at) : '',
     })),
   }
+}
+
+export function setupZoneOrigin(zone) {
+  // Keep exact seconds and the original offset during a repeated DST hour.
+  return zone.originalOrigin && zone.originAt === localInputTime(zone.originalOrigin) ? zone.originalOrigin : zone.originAt
 }
 
 export function setupEditRequest(form, requestId, cutoffAt) {
@@ -66,18 +92,20 @@ export function setupEditRequest(form, requestId, cutoffAt) {
     labels.add(label.toLowerCase())
     let origin = null
     if (zone.originAt) {
-      // Keep exact seconds and the original offset during a repeated DST hour.
-      const unchanged = zone.originalOrigin && zone.originAt === localInputTime(zone.originalOrigin)
-      const date = new Date(unchanged ? zone.originalOrigin : zone.originAt)
+      const value = setupZoneOrigin(zone)
+      const date = new Date(value)
       if (!Number.isFinite(cutoff) || !Number.isFinite(date.getTime()) || date.getTime() > cutoff) {
         throw new Error('Each zone origin must be a valid time at or before the evaluation cutoff.')
       }
-      origin = unchanged ? zone.originalOrigin : date.toISOString()
+      origin = value === zone.originalOrigin ? value : date.toISOString()
     }
     return { label, kind: zone.kind, lower, upper, timeframe: zone.timeframe,
       ...(zone.observedAt ? { observed_at: zone.observedAt } : {}), ...(origin ? { origin_at: origin } : {}) }
   })
-  const plan = tradePlanRequest(form.tradePlan, form.direction)
+  const plan = form.assessmentMode === 'market_setup' ? null : tradePlanRequest(form.tradePlan, form.direction)
+  if (form.assessmentMode === 'planned_trade' && !plan) {
+    throw new Error('Enter the planned entry, stop loss and take profit, or choose Market setup.')
+  }
   return { request_id: requestId, title: form.title.trim(), direction: form.direction,
     observations: form.observations.trim(), zones,
     ...(plan ? { trade_plan: plan } : {}) }

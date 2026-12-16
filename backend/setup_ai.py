@@ -9,7 +9,7 @@ from zone_history import history_summary, history_description
 from zone_patterns import pattern_summary, pattern_description
 from trade_plan import trade_plan_description
 
-PROMPT_VERSION = "setup_review_v4_trade_plan"
+PROMPT_VERSION = "setup_review_v5_assessment_mode"
 
 
 class SetupAssessment(StrictModel):
@@ -32,6 +32,15 @@ official strategy bias and from what price actually did. Review both the saved
 session average and latest closed candle; do not replace one with the other.
 If prior_session_context is true, the scores describe the previous completed
 session, not a current session average. Missing inputs are unknown, never zero.
+
+Use assessment_mode to scope the review. For market_setup, assess directional
+support, zone interactions, conflicts and missing confirmation. The reference
+price locates the market relative to zones. Never assume an entry at that price,
+infer a plan from observations or discuss missing trade levels as a weakness.
+For planned_trade, also explain how the proposed entry, stop and target relate
+to the supplied zones, using only the saved trade-plan comparisons. If zones
+are absent, say that placement relative to zones cannot be assessed. Distinguish
+the planned entry from the market reference even when their prices coincide.
 
 Select supporting_facts only from facts whose role is supports; conflicting_facts
 only from conflicts; context_facts only from context or missing. Cite real IDs,
@@ -255,6 +264,7 @@ def parse_assessment(raw, snapshot):
 def ai_input(snapshot):
     # No source candles, chart-only history, other journals, trades or outcomes.
     return {"direction": snapshot["entry"]["direction"], "mode": snapshot["mode"],
+        "assessment_mode": "planned_trade" if snapshot.get("trade_plan") else "market_setup",
         "cutoff_at": snapshot["cutoff_at"], "data_through": snapshot["data_through"],
         "prior_session_context": snapshot["prior_session_context"],
         "strategy": snapshot["rule_evaluation"]["rule_set"],

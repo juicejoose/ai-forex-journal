@@ -20,6 +20,53 @@ def preceding_candles(before):
     return rows
 
 
+def setup_edit_context(snapshot):
+    """Rebuild missing display indicators without replacing any captured prices."""
+    reviewed = snapshot['market_data'].get('candles')
+    if not reviewed or not snapshot.get('source_candles'):
+        raise md.MarketDataError('This setup lacks the saved candles needed for editing.', 409)
+    before = datetime.fromisoformat(reviewed[0]['open_time'])
+    cutoff = datetime.fromisoformat(snapshot['cutoff_at'])
+    if any(datetime.fromisoformat(row['close_time']) > cutoff for row in reviewed):
+        raise md.MarketDataError('The stored setup includes evidence after its cutoff.', 409)
+    history = []
+    for row in snapshot['source_candles']:
+        closed = datetime.fromisoformat(row['close_time'])
+        if closed > cutoff:
+            raise md.MarketDataError('The stored setup includes evidence after its cutoff.', 409)
+        if closed > before:
+            continue
+        candle = md.Candle(datetime.fromisoformat(row['open_time']), row['open'], row['high'],
+                           row['low'], row['close'], row['price_updates'])
+        if (closed != candle.close_time or row.get('complete') is False
+                or (history and candle.open_time < history[-1].close_time)):
+            raise md.MarketDataError('The saved setup history could not be validated.', 409)
+        history.append(candle)
+    if not history:
+        raise md.MarketDataError('No earlier candles were saved with this setup.', 409)
+
+    # Use older saved candles for warmup. Fetch only the missing warmup
+    # strictly before the saved history.
+    count = min(CONTEXT_CANDLES, len(history))
+    length = md.WARMUP_COUNT + count
+    if len(history) < length:
+        boundary = history[0].open_time
+        missing = length - len(history)
+        raw = md._fetch_candles(boundary, count=missing + 20)
+        warmup = md._parse_candles(raw, boundary)[-missing:]
+        if len(warmup) < missing:
+            raise md.MarketDataError('Not enough older candles to initialize the setup chart indicators.', 422)
+        history = warmup + history
+    rows = md._indicator_rows(history[-length:], md.WARMUP_COUNT)
+    for row in rows:
+        row['complete'] = True
+    return {
+        'schema_version': 1, 'purpose': 'display_only', 'instrument': 'EUR_USD', 'timeframe': 'H4',
+        'before_at': before.isoformat(), 'after_at': None, 'retrieved_at': datetime.now(md.UTC).isoformat(),
+        'target_count': CONTEXT_CANDLES, 'preceding': rows, 'following': [],
+    }
+
+
 def following_candles(after, now):
     if after >= now: return []
     raw = md._fetch_candles(None, count=CONTEXT_CANDLES + 1, start=after)

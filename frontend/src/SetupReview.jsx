@@ -1,5 +1,6 @@
-import { useMemo, useRef } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import MarketReview from './MarketReview.jsx'
+import { ZoneHistoryCard } from './SetupZoneHistory.jsx'
 import SavedTradePlan from './SetupTradePlan.jsx'
 import { referencedItems, setupTime } from './setupEvaluation.js'
 import { setupChartSnapshot } from './setupHistory.js'
@@ -47,6 +48,7 @@ function SetupOverview({ record, disabled, onRecordTrade, onDelete, onEdit, onOp
         <span className="se-badge"><strong className={direction === 'long' ? 'se-long' : 'se-short'}>
           {direction === 'long' ? 'Long' : 'Short'}
         </strong> · {mode === 'live' ? 'Captured live' : 'Historical'}</span>
+        <span className="se-badge">{plan ? 'Planned trade' : 'Market setup'}</span>
         {version != null && <span className="se-help">Four-factor v{version}</span>}
       </div>
       {record.versions && <select className="se-version" aria-label="Setup version" value={record.id} disabled={disabled}
@@ -128,41 +130,58 @@ export default function SetupReview({ record, active, resultRef, disabled, onRec
   const completed = evaluations?.filter(item => item.status === 'completed') ?? []
   const evaluation = snapshot.rule_evaluation
   const averaged = ['session_average', 'session_to_date'].includes(evaluation?.summary?.method)
+  const [zoneId, setZoneId] = useState(null)
+  const [zoneView, setZoneView] = useState('single')
+  const detailsRef = useRef(null)
+  const zones = snapshot.zones
+  const selectedZone = zones.find(zone => zone.id === zoneId) ?? zones[0]
+  function selectZone(id) {
+    if (id === 'all') {
+      setZoneView('all')
+      return
+    }
+    setZoneId(id)
+    if (zoneView === 'all') setZoneView('single')
+  }
+  // The chart toggle compares bands while keeping one zone's markers in focus.
+  const zoneHistory = {
+    zones, selectedZone, detailsRef, onZoneChange: selectZone,
+    allSelected: zoneView === 'all', showAllZones: zoneView !== 'single',
+    onShowAllZones: enabled => setZoneView(enabled ? 'bands' : 'single'),
+  }
   const breakdownRef = useRef(null)
   function showEvidence() {
     breakdownRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
     breakdownRef.current?.focus({ preventScroll: true })
   }
 
-  return <>
-    <div className="se-results" ref={resultRef} tabIndex={-1}>
-      <SetupOverview record={record} disabled={disabled} onRecordTrade={onRecordTrade} onDelete={onDelete}
-        onEdit={onEdit} onOpenVersion={onOpenVersion} archived={archived} />
-      <div className="se-review-grid">
-        <div className="se-supporting">
-          {evaluation && <div className="se-scores">
-            {averaged && <SetupScore title={snapshot.prior_session_context ? 'Prior session' : 'Session score'}
-              score={evaluation.summary} average onEvidence={showEvidence} />}
-            <SetupScore title="Latest closed H4" score={evaluation.candles?.at(-1)} onEvidence={showEvidence} />
-          </div>}
-          <SetupDetails snapshot={snapshot} />
-        </div>
-        <section className="se-card se-ai" aria-label="AI setup assessment">
-          <div className="se-row"><h3>AI setup assessment</h3>
-            {!archived && <button type="button" className="se-primary" disabled={disabled} onClick={onEvaluate}>{latest ? 'Request another assessment' : 'Generate AI assessment'}</button>}</div>
-          <p className="se-help">{archived
-            ? latest ? 'Assessments for this earlier version.' : 'No assessment was requested for this version.'
-            : 'Uses this saved evidence. Capture another setup for newer data.'}</p>
-          {latest?.status === 'failed' && <p className="se-error" role="alert">{latest.error_message}</p>}
-          {latest?.status === 'pending' && <p className="se-notice">An assessment is pending. <button type="button" disabled={disabled} onClick={onCheckStatus}>Check status</button> If interrupted, a new attempt is available after five minutes.</p>}
-          {completed.length > 0 && <div className="se-ai-reviews" role="region" aria-label="Saved AI assessments" tabIndex={0}>
-            <Assessment key={completed[0].id} attempt={completed[0]} catalog={snapshot.catalog} />
-            {completed.length > 1 && <details><summary>Earlier assessments ({completed.length - 1})</summary>{completed.slice(1).map(item => <Assessment key={item.id} attempt={item} catalog={snapshot.catalog} />)}</details>}
-          </div>}
-        </section>
-      </div>
+  return <div className="se-results" ref={resultRef} tabIndex={-1}>
+    <SetupOverview record={record} disabled={disabled} onRecordTrade={onRecordTrade} onDelete={onDelete}
+      onEdit={onEdit} onOpenVersion={onOpenVersion} archived={archived} />
+    <div className="se-review-grid">
+      {evaluation && <div className="se-scores">
+        {averaged && <SetupScore title={snapshot.prior_session_context ? 'Prior session' : 'Session score'}
+          score={evaluation.summary} average onEvidence={showEvidence} />}
+        <SetupScore title="Latest closed H4" score={evaluation.candles?.at(-1)} onEvidence={showEvidence} />
+      </div>}
+      {selectedZone && <ZoneHistoryCard {...zoneHistory} />}
+      <section className="se-card se-ai" aria-label="AI setup assessment">
+        <div className="se-row"><h3>AI setup assessment</h3>
+          {!archived && <button type="button" className="se-primary" disabled={disabled} onClick={onEvaluate}>{latest ? 'Request another assessment' : 'Generate AI assessment'}</button>}</div>
+        <p className="se-help">{archived
+          ? latest ? 'Assessments for this earlier version.' : 'No assessment was requested for this version.'
+          : 'Uses this saved evidence. Capture another setup for newer data.'}</p>
+        {latest?.status === 'failed' && <p className="se-error" role="alert">{latest.error_message}</p>}
+        {latest?.status === 'pending' && <p className="se-notice">An assessment is pending. <button type="button" disabled={disabled} onClick={onCheckStatus}>Check status</button> If interrupted, a new attempt is available after five minutes.</p>}
+        {completed.length > 0 && <div className="se-ai-reviews" role="region" aria-label="Saved AI assessments" tabIndex={0}>
+          <Assessment key={completed[0].id} attempt={completed[0]} catalog={snapshot.catalog} />
+          {completed.length > 1 && <details><summary>Earlier assessments ({completed.length - 1})</summary>{completed.slice(1).map(item => <Assessment key={item.id} attempt={item} catalog={snapshot.catalog} />)}</details>}
+        </div>}
+      </section>
     </div>
-    {active && <div className="se-market"><MarketReview includeAfter snapshot={chartSnapshot} evaluation={evaluation}
-      setupZones={snapshot.zones} breakdownRef={breakdownRef} /></div>}
-  </>
+    {active && <div className="se-market"><MarketReview includeAfter showPriceSummary={false} snapshot={chartSnapshot}
+      evaluation={evaluation} zoneHistory={zoneHistory} breakdownRef={breakdownRef}>
+      <SetupDetails snapshot={snapshot} />
+    </MarketReview></div>}
+  </div>
 }

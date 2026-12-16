@@ -292,13 +292,17 @@ class SetupPersistenceAndAPITests(unittest.TestCase):
         first = self.client.post(url, json=body).json()
         self.assertEqual(first["status"], "completed")
         self.assertEqual(first["provider_model"], "test-model")
-        self.assertEqual(first["prompt_version"], "setup_review_v4_trade_plan")
+        self.assertEqual(first["prompt_version"], "setup_review_v5_assessment_mode")
         self.assertEqual(self.client.post(url, json=body).json(), first)
         self.provider.assert_called_once()
         args = self.provider.call_args.kwargs
         self.assertFalse(args["store"])
         self.assertEqual(args["reasoning"], {"effort": "medium"})
-        self.assertNotIn("source_candles", json.loads(args["input"]))
+        sent = json.loads(args["input"])
+        self.assertNotIn("source_candles", sent)
+        self.assertEqual(sent["assessment_mode"], "market_setup")
+        self.assertTrue(any("reference" in f["evidence"] for f in sent["facts"]))
+        self.assertFalse(any("trade_plan" in f["evidence"] for f in sent["facts"]))
         self.assertEqual(self.client.get(f"/setup-snapshots/{record['id']}").json()["evaluations"], [first])
         for statement in ("UPDATE setup_evaluations SET error_message='changed'", "DELETE FROM setup_evaluations"):
             with self.assertRaises(sqlite3.IntegrityError), db.get_connection(write=True) as connection:

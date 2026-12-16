@@ -4,9 +4,9 @@ import { chartBoundaries, validChartContext, withChartContext } from './chartCon
 
 const cache = new Map()
 
-export default function useChartContext(snapshot, includeAfter=false, formingAt=null, refreshKey) {
+export default function useChartContext(snapshot, {includeAfter=false, formingAt=null, refreshKey, setupId}={}) {
   const {before,after} = chartBoundaries(snapshot,includeAfter)
-  const key = `${before}|${after}|${formingAt ? 'live' : 'review'}`
+  const key = `${before}|${after}|${formingAt ? 'live' : 'review'}|${setupId ?? ''}`
   const [result,setResult] = useState(null)
   const [error,setError] = useState(null)
   const [loading,setLoading] = useState(false)
@@ -26,7 +26,8 @@ export default function useChartContext(snapshot, includeAfter=false, formingAt=
           const params = new URLSearchParams({before_at:before})
           if (after) params.set('after_at',after)
           if (formingAt) params.set('forming_at',formingAt)
-          const response = await fetch(`${API}/chart-context?${params}`,{signal:controller.signal,cache:'no-store'})
+          const path = setupId ? `/setup-snapshots/${setupId}/chart-context` : `/chart-context?${params}`
+          const response = await fetch(API + path,{signal:controller.signal,cache:'no-store'})
           data = await response.json().catch(() => null)
           if (!response.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : 'Additional chart context is unavailable.')
           if (!validChartContext(data,before,after,formingAt)) throw new Error('The server returned unsupported chart context. Check that the updated backend is running.')
@@ -40,7 +41,7 @@ export default function useChartContext(snapshot, includeAfter=false, formingAt=
     }
     load()
     return () => { disposed=true; controller.abort() }
-  },[before,after,formingAt,key,reload,refreshKey])
+  },[before,after,formingAt,key,reload,refreshKey,setupId])
   const context = result?.key === key ? result.data : null
   const chart = useMemo(() => withChartContext(snapshot,context),[snapshot,context])
   return {chart,context,loading,error:error?.key === key ? error.message : '',

@@ -49,6 +49,7 @@ test('editing restores manual inputs and sends no market, cutoff or computed fie
   const saved = { cutoff_at: '2026-11-02T10:00:00Z', mode: 'live', rule_evaluation: {}, market_data: {},
     entry: { title: 'Test', direction: 'long', observations: 'Notes', zones: [zone], trade_plan: plan, preview_id: 'old' } }
   const draft = setupEditForm(saved)
+  assert.equal(draft.assessmentMode, 'planned_trade')
   assert.ok(draft.zones[0].originAt)
   assert.deepEqual(setupEditRequest(draft, 'edit', saved.cutoff_at), {
     request_id: 'edit', title: 'Test', direction: 'long', observations: 'Notes', zones: [zone], trade_plan: plan,
@@ -60,10 +61,12 @@ test('editing restores manual inputs and sends no market, cutoff or computed fie
 
 test('editing can clear a plan and zones or reverse direction with a valid new plan', () => {
   const draft = setupEditForm({ entry: { direction: 'short', zones: [] } })
+  assert.equal(draft.assessmentMode, 'market_setup')
   const cutoff = '2026-11-02T10:00:00Z'
   assert.deepEqual(setupEditRequest(draft, 'edit', cutoff), {
     request_id: 'edit', title: '', direction: 'short', observations: '', zones: [],
   })
+  draft.assessmentMode = 'planned_trade'
   draft.tradePlan = { entryPrice: '1.10000', stopLoss: '1.10100', takeProfit: '1.09800' }
   draft.direction = 'long'
   assert.throws(() => setupEditRequest(draft, 'edit', cutoff), /long plan/)

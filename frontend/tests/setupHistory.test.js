@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { setupChartSnapshot, zoneChartMarkers, zoneLineData, zoneEventLabel } from '../src/setupHistory.js'
+import { allZoneMarkers, setupChartSnapshot, zoneChartMarkers, zoneHistoryBands, zoneLineData, zoneEventLabel } from '../src/setupHistory.js'
+import { ZoneBands } from '../src/ZoneBands.js'
 import { buildChartData, chartTime } from '../src/marketChartData.js'
 import { setupRequest } from '../src/setupEvaluation.js'
 
@@ -45,6 +46,91 @@ test('zone price lines cover the observed window and never add future chart cand
   assert.deepEqual(zoneLineData(zone, rows, 'lower'), [{ time: chartTime(old.open_time), value: 1.1 }, { time: chartTime(current.open_time), value: 1.1 }])
   assert.deepEqual(zoneLineData({ ...zone, history: {} }, rows, 'lower'), [])
   assert.deepEqual(zoneLineData({ ...zone, lower: 'NaN' }, rows, 'lower'), [])
+})
+test('All zones identifies each marker, respects filters and excludes unobserved or later candles', () => {
+  const model = buildChartData({ candles:[current], chart_context:{ candles:[old,recent] }, chart_followup:{ candles:[future] } })
+  const levels = [
+    { ...zone, label:'Floor' },
+    { id:'Z2', label:'Ceiling', history:{coverage_start:recent.open_time, coverage_end:current.close_time,
+      events:[{ kind:'visit_start', visit_number:1, ...recent }]},
+      patterns:{events:[{kind:'rejection',direction:'bearish',...current},{kind:'breakout',direction:'bullish',...future}]} },
+    { id:'Z3', label:'Undated', history:{status:'not_requested'} },
+  ]
+  const before = structuredClone(levels)
+  const { markers, byTime } = allZoneMarkers(levels, model, false, true)
+  assert.deepEqual(markers.map(marker=>marker.text), ['Z1 V1*','Z1 start','Z2 V1','Z2 start','Z2 REJ'])
+  assert.deepEqual(byTime.get(chartTime(current.open_time)), ['Z2 · Ceiling · REJ'])
+  assert.equal(byTime.has(chartTime(future.open_time)), false)
+  const filtered = allZoneMarkers(levels, model, true, false)
+  assert.ok(filtered.markers.some(marker=>marker.text==='Z1 above'))
+  assert.equal(filtered.byTime.has(chartTime(current.open_time)), false)
+  assert.equal(filtered.byTime.has(chartTime(future.open_time)), false)
+  assert.deepEqual(levels, before)
+})
+test('crowded zone markers retain every event in the candle readout', () => {
+  const model = buildChartData({candles:[old]})
+  const levels = [1,2,3,4].map(i=>({...zone,id:`Z${i}`,label:`Level ${i}`}))
+  const { markers, byTime } = allZoneMarkers(levels,model,false,true)
+  assert.deepEqual(markers.map(marker=>marker.text), ['Z1 V1* +3','Z1 start +3'])
+  assert.equal(byTime.get(chartTime(old.open_time)).length, 8)
+  assert.ok(byTime.get(chartTime(old.open_time)).includes('Z4 · Level 4 · V1*'))
+})
+test('all zones use individual observed windows and stop before later review candles', () => {
+  const model = buildChartData({ candles:[current], chart_context:{ candles:[old,recent] }, chart_followup:{ candles:[future] } })
+  const levels = [
+    { ...zone, kind:'support', label:'Floor' },
+    { kind:'resistance', label:'Ceiling', lower:'1.12', upper:'1.13',
+      history:{ coverage_start:recent.open_time, coverage_end:future.close_time } },
+  ]
+  const saved = structuredClone(levels)
+  const bands = zoneHistoryBands(levels, model)
+  assert.deepEqual(bands, [
+    { kind:'support', label:'Floor', lower:1.1, upper:1.101, start:0, end:2 },
+    { kind:'resistance', label:'Ceiling', lower:1.12, upper:1.13, start:1, end:2 },
+  ])
+  assert.deepEqual(levels, saved)
+  assert.deepEqual(zoneHistoryBands(undefined, model), [])
+  assert.deepEqual(zoneHistoryBands([{ ...levels[0], upper:'bad' }, { ...levels[0], lower:'1.2' }], model), [])
+  const renderer = new ZoneBands()
+  renderer.setBands(bands, { history:true })
+  assert.deepEqual(renderer.autoscaleInfo(0, 2).priceRange, { minValue:1.1, maxValue:1.13 })
+  assert.equal(renderer.autoscaleInfo(0, 0).priceRange.maxValue, 1.101)
+  assert.equal(renderer.autoscaleInfo(3, 4), null)
+  renderer.setBands(bands)
+  assert.equal(renderer.autoscaleInfo(0, 2), null)
+})
+test('manual levels without history are reference bands only, with no invented markers', () => {
+  const level = { kind:'support', label:'Manual', lower:1.1, upper:1.101 }
+  const model = buildChartData({ candles:[recent,current], chart_context:{ candles:[old] }, chart_followup:{ candles:[future] } })
+  const pending = { ...level, origin_at:current.open_time, history:{status:'no_completed_candles'} }
+  assert.deepEqual(zoneHistoryBands([level,pending],model), [
+    { ...level, referenceOnly:true, start:1, end:2 },
+    { ...level, referenceOnly:true, start:2, end:2 },
+  ])
+  assert.deepEqual(zoneChartMarkers(level,model.rows,true,true), [])
+  assert.deepEqual(zoneHistoryBands([level],buildChartData(null)), [])
+  assert.deepEqual(zoneHistoryBands([{ ...level, history:{coverage_start:old.open_time, coverage_end:old.close_time} }],
+    buildChartData({candles:[current]})), [])
+})
+test('overlapping history bands both render without stacking their labels', () => {
+  const renderer = new ZoneBands()
+  const labels = [], colors = [], dashes = []
+  const context = {
+    save() {}, restore() {}, fillRect() {},
+    strokeRect() { colors.push(this.strokeStyle) },
+    fillText(label) { labels.push(label) },
+    setLineDash(pattern) { dashes.push(pattern) },
+  }
+  renderer.attached({ chart:{timeScale:()=>({logicalToCoordinate:index=>index*10})},
+    series:{priceToCoordinate:price=>200-price*100}, requestUpdate() {} })
+  renderer.setBands([
+    { kind:'support', label:'Floor', start:0, end:15, lower:1.11, upper:1.113 },
+    { kind:'resistance', label:'Ceiling', start:0, end:15, lower:1.112, upper:1.114, referenceOnly:true },
+  ], { history:true })
+  renderer.draw({useMediaCoordinateSpace:draw=>draw({context,mediaSize:{width:300,height:200}})})
+  assert.deepEqual(colors, ['#249c79','#d65e70'])
+  assert.deepEqual(labels, ['Floor'])
+  assert.deepEqual(dashes, [[3,3]])
 })
 test('event descriptions distinguish initial states and gaps from a close-position change', () => {
   assert.equal(zoneEventLabel(zone.history.events[0]), 'Visit V1 · boundary group')

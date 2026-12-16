@@ -6,6 +6,7 @@ import os
 from fastapi import APIRouter, HTTPException, Query, Response
 from openai import APIError
 
+from chart_context import setup_edit_context
 from journal_grounding import InvalidJournalEvidence
 from market_data import MarketDataError
 from setup_models import SetupInput, SetupEvaluateInput, SetupPreviewInput, SetupEditInput
@@ -53,6 +54,13 @@ def setup_router(get_client):
     @router.get("/setup-snapshots/{snapshot_id}")
     def get_snapshot(snapshot_id: UUID):
         return {**read(snapshot_id), "evaluations": db.list_evaluations(snapshot_id)}
+
+    @router.get("/setup-snapshots/{snapshot_id}/chart-context")
+    def get_edit_context(snapshot_id: UUID):
+        try:
+            return setup_edit_context(read(snapshot_id)["snapshot"])
+        except MarketDataError as exc:
+            raise HTTPException(exc.status_code, str(exc)) from None
 
     @router.post("/setup-snapshots", status_code=201)
     def create_snapshot(entry: SetupInput):
