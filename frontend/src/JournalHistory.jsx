@@ -65,6 +65,7 @@ export default function JournalHistory({ active, onOpen, onDelete, deletingId, b
   const today = newYorkToday()
   const days = new Map((calendar?.data?.days ?? []).map((day) => [day.date, day]))
   const selectedDay = days.get(view.date)
+  const selectedRange = formatSessionRangePips(selectedDay?.session_high, selectedDay?.session_low)
   const cells = calendarCells(view.month)
 
   useEffect(() => {
@@ -226,8 +227,15 @@ export default function JournalHistory({ active, onOpen, onDelete, deletingId, b
             {Number.isFinite(selectedDay?.change_percent) && <p className={`jh-session-change jh-text-${changeTone(selectedDay.change_percent)}`}>
               {formatChange(selectedDay.change_percent)}<span>EUR/USD session</span>
             </p>}
-            {selectedDay && <p className="jh-selected-score">Avg net score <strong className={`jh-text-${changeTone(selectedDay.average_net_score)}`}>{formatAverageNet(selectedDay.average_net_score)}</strong>
-              <span>{selectedDay.source_journal_id ? `From journal #${selectedDay.source_journal_id}, matching the calendar.` : 'No complete session-average score.'}</span></p>}
+            {selectedDay && <>
+              <dl className="jh-selected-metrics">
+                <dt>Avg net score</dt>
+                <dd className={`jh-text-${changeTone(selectedDay.average_net_score)}`}>{formatAverageNet(selectedDay.average_net_score)}</dd>
+                <dt>Range</dt>
+                <dd>{selectedRange === '—' ? '—' : `${selectedRange} pips`}</dd>
+              </dl>
+              <p className="jh-selected-source">{selectedDay.source_journal_id ? `From journal #${selectedDay.source_journal_id}, matching the calendar.` : 'No complete session data available.'}</p>
+            </>}
           </header>
           <div aria-live="polite" className="jh-entries-status">
             {loadingEntries ? <p>Loading entries…</p> : entries.error ? <p role="alert" className="jh-error">{entries.error}</p> : <p>{countLabel(entries.data.total)} saved for this date</p>}

@@ -80,9 +80,10 @@
 .jh-entries-heading h3 { margin: 0; font-size: 1.06rem; line-height: 1.45; font-weight: 600; color: var(--text-h); letter-spacing: -0.03em; }
 .jh-session-change { font-size: 1.7rem; font-weight: 650; line-height: 1.4; letter-spacing: -0.05em; margin-top: 0.8rem; }
 .jh-session-change span { display: block; color: var(--text); font-weight: 400; font-size: 0.65rem; letter-spacing: 0; }
-.jh-selected-score { margin-top: 0.8rem; font-size: 0.72rem; }
-.jh-selected-score strong { margin-left: 0.35rem; font-size: 1rem; font-variant-numeric: tabular-nums; }
-.jh-selected-score > span { display: block; margin-top: 0.25rem; color: var(--text); font-size: 0.59rem; }
+.jh-selected-metrics { display: grid; grid-template-columns: max-content 1fr; align-items: baseline; gap: 0.15rem 0.7rem; margin: 0.8rem 0 0; font-size: 0.72rem; }
+.jh-selected-metrics dd { margin: 0; font-size: 1rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.jh-selected-metrics dd:last-child { color: var(--text-h); }
+.jh-selected-source { margin-top: 0.25rem; color: var(--text); font-size: 0.59rem; }
 .jh-entries-status { padding: 0.8rem 1.1rem 0.2rem; font-size: 0.66rem; }
 .jh-entry-list { list-style: none; padding: 0.75rem; margin: 0; display: flex; flex-direction: column; gap: 0.65rem; max-height: 31rem; overflow-y: auto; }
 .jh-entry-card { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 0.8rem; }
