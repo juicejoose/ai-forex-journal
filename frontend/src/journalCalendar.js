@@ -65,6 +65,11 @@ export function formatChange(value) {
   return `${value > 0 ? '+' : '−'}${magnitude < 0.005 ? '<0.01' : magnitude.toFixed(2)}%`
 }
 
+export function formatSessionRangePips(high, low) {
+  if (!Number.isFinite(high) || !Number.isFinite(low) || low <= 0 || high < low) return '—'
+  return ((high - low) * 10000).toFixed(1)
+}
+
 export function formatAverageNet(value) {
   if (!Number.isFinite(value)) return '—'
   if (value === 0) return '0.00'
