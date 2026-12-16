@@ -242,7 +242,7 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
     {editing && <TradeEditPage {...editing} active={active} guideRuleSet={currentRuleSet}
       pending={Boolean(busy)} onDirty={setEditDirty} onSave={saveEdit} onClose={finishEdit} />}
     <div hidden={Boolean(editing)}>
-    <header className="trade-heading"><div><h2>Your trades</h2><p>EUR/USD · H4 · Manual trade log</p></div>
+    <header className="page-heading"><div><h2>Your trades</h2><p>EUR/USD · H4 · Manual trade log</p></div>
       <button type="button" className="trade-primary" disabled={waiting} onClick={startNew}>Record trade</button></header>
     {error && <p ref={errorRef} className="trade-error" role="alert">{error}</p>}
     {(busy || message) && <p className="trade-notice" role="status">{busy || message}</p>}

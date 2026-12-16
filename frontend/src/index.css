@@ -93,6 +93,31 @@ p {
   margin: 0;
 }
 
+.journal-panel { padding: .9rem 1rem 1rem; }
+.page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-bottom: .7rem;
+  line-height: 1.65;
+}
+.page-heading h2 { margin: 0 0 .2rem; font-size: 1.5rem; letter-spacing: -.04em; }
+.page-heading h2 + p { margin: 0; color: var(--text); font-size: .72rem; }
+.app-content .page-heading > button {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: .55rem .75rem;
+  font: inherit;
+  font-size: .72rem;
+}
+@media (max-width: 650px) {
+  .page-heading { gap: .5rem; }
+  .page-heading h2 { font-size: 1.3rem; }
+  .app-content .page-heading > button { padding-inline: .6rem; }
+  .page-heading .action-detail { display: none; }
+}
+
 code,
 .counter {
   font-family: var(--mono);

@@ -479,7 +479,7 @@ function App() {
           aria-label="Generate journal"
           hidden={activeTab !== 'generate'}
           tabIndex={0}
-          style={{ padding: '1rem' }}
+          className="journal-panel"
         >
           <GenerateJournalForm
             pair={pair}
@@ -515,7 +515,7 @@ function App() {
           aria-label="Saved journals"
           hidden={activeTab !== 'saved'}
           tabIndex={0}
-          style={{ padding: '1rem' }}
+          className="journal-panel"
         >
           {historyError && <p role="alert">{historyError}</p>}
           {opening && <p role="status">Opening journal...</p>}
@@ -536,7 +536,7 @@ function App() {
           aria-label="Strategy profiles"
           hidden={activeTab !== 'profiles'}
           tabIndex={0}
-          style={{ padding: '1rem' }}
+          className="journal-panel"
         >
           <StrategyProfiles
             ruleDefinitions={ruleDefinitions}

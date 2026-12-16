@@ -1,17 +1,12 @@
 .trade-page { padding: .9rem 1rem 1.75rem; text-align: left; font-size: .8rem; line-height: 1.65; overflow-wrap: anywhere; }
 .trade-page[hidden] { display: none; }
 .trade-page * { box-sizing: border-box; }
-.trade-heading, .trade-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
-.trade-row { flex-wrap: wrap; }
-.trade-heading { margin-bottom: .7rem; }
-.trade-heading h2 { margin: 0 0 .2rem; font-size: 1.5rem; letter-spacing: -.04em; }
-.trade-heading button { flex-shrink: 0; }
+.trade-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
 .trade-eyebrow { font-size: .6rem; letter-spacing: .1em; }
 .trade-page h3 { margin: 0 0 .65rem; font-size: .95rem; }
 .trade-page h4 { margin: .75rem 0 .2rem; font-size: .78rem; }
 .trade-page :is(h2,h3,h4,strong) { color: var(--text-h); }
 .trade-page p { margin: .5rem 0 .8rem; }
-.trade-heading p { margin: 0; font-size: .72rem; color: var(--text); }
 .trade-card { padding: 1.2rem; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); min-width: 0; }
 .trade-entry-form { margin-bottom: 1.2rem; }
 .trade-workspace { display: grid; grid-template-columns: minmax(0,1fr); gap: 1.2rem; align-items: start; }
@@ -53,11 +48,6 @@
 .trade-review-history small { display: block; }
 .trade-page summary { cursor: pointer; min-height: 44px; padding: .65rem 0; }
 @media (prefers-color-scheme: dark) { .trade-page .trade-positive { color: #7ed6a9; } .trade-page .trade-negative, .trade-error { color: #f09aa5; } }
-@media (max-width: 650px) {
-  .trade-heading { gap: .5rem; }
-  .trade-heading h2 { font-size: 1.3rem; }
-  .trade-heading button { padding-inline: .6rem; }
-}
 @media (max-width: 600px) { .trade-page { padding-bottom: 1.2rem; } .trade-card { padding: 1rem; } .trade-fields, .trade-history ul { grid-template-columns: minmax(0,1fr); } .trade-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } .trade-history-toolbar h3 { flex-basis: 100%; } .trade-history-toolbar label { flex: 1; justify-content: space-between; } .trade-detail { scroll-margin-top: 4.5rem; } }
 
 .trade-timeline .market-chart { margin: 1rem 0 0; padding: 0; border: 0; background: transparent; }

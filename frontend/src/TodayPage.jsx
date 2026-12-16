@@ -73,9 +73,9 @@ export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, o
 
   return <section id="today-panel" aria-label="Today" hidden={!active} tabIndex={0} className="today-page">
     {active && <>
-      <header className="today-heading"><div><h2>Today</h2>
+      <header className="page-heading"><div><h2>Today</h2>
         <p>EUR/USD · H4 · Four-factor v8</p></div>
-        <button className="jv-button" type="button" onClick={refresh} disabled={refreshing || busy}>{refreshing ? 'Refreshing…' : 'Refresh data'}</button>
+        <button className="jv-button jv-primary" type="button" onClick={refresh} disabled={refreshing || busy}>{refreshing ? 'Refreshing…' : 'Refresh data'}</button>
       </header>
       {dataError && <p role="alert" className="jv-error" ref={!view ? breakdownRef : undefined} tabIndex={-1}>{dataError} {view && 'Showing the last successful snapshot; it may be outdated.'}</p>}
       {context.error && <p role="alert" className="jv-error">{context.error} Chart data may be outdated. Use Refresh data to retry.</p>}

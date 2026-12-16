@@ -268,7 +268,7 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
   const chart = editing ? record : preview
 
   return <section id="setup-panel" className="setup-evaluator" aria-label="Evaluate setup" hidden={!active} tabIndex={-1}>
-    <header className="se-heading">
+    <header className="page-heading">
       <div><h2>{editing ? 'Edit setup' : 'Evaluate a setup'}</h2><p>EUR/USD · H4 · Four-factor strategy</p></div>
       {creating
         ? <button type="button" disabled={fieldsDisabled} onClick={cancelSetup}>{editing ? 'Cancel edit' : 'Cancel setup'}</button>

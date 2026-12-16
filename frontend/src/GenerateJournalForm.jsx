@@ -11,10 +11,11 @@ export default function GenerateJournalForm({ pair, journalDate, timeframe, stra
   const customized = !ruleSetId && loadedProfile && strategy.trim() !== loadedProfile.rules.trim()
 
   return <section className="generate-form" aria-labelledby="generate-heading">
-    <header className="gf-heading">
-      <p className="gf-eyebrow">NEW ENTRY</p>
-      <h2 id="generate-heading">Generate journal</h2>
-      <p>Choose a session and the strategy you want to review.</p>
+    <header className="page-heading">
+      <div>
+        <h2 id="generate-heading">Generate journal</h2>
+        <p>EUR/USD · H4 · Daily review</p>
+      </div>
     </header>
     <form onSubmit={onSubmit} noValidate aria-busy={loading}>
       <div className="gf-layout">

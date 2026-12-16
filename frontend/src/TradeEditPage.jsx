@@ -111,7 +111,7 @@ export default function TradeEditPage({ record, zonesOnly, active, timeline, gui
       if (originPicker.key) cancelPicker()
       else cancel()
     }}>
-    <header className="trade-heading">
+    <header className="page-heading">
       <div>
         <h2 id="trade-edit-title" ref={heading} tabIndex={-1}>{zonesOnly ? 'Edit chart zones' : 'Edit trade'}</h2>
         <p>EUR/USD · H4 · {closed ? 'Closed' : 'Open'} trade</p>

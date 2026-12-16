@@ -131,14 +131,13 @@ export default function JournalHistory({ active, onOpen, onDelete, deletingId, b
 
   return (
     <section className="journal-history" aria-labelledby="history-heading">
-      <div className="jh-heading">
+      <header className="page-heading">
         <div>
-          <span className="jh-eyebrow">YOUR JOURNAL</span>
           <h2 id="history-heading">Saved journals</h2>
-          <p>Select a date to revisit your sessions.</p>
+          <p>EUR/USD · H4 · Daily sessions</p>
         </div>
         <button className="jh-button" type="button" onClick={() => setReload((value) => value + 1)} disabled={busy}>Refresh calendar</button>
-      </div>
+      </header>
       <JournalAutoSave active={active} onProcessed={setLastProcessed} />
       <div className="jh-layout">
         <section className="jh-calendar" aria-labelledby="calendar-month" aria-busy={loadingCalendar}>
