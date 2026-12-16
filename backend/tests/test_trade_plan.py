@@ -15,14 +15,14 @@ from pydantic import ValidationError
 from tests.test_setup_evaluator import snapshot, inputs, valid_assessment, main, ENVIRONMENT
 from tests.test_custom_range import range_payload
 from tests.test_today import Clock
-from setup_models import SetupInput
-from trade_plan import calculate_trade_plan
-from journal_grounding import InvalidJournalEvidence
-import setup_ai as ai
-import setup_database as sd
+from setups.models import SetupInput
+from setups.trade_plan import calculate_trade_plan
+from journals.grounding import InvalidJournalEvidence
+from setups import ai
+from setups import storage as sd
 import database as db
-import market_data as md
-import today
+from market import data as md
+from market import today
 
 
 LONG = {'entry_price':'1.10000','stop_loss':'1.09800','take_profit':'1.10400'}
@@ -131,7 +131,7 @@ class TradePlanAPITests(unittest.TestCase):
         body=inputs(trade_plan=LONG)
         saved=self.capture(body)
         sd.init_setup_db()
-        with patch('setup_api.build_setup_snapshot',side_effect=AssertionError('Do not recalculate')):
+        with patch('setups.api.build_setup_snapshot',side_effect=AssertionError('Do not recalculate')):
             self.assertEqual(self.capture(body),saved)
             self.assertEqual(self.client.get('/setup-snapshots/'+saved['id']).json(),saved)
         self.assertEqual(saved['snapshot']['trade_plan']['reward_to_risk_display'],'2.00')
@@ -145,7 +145,7 @@ class TradePlanAPITests(unittest.TestCase):
         response=self.client.post('/setup-previews',json=selection)
         self.assertEqual(response.status_code,201,response.text)
         preview=response.json()
-        with patch('setup_api.build_setup_snapshot',side_effect=AssertionError('No fresh market request')):
+        with patch('setups.api.build_setup_snapshot',side_effect=AssertionError('No fresh market request')):
             saved=self.capture(inputs(direction='short',trade_plan=SHORT,preview_id=preview['id']))
         for key in ('source_candles','rule_evaluation','market_data','quote','reference_price','cutoff_at'):
             self.assertEqual(saved['snapshot'][key],preview['snapshot'][key],key)
@@ -156,7 +156,7 @@ class TradePlanAPITests(unittest.TestCase):
     def test_invalid_and_injected_calculations_fail_before_capture(self):
         for change in ({'trade_plan':{}},{'trade_plan':SHORT},
                        {'trade_plan':{**LONG,'risk_pips':'0'}},{'risk_pips':'0'}):
-            with patch('setup_api.build_setup_snapshot') as build:
+            with patch('setups.api.build_setup_snapshot') as build:
                 response=self.client.post('/setup-snapshots',json=inputs(**change))
                 self.assertEqual(response.status_code,422,response.text)
                 build.assert_not_called()
@@ -170,7 +170,7 @@ class TradePlanAPITests(unittest.TestCase):
         old=snapshot()
         old.pop('trade_plan'); old['entry'].pop('trade_plan'); old['schema_version']=3
         stored=sd.store_snapshot(entry.request_id,request,old)
-        with patch('setup_api.build_setup_snapshot',side_effect=AssertionError('Legacy evidence must stay frozen')):
+        with patch('setups.api.build_setup_snapshot',side_effect=AssertionError('Legacy evidence must stay frozen')):
             self.assertEqual(self.capture({**body,'trade_plan':None})['snapshot'],old)
             self.assertEqual(self.client.get('/setup-snapshots/'+stored['id']).json()['snapshot'],old)
 
@@ -182,6 +182,7 @@ class TradePlanAPITests(unittest.TestCase):
         self.assertEqual(response.status_code,200,response.text)
         self.assertEqual(response.json()['status'],'completed')
         sent=json.loads(self.provider.call_args.kwargs['input'])
+        self.assertEqual(sent['assessment_mode'],'planned_trade')
         plan=next(f['evidence']['trade_plan'] for f in sent['facts'] if 'trade_plan' in f['evidence'])
         self.assertEqual(plan,saved['snapshot']['trade_plan'])
         self.assertEqual(self.client.get('/setup-snapshots/'+saved['id']).json()['evaluations'][0]['result'],result)

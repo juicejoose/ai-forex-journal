@@ -39,8 +39,16 @@ export default function CustomRangeHistory({ active, refreshVersion, onOpen, onD
     return () => controller.abort()
   }, [active, key, offset])
   return <section className="journal-history" aria-labelledby="custom-history-heading">
-    <header className="jh-heading"><div><span className="jh-eyebrow">YOUR RANGE REVIEWS</span><h2 id="custom-history-heading" tabIndex={-1}>Saved custom journals</h2><p>Revisit your saved date ranges and their original analysis.</p></div>
-      <button className="jh-button" type="button" onClick={() => setReload(v => v + 1)} disabled={busy}>Refresh custom journals</button></header>
+    <header className="page-heading">
+      <div>
+        <h2 id="custom-history-heading" tabIndex={-1}>Saved custom journals</h2>
+        <p>EUR/USD · H4 · Date ranges</p>
+      </div>
+      <button className="jh-button" type="button" aria-label="Refresh custom journals"
+        onClick={() => setReload(v => v + 1)} disabled={busy}>
+        Refresh<span className="action-detail"> custom journals</span>
+      </button>
+    </header>
     {!current ? <p role="status">Loading custom journals…</p> : current.error ? <p className="jh-error" role="alert">{current.error}</p> : <>
       <p className="cr-list-count" role="status">{current.data.total} saved custom {current.data.total === 1 ? 'journal' : 'journals'}</p>
       {!current.data.total && <div className="jh-empty-state"><h3>No custom journals yet</h3><p>Generate a date-range journal and save it to add it here.</p></div>}

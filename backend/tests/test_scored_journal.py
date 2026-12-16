@@ -13,10 +13,10 @@ from fastapi.testclient import TestClient
 
 from tests.test_market_data import ENVIRONMENT
 from tests.test_strategy_rules import scoring_snapshot
-from strategy_rules import (RULE_SET_ID, ACTIVE_RULE_SET_IDS, RULES_TEXT, MOMENTUM_RULE_SET_ID, MOMENTUM_RULES_TEXT, LEGACY_RULE_SET_ID, LEGACY_RULES_TEXT,
-                            WEIGHTED_RULE_SET_ID, WEIGHTED_RULES_TEXT, evaluate_strategy)
-from scored_journal import build_summary_context, parse_commentary, render_scored_journal
-from journal_grounding import InvalidJournalEvidence
+from market.strategy_rules import (RULE_SET_ID, ACTIVE_RULE_SET_IDS, RULES_TEXT, MOMENTUM_RULE_SET_ID, MOMENTUM_RULES_TEXT, LEGACY_RULE_SET_ID, LEGACY_RULES_TEXT,
+                                   WEIGHTED_RULE_SET_ID, WEIGHTED_RULES_TEXT, evaluate_strategy)
+from journals.scored_journal import build_summary_context, parse_commentary, render_scored_journal
+from journals.grounding import InvalidJournalEvidence
 import main
 import database as db
 

@@ -1,12 +1,14 @@
 import { API } from './api.js'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import {
   calendarCells, changeTone, formatChange, formatAverageNet, formatDay, formatMonth,
-  isDateKey, isMonthKey, newYorkToday, shiftDate, shiftMonth,
+  formatSessionRangePips, isDateKey, isMonthKey, newYorkToday, shiftDate, shiftMonth,
 } from './journalCalendar.js'
 import './JournalHistory.css'
 import { journalName } from './journalNames.js'
+import JournalAutoSave from './JournalAutoSave.jsx'
 
+const JournalMonth = lazy(() => import('./JournalMonth.jsx'))
 const API_URL = `${API}/journals`
 const PAGE_SIZE = 20
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -23,7 +25,8 @@ function validCalendar(data, month) {
     (data.latest_journal_date === null || isDateKey(data.latest_journal_date)) &&
     data.days.every((day) => isDateKey(day?.date) && day.date.startsWith(`${month}-`) &&
       Number.isInteger(day.journal_count) && day.journal_count > 0 && validChange(day.change_percent) &&
-      validChange(day.average_net_score ?? null)) &&
+      validChange(day.average_net_score ?? null) && validChange(day.session_high ?? null) &&
+      validChange(day.session_low ?? null)) &&
     new Set(data.days.map((day) => day.date)).size === data.days.length &&
     data.days.reduce((total, day) => total + day.journal_count, 0) === data.journal_count
 }
@@ -42,16 +45,19 @@ function Chevron({ next = false }) {
   </svg>
 }
 
-export default function JournalHistory({ onOpen, onDelete, deletingId, busy, refreshVersion = 0 }) {
+export default function JournalHistory({ active, onOpen, onDelete, deletingId, busy, refreshVersion = 0 }) {
   const [view, setView] = useState(() => {
     const today = newYorkToday()
     return { month: today.slice(0, 7), date: today, offset: 0 }
   })
   const [reload, setReload] = useState(0)
+  const [lastProcessed, setLastProcessed] = useState('')
+  const [monthProgress, setMonthProgress] = useState('')
   const [calendarResult, setCalendarResult] = useState(null)
   const [entriesResult, setEntriesResult] = useState(null)
-  const calendarKey = `${view.month}:${refreshVersion}:${reload}`
-  const entriesKey = `${view.date}:${view.offset}:${refreshVersion}:${reload}`
+  const revision = `${refreshVersion}:${reload}:${lastProcessed}:${monthProgress}`
+  const calendarKey = `${view.month}:${revision}`
+  const entriesKey = `${view.date}:${view.offset}:${revision}`
   const calendar = calendarResult?.key === calendarKey ? calendarResult : null
   const entries = entriesResult?.key === entriesKey ? entriesResult : null
   const loadingCalendar = !calendar
@@ -59,6 +65,7 @@ export default function JournalHistory({ onOpen, onDelete, deletingId, busy, ref
   const today = newYorkToday()
   const days = new Map((calendar?.data?.days ?? []).map((day) => [day.date, day]))
   const selectedDay = days.get(view.date)
+  const selectedRange = formatSessionRangePips(selectedDay?.session_high, selectedDay?.session_low)
   const cells = calendarCells(view.month)
 
   useEffect(() => {
@@ -124,14 +131,14 @@ export default function JournalHistory({ onOpen, onDelete, deletingId, busy, ref
 
   return (
     <section className="journal-history" aria-labelledby="history-heading">
-      <div className="jh-heading">
+      <header className="page-heading">
         <div>
-          <span className="jh-eyebrow">YOUR JOURNAL</span>
           <h2 id="history-heading">Saved journals</h2>
-          <p>Select a date to revisit your sessions.</p>
+          <p>EUR/USD · H4 · Daily sessions</p>
         </div>
         <button className="jh-button" type="button" onClick={() => setReload((value) => value + 1)} disabled={busy}>Refresh calendar</button>
-      </div>
+      </header>
+      <JournalAutoSave active={active} onProcessed={setLastProcessed} />
       <div className="jh-layout">
         <section className="jh-calendar" aria-labelledby="calendar-month" aria-busy={loadingCalendar}>
           <header className="jh-month-header">
@@ -152,6 +159,10 @@ export default function JournalHistory({ onOpen, onDelete, deletingId, busy, ref
             <label htmlFor="journal-month">Jump to month</label>
             <input id="journal-month" type="month" min="0001-01" max="9999-12" value={view.month} onChange={(event) => selectMonth(event.target.value)} disabled={busy} />
             {calendar?.data?.latest_journal_date && <button className="jh-text-button" type="button" onClick={() => selectDate(calendar.data.latest_journal_date)} disabled={busy}>Latest saved date</button>}
+            {active && <Suspense fallback={null}>
+              <JournalMonth key={view.month} month={view.month} onProcessed={setMonthProgress}
+                disabled={busy || loadingCalendar || Boolean(calendar?.error)} />
+            </Suspense>}
           </div>
           {calendar?.error && <p role="alert" className="jh-notice jh-error">{calendar.error}</p>}
           {calendar?.data?.total_journals === 0 && <p className="jh-notice">Your calendar is ready. Save your first journal to add a session.</p>}
@@ -162,10 +173,18 @@ export default function JournalHistory({ onOpen, onDelete, deletingId, busy, ref
                 if (!date) return <td key={`empty-${weekday}`} className="jh-empty-cell" />
                 const savedDay = days.get(date)
                 const change = savedDay?.change_percent
+                const changeText = formatChange(change)
                 const averageNet = savedDay?.average_net_score
+                const range = formatSessionRangePips(savedDay?.session_high, savedDay?.session_low)
                 const tone = changeTone(change)
                 const count = savedDay?.journal_count ?? 0
-                const label = `${formatDay(date)}. ${loadingCalendar || calendar?.error ? 'Saved entries unavailable.' : `${countLabel(count)}.`}${count ? ` EUR/USD session change ${Number.isFinite(change) ? formatChange(change) : 'unavailable'}. Strategy average net score ${Number.isFinite(averageNet) ? `${formatAverageNet(averageNet)} points` : 'unavailable'}.` : ''}`
+                const label = [
+                  `${formatDay(date)}.`,
+                  loadingCalendar || calendar?.error ? 'Saved entries unavailable.' : `${countLabel(count)}.`,
+                  count > 0 && `EUR/USD session change ${Number.isFinite(change) ? changeText : 'unavailable'}.`,
+                  count > 0 && `Strategy average net score ${Number.isFinite(averageNet) ? `${formatAverageNet(averageNet)} points` : 'unavailable'}.`,
+                  count > 0 && `Session range ${range === '—' ? 'unavailable' : `${range} pips`}.`,
+                ].filter(Boolean).join(' ')
                 return <td key={date}>
                   <button id={`journal-day-${date}`} type="button"
                     className={`jh-day jh-day-${tone}${view.date === date ? ' is-selected' : ''}${date === today ? ' is-today' : ''}`}
@@ -174,10 +193,14 @@ export default function JournalHistory({ onOpen, onDelete, deletingId, busy, ref
                     onClick={() => selectDate(date)} onKeyDown={(event) => calendarKeyDown(event, date)} disabled={busy}>
                     <span className="jh-day-number">{Number(date.slice(-2))}</span>
                     {count > 0 && <>
-                      <span className="jh-day-change" aria-hidden="true">{formatChange(change)}</span>
-                      <span className="jh-day-net" aria-hidden="true"
+                      <span className={`jh-day-change${changeText.length > 6 ? ' is-long' : ''}`} aria-hidden="true">{changeText}</span>
+                      <span className="jh-day-metric jh-day-net" aria-hidden="true"
                         title={Number.isFinite(averageNet) ? `Average bullish minus average bearish points · Journal #${savedDay.source_journal_id}` : 'No complete session-average strategy score in this saved snapshot'}>
                         <span>Avg net</span><span>{formatAverageNet(averageNet)}</span>
+                      </span>
+                      <span className="jh-day-metric jh-day-range" aria-hidden="true"
+                        title={range === '—' ? 'No complete session range available' : `High minus low · ${range} pips · Journal #${savedDay.source_journal_id}`}>
+                        <span>Range</span><span>{range}{range !== '—' && <span className="jh-pip-unit"> pips</span>}</span>
                       </span>
                       <span className="jh-day-count" aria-hidden="true"><span className="jh-entry-dot" />{count}<span className="jh-count-word">{count === 1 ? 'entry' : 'entries'}</span></span>
                     </>}
@@ -193,7 +216,7 @@ export default function JournalHistory({ onOpen, onDelete, deletingId, busy, ref
               <span><i className="jh-dot-neutral" />Flat / unavailable</span>
             </div>
             <p>EUR/USD session change · 5 p.m. to 5 p.m. New York.<br />Colors use the latest available saved snapshot for each date.</p>
-            <p>Avg net = average bullish minus average bearish points, from the same saved journal as the percent change. — means no complete session-average score.</p>
+            <p>Avg net is average bullish points minus average bearish points. Range is the session high minus the low in pips. All three values use the same saved journal. A dash means the value is unavailable.</p>
           </footer>
         </section>
         <section id="journal-day-entries" className="jh-entries" aria-labelledby="selected-date-heading" aria-busy={loadingEntries}>
@@ -203,8 +226,15 @@ export default function JournalHistory({ onOpen, onDelete, deletingId, busy, ref
             {Number.isFinite(selectedDay?.change_percent) && <p className={`jh-session-change jh-text-${changeTone(selectedDay.change_percent)}`}>
               {formatChange(selectedDay.change_percent)}<span>EUR/USD session</span>
             </p>}
-            {selectedDay && <p className="jh-selected-score">Avg net score <strong className={`jh-text-${changeTone(selectedDay.average_net_score)}`}>{formatAverageNet(selectedDay.average_net_score)}</strong>
-              <span>{selectedDay.source_journal_id ? `From journal #${selectedDay.source_journal_id}, matching the calendar.` : 'No complete session-average score.'}</span></p>}
+            {selectedDay && <>
+              <dl className="jh-selected-metrics">
+                <dt>Avg net score</dt>
+                <dd className={`jh-text-${changeTone(selectedDay.average_net_score)}`}>{formatAverageNet(selectedDay.average_net_score)}</dd>
+                <dt>Range</dt>
+                <dd>{selectedRange === '—' ? '—' : `${selectedRange} pips`}</dd>
+              </dl>
+              <p className="jh-selected-source">{selectedDay.source_journal_id ? `From journal #${selectedDay.source_journal_id}, matching the calendar.` : 'No complete session data available.'}</p>
+            </>}
           </header>
           <div aria-live="polite" className="jh-entries-status">
             {loadingEntries ? <p>Loading entries…</p> : entries.error ? <p role="alert" className="jh-error">{entries.error}</p> : <p>{countLabel(entries.data.total)} saved for this date</p>}

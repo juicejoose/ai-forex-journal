@@ -16,7 +16,7 @@ export default function DeleteSetupDialog({ setup, pending, error, onCancel, onC
     <p id="delete-setup-details"><strong>{setup.title || `${setup.direction === 'long' ? 'Long' : 'Short'} setup`}</strong><br />
       EUR/USD · H4 · {setup.direction === 'long' ? 'Long' : 'Short'}<br />
       {setupTime(setup.cutoff_at)} · {setup.mode === 'live' ? 'Captured live' : 'Historical'}</p>
-    <p id="delete-setup-warning">This permanently removes this saved setup, its market snapshot, zones, trade plan, and all AI assessments. This cannot be undone.</p>
+    <p id="delete-setup-warning">This permanently removes {setup.version > 1 ? `all ${setup.version} versions of this setup` : 'this setup'}, including saved market evidence, zones, plans and AI assessments. This cannot be undone.</p>
     <p>Your current form, saved journals and strategy profiles are kept. Existing trades keep their own entry-evidence copies.</p>
     {error && <p className="se-error" role="alert">{error}</p>}
     {pending && <p role="status">Deleting setup…</p>}

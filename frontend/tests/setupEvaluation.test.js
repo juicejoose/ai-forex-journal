@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { setupRequest, referencedItems, setupTime } from '../src/setupEvaluation.js'
+import { setupEditForm, setupEditRequest, setupRequest, referencedItems, setupTime } from '../src/setupEvaluation.js'
 
 const form = { title: ' Test ', direction: 'long', mode: 'live', includeQuote: true,
   asOf: '', observations: ' support ', zones: [{ label: ' Low ', kind: 'support', timeframe: 'H4', lower: '1.10000', upper: '1.11000' }] }
@@ -40,4 +40,36 @@ test('saved setup pagination moves to the nearest remaining page after deletion'
   assert.equal(setupPageOffset(10, 11), 10)
   assert.equal(setupPageOffset(0, 0), 0)
   assert.equal(setupPageOffset(20, 1), 0)
+})
+
+test('editing restores manual inputs and sends no market, cutoff or computed fields', () => {
+  const zone = { label: 'Weekly low', kind: 'support', timeframe: 'W1', lower: '1.11900', upper: '1.12000',
+    origin_at: '2026-11-01T06:30:24.123456Z', observed_at: '2026-11-02T09:00:00Z' }
+  const plan = { entry_price: '1.12100', stop_loss: '1.11900', take_profit: '1.12500' }
+  const saved = { cutoff_at: '2026-11-02T10:00:00Z', mode: 'live', rule_evaluation: {}, market_data: {},
+    entry: { title: 'Test', direction: 'long', observations: 'Notes', zones: [zone], trade_plan: plan, preview_id: 'old' } }
+  const draft = setupEditForm(saved)
+  assert.equal(draft.assessmentMode, 'planned_trade')
+  assert.ok(draft.zones[0].originAt)
+  assert.deepEqual(setupEditRequest(draft, 'edit', saved.cutoff_at), {
+    request_id: 'edit', title: 'Test', direction: 'long', observations: 'Notes', zones: [zone], trade_plan: plan,
+  })
+  draft.zones[0].originAt = '2026-11-05T10:00'
+  assert.throws(() => setupEditRequest(draft, 'edit', saved.cutoff_at), /cutoff/)
+  assert.equal(zone.origin_at, '2026-11-01T06:30:24.123456Z')
+})
+
+test('editing can clear a plan and zones or reverse direction with a valid new plan', () => {
+  const draft = setupEditForm({ entry: { direction: 'short', zones: [] } })
+  assert.equal(draft.assessmentMode, 'market_setup')
+  const cutoff = '2026-11-02T10:00:00Z'
+  assert.deepEqual(setupEditRequest(draft, 'edit', cutoff), {
+    request_id: 'edit', title: '', direction: 'short', observations: '', zones: [],
+  })
+  draft.assessmentMode = 'planned_trade'
+  draft.tradePlan = { entryPrice: '1.10000', stopLoss: '1.10100', takeProfit: '1.09800' }
+  draft.direction = 'long'
+  assert.throws(() => setupEditRequest(draft, 'edit', cutoff), /long plan/)
+  draft.tradePlan = { entryPrice: '1.10000', stopLoss: '1.09800', takeProfit: '1.10400' }
+  assert.equal(setupEditRequest(draft, 'edit', cutoff).trade_plan.take_profit, '1.10400')
 })

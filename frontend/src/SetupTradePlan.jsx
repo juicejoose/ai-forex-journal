@@ -1,16 +1,46 @@
-export function TradePlanFields({ value, direction, onChange }) {
-  const filled = Object.values(value).some(item => item.trim())
-  return <section className="se-plan-input" aria-label="Optional trade plan">
-    <div className="se-row"><h4>Trade plan <span className="se-help">(optional)</span></h4>
-      {filled && <button type="button" onClick={() => onChange({ entryPrice: '', stopLoss: '', takeProfit: '' })}>Clear trade plan</button>}
+import { copyReferenceEntry, setupEntryReference, setupTime } from './setupEvaluation.js'
+
+export function TradePlanFields({ value, direction, assessmentMode, snapshot, editing, loading, onChange }) {
+  const planned = assessmentMode === 'planned_trade'
+  const filled = [value.entryPrice, value.stopLoss, value.takeProfit].some(item => item.trim())
+  const reference = setupEntryReference(snapshot)
+  const update = patch => onChange({tradePlan: { ...value, ...patch }})
+  return <section className="se-plan-input" aria-label="Assessment mode">
+    <h4>Assessment mode</h4>
+    <div className="se-assessment-modes" role="group" aria-label="Assessment mode">
+      <button type="button" aria-pressed={!planned} onClick={() => planned && onChange({assessmentMode:'market_setup'})}>Market setup</button>
+      <button type="button" aria-pressed={planned} onClick={() => !planned && onChange({assessmentMode:'planned_trade'})}>Planned trade</button>
     </div>
-    <p className="se-help">Enter all three planned prices, or leave them blank. Pip distances and reward-to-risk are calculated when you capture the setup.</p>
-    <div className="se-fields se-plan-fields">
-      <label>Planned entry<input inputMode="decimal" value={value.entryPrice} placeholder="1.10000" onChange={event => onChange({ ...value, entryPrice: event.target.value })} /></label>
-      <label>Stop loss<input inputMode="decimal" value={value.stopLoss} placeholder={direction === 'long' ? '1.09800' : '1.10200'} onChange={event => onChange({ ...value, stopLoss: event.target.value })} /></label>
-      <label>Take profit<input inputMode="decimal" value={value.takeProfit} placeholder={direction === 'long' ? '1.10400' : '1.09600'} onChange={event => onChange({ ...value, takeProfit: event.target.value })} /></label>
-    </div>
-    <p className="se-help">{direction === 'long' ? 'Long: stop loss below entry, take profit above entry.' : 'Short: take profit below entry, stop loss above entry.'} These are your proposed levels; capture saves the plan for review.</p>
+    <p className="se-help">{planned
+      ? 'Review your proposed levels against the strategy and zones. Saving calculates pip distances and reward-to-risk.'
+      : filled ? 'Saving in Market setup mode leaves your draft prices out of this assessment.'
+        : 'Review direction, momentum and zones without assuming an entry.'}</p>
+    {reference && <div className="se-plan-reference">
+      <div className="se-row">
+        <span>{!reference.quote ? 'Last completed H4 close' : editing ? 'Saved practice midpoint' : 'Practice midpoint at chart load'}</span>
+        <strong>{reference.price}</strong>
+      </div>
+      <time dateTime={reference.time}>{setupTime(reference.time)}</time>
+      <button type="button" disabled={loading} onClick={() => onChange(copyReferenceEntry(value, reference))}>
+        {!reference.quote ? 'Use H4 close as entry' : editing ? 'Use saved price as entry' : 'Use current price as entry'}
+      </button>
+    </div>}
+    {planned && <>
+      <div className="se-fields se-plan-fields">
+        <label>Planned entry<input required inputMode="decimal" value={value.entryPrice} placeholder="1.10000"
+          onChange={event => update({entryPrice:event.target.value, copiedAt:null})} /></label>
+        <label>Stop loss<input required inputMode="decimal" value={value.stopLoss} placeholder={direction === 'long' ? '1.09800' : '1.10200'}
+          onChange={event => update({stopLoss:event.target.value})} /></label>
+        <label>Take profit<input required inputMode="decimal" value={value.takeProfit} placeholder={direction === 'long' ? '1.10400' : '1.09600'}
+          onChange={event => update({takeProfit:event.target.value})} /></label>
+      </div>
+      {value.copiedAt && reference && value.entryPrice !== reference.price &&
+        <p className="se-help" role="status">Entry still uses the price from {setupTime(value.copiedAt)}.</p>}
+      <div className="se-plan-guidance">
+        <p className="se-help">{direction === 'long' ? 'Long · Stop below entry, target above.' : 'Short · Stop above entry, target below.'}</p>
+        {filled && <button type="button" onClick={() => update({entryPrice:'', stopLoss:'', takeProfit:'', copiedAt:null})}>Clear prices</button>}
+      </div>
+    </>}
   </section>
 }
 

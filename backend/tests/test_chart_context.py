@@ -6,12 +6,15 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from uuid import uuid4
 from fastapi.testclient import TestClient
-from tests.test_setup_evaluator import main, ENVIRONMENT
+from tests.test_setup_evaluator import main, ENVIRONMENT, snapshot
+from tests.test_custom_range import range_payload
 from tests.test_trade_timeline import provider, at, NOW
-import chart_context as cc
-import market_data as md
+from market import chart_context as cc
+from market import data as md
 import database as db
+from setups import storage as setups
 
 BEFORE = at('2026-10-19T17:00:00-04:00')
 AFTER = at('2026-10-20T17:00:00-04:00')
@@ -96,6 +99,74 @@ class ChartContextTests(unittest.TestCase):
             self.assertEqual(client.get('/chart-context',params={'before_at':BEFORE.isoformat()}).status_code,503)
 
 
+class SetupEditContextTests(unittest.TestCase):
+    def test_missing_or_post_cutoff_history_is_rejected_before_fetch(self):
+        saved = snapshot()
+        with patch.object(md, '_fetch_candles') as fetch:
+            for invalid in (
+                {**saved, 'market_data': {'candles': []}},
+                {**saved, 'source_candles': []},
+                {**saved, 'cutoff_at': saved['market_data']['candles'][0]['open_time']},
+                {**saved, 'source_candles': [*saved['source_candles'], {'close_time':'2099-01-01T00:00:00Z'}]},
+            ):
+                with self.assertRaises(md.MarketDataError) as caught:
+                    cc.setup_edit_context(invalid)
+                self.assertEqual(caught.exception.status_code, 409)
+            fetch.assert_not_called()
+
+    def test_edit_context_uses_saved_prices_and_only_earlier_warmup(self):
+        saved = snapshot()
+        original = deepcopy(saved)
+        source = saved['source_candles']
+        before = saved['market_data']['candles'][0]['open_time']
+        history = [r for r in source if at(r['close_time']) <= at(before)]
+        raw = range_payload()
+        # Even if the provider returns revised or future prices, they cannot
+        # replace the captured candles or affect the calculations.
+        for row in raw['candles']:
+            if at(row['time']) >= at(history[0]['open_time']):
+                row['mid'].update(c='1.8', h='1.9')
+        with patch.object(md, '_fetch_candles', return_value=raw) as fetch:
+            view = cc.setup_edit_context(saved)
+        fetch.assert_called_once_with(at(history[0]['open_time']), count=180)
+        self.assertEqual(view['target_count'], 160)
+        self.assertEqual(len(view['preceding']), 160)
+        self.assertEqual(view['before_at'], before)
+        self.assertEqual(view['following'], [])
+        self.assertIsNone(view['after_at'])
+        self.assertEqual(view['purpose'], 'display_only')
+        self.assertNotIn('rule_evaluation', view)
+        for row, expected in zip(view['preceding'], history[-160:], strict=True):
+            self.assertTrue(row['complete'])
+            self.assertEqual({k:row[k] for k in expected}, expected)
+            for key in ('ema20','sma190','rsi14','rsi14_sma14'):
+                self.assertIsNotNone(row['indicators'][key])
+            self.assertIsNotNone(row['indicators']['squeeze']['momentum'])
+        self.assertAlmostEqual(view['preceding'][0]['indicators']['sma190'],
+                               sum(row.close for row in md._parse_candles(range_payload(), at(history[-160]['close_time']))[-190:]) / 190)
+        self.assertEqual(saved, original)
+
+    def test_saved_setup_context_is_read_only_and_handles_unavailable_history(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(db, 'DB_PATH', root/'test.db'))
+        self.enterContext(patch.dict(os.environ, ENVIRONMENT, clear=True))
+        client = self.enterContext(TestClient(main.app))
+        saved = setups.store_snapshot(uuid4(), {}, snapshot())
+        path = '/setup-snapshots/' + saved['id'] + '/chart-context'
+        self.enterContext(patch.object(main.client.responses, 'create', side_effect=AssertionError('No AI call')))
+        with db.get_connection() as con:
+            original = list(con.iterdump())
+        with patch.object(md, '_fetch_candles', return_value=range_payload()):
+            response = client.get(path)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()['preceding']), 160)
+        with patch.object(md, '_fetch_candles', side_effect=md.MarketDataError('Offline', 503)):
+            self.assertEqual(client.get(path).status_code, 503)
+            self.assertEqual(client.get('/setup-snapshots/'+str(uuid4())+'/chart-context').status_code, 404)
+        with db.get_connection() as con:
+            self.assertEqual(list(con.iterdump()), original)
+
+
 class FormingContextTests(unittest.TestCase):
     def test_current_forming_candle_has_provisional_indicators_separate_from_evidence(self):
         before=at('2026-11-09T17:00:00-05:00')
@@ -141,7 +212,7 @@ class FormingContextTests(unittest.TestCase):
             self.assertIsNone(cc.forming_candle(now,now))
 
     def test_forming_changes_do_not_change_completed_strategy_results(self):
-        import today
+        from market import today
         fetch=provider(NOW)
         with patch.object(md,'_fetch_candles',side_effect=fetch):
             original=today.build_today_view(NOW)
@@ -175,7 +246,7 @@ class FormingContextTests(unittest.TestCase):
 class TradeEntryChartTests(unittest.TestCase):
     def test_historical_anchor_keeps_containing_bar_and_indicators(self):
         from tests.test_trade_coach import Clock
-        import trade_timeline
+        from trades import timeline as trade_timeline
         Clock.value = LATER
         when = at('2026-10-20T10:25:00-04:00')
         with patch.object(trade_timeline,'datetime',Clock), patch.object(md,'_fetch_candles',side_effect=provider(LATER)):
@@ -190,7 +261,7 @@ class TradeEntryChartTests(unittest.TestCase):
 
     def test_current_chart_contains_forming_bar_and_future_request_is_rejected(self):
         from tests.test_trade_coach import Clock
-        import trade_timeline
+        from trades import timeline as trade_timeline
         Clock.value = NOW
         with patch.object(trade_timeline,'datetime',Clock), patch.object(md,'_fetch_candles',side_effect=provider(NOW)) as market:
             chart=trade_timeline.entry_chart()

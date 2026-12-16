@@ -34,6 +34,9 @@ class HostedTests(unittest.TestCase):
             self.assertEqual(client.get("/healthz").text, "ok")
             for method, path in [("GET", "/"), ("GET", "/assets/app.js"), ("GET", "/api/docs"),
                                  ("GET", "/api/journals"), ("GET", "/api/strategy-profiles"),
+                                 ("GET", "/api/journal/auto-save"), ("PATCH", "/api/journal/auto-save"),
+                                 ("GET", "/api/journal/month"), ("POST", "/api/journal/month"),
+                                 ("POST", "/api/journal/month/id/stop"), ("POST", "/api/journals/1/summary"),
                                  ("POST", "/api/journal/generate"), ("DELETE", "/api/journals/1"),
                                  ("DELETE", "/api/setup-snapshots/00000000-0000-0000-0000-000000000000"),
                                  ("POST", "/api/setup-previews"), ("GET", "/api/setup-snapshots"), ("POST", "/api/setup-snapshots"),
@@ -54,6 +57,21 @@ class HostedTests(unittest.TestCase):
             self.assertEqual(client.get("/api/no-such-api", auth=self.login).status_code, 404)
             self.assertEqual(client.get("/backend/.env", auth=self.login).status_code, 404)
 
+    def test_hosted_month_worker_accepts_only_same_origin_writes(self):
+        from tests.test_strategy_rules import scoring_snapshot
+        from tests.test_journal_month import Clock
+        body = {"month": "2026-10", "dates": ["2026-10-20"]}
+        with patch("journals.month.datetime", Clock), patch("main.get_market_data", return_value=scoring_snapshot()), \
+                patch("main.client.responses.create") as ai, self.client() as client:
+            for path in ("/api/journal/month", "/api/journal/month/id/stop", "/api/journals/1/summary"):
+                response = client.post(path, json=body, auth=self.login, headers={"origin": "https://other.example"})
+                self.assertEqual(response.status_code, 403)
+            response = client.post("/api/journal/month", auth=self.login, json=body,
+                                   headers={"origin": "https://journal.example"})
+            self.assertEqual(response.status_code, 202)
+            self.assertEqual(response.json()["days"], {"2026-10-20": "queued"})
+        ai.assert_not_called()
+
     def test_foreign_origin_cannot_write_and_authorized_data_survives_restart(self):
         body = {"name": "Hosted profile", "rules": "Compare close to EMA20"}
         with self.client() as client:
@@ -69,7 +87,7 @@ class HostedTests(unittest.TestCase):
 
     def test_setup_deletion_requires_login_and_same_origin(self):
         from tests.test_setup_evaluator import snapshot, inputs
-        with self.client() as client, patch('setup_api.build_setup_snapshot', return_value=snapshot()):
+        with self.client() as client, patch('setups.api.build_setup_snapshot', return_value=snapshot()):
             saved = client.post('/api/setup-snapshots', json=inputs(), auth=self.login).json()
             url = '/api/setup-snapshots/' + saved['id']
             self.assertEqual(client.delete(url).status_code, 401)

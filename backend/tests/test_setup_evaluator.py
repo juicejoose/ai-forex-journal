@@ -20,13 +20,13 @@ from pydantic import ValidationError
 from tests.test_market_data import ENVIRONMENT, main
 from tests.test_today import NOW, Clock, instant, view_at
 from tests.test_custom_range import range_payload
-from journal_grounding import InvalidJournalEvidence
+from journals.grounding import InvalidJournalEvidence
 import database as db
-import market_data as md
-import setup_market as sm
-import setup_database as sd
-import setup_ai as ai
-from setup_models import SetupInput, SetupZone
+from market import data as md
+from setups import evidence as sm
+from setups import storage as sd
+from setups import ai
+from setups.models import SetupInput, SetupZone
 
 
 def inputs(**overrides):
@@ -237,7 +237,7 @@ class SetupPersistenceAndAPITests(unittest.TestCase):
         sd.init_setup_db()
         self.client = self.enterContext(TestClient(main.app))
         self.snap = snapshot()
-        self.builder = self.enterContext(patch("setup_api.build_setup_snapshot", return_value=self.snap))
+        self.builder = self.enterContext(patch("setups.api.build_setup_snapshot", return_value=self.snap))
         self.provider = self.enterContext(patch.object(main.client.responses, "create"))
         self.provider.return_value = SimpleNamespace(status="completed", output_text=json.dumps(valid_assessment(self.snap)),
                                                      model="test-model", id="test-response")
@@ -292,13 +292,17 @@ class SetupPersistenceAndAPITests(unittest.TestCase):
         first = self.client.post(url, json=body).json()
         self.assertEqual(first["status"], "completed")
         self.assertEqual(first["provider_model"], "test-model")
-        self.assertEqual(first["prompt_version"], "setup_review_v4_trade_plan")
+        self.assertEqual(first["prompt_version"], "setup_review_v5_assessment_mode")
         self.assertEqual(self.client.post(url, json=body).json(), first)
         self.provider.assert_called_once()
         args = self.provider.call_args.kwargs
         self.assertFalse(args["store"])
         self.assertEqual(args["reasoning"], {"effort": "medium"})
-        self.assertNotIn("source_candles", json.loads(args["input"]))
+        sent = json.loads(args["input"])
+        self.assertNotIn("source_candles", sent)
+        self.assertEqual(sent["assessment_mode"], "market_setup")
+        self.assertTrue(any("reference" in f["evidence"] for f in sent["facts"]))
+        self.assertFalse(any("trade_plan" in f["evidence"] for f in sent["facts"]))
         self.assertEqual(self.client.get(f"/setup-snapshots/{record['id']}").json()["evaluations"], [first])
         for statement in ("UPDATE setup_evaluations SET error_message='changed'", "DELETE FROM setup_evaluations"):
             with self.assertRaises(sqlite3.IntegrityError), db.get_connection(write=True) as connection:

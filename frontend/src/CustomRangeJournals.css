@@ -1,4 +1,3 @@
-.cr-panel { padding: 1rem; }
 .cr-date-fields { display: grid; gap: 1rem; margin-bottom: 0.8rem; }
 .cr-coverage > strong { display: block; margin: 0.65rem 0; color: var(--text-h); font-size: 0.82rem; }
 .cr-coverage > p { font-size: 0.7rem; margin-top: 0.6rem; }

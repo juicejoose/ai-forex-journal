@@ -35,14 +35,63 @@ export function zoneChartMarkers(zone, rows, showCloses = false, showPatterns = 
   return markers.sort((a, b) => a.time - b.time)
 }
 
+function observedWindow(zone, rows) {
+  const from = chartTime(zone?.history?.coverage_start)
+  const through = chartTime(zone?.history?.coverage_end)
+  if (from === null || through === null) return null
+  const start = rows.findIndex(row => row.time >= from)
+  const end = rows.findLastIndex(row => chartTime(row.candle.close_time) <= through)
+  return start >= 0 && end >= start ? { start, end } : null
+}
+
+export function allZoneMarkers(zones, model, showCloses, showPatterns) {
+  const saved = model.rows.slice(0, model.endIndex + 1)
+  const byTime = new Map()
+  const groups = new Map()
+  for (const zone of zones) {
+    const window = observedWindow(zone, saved)
+    if (!window) continue
+    const rows = saved.slice(window.start, window.end + 1)
+    for (const marker of zoneChartMarkers(zone, rows, showCloses, showPatterns)) {
+      const { time, position, text } = marker
+      if (!byTime.has(time)) byTime.set(time, [])
+      byTime.get(time).push(`${zone.id} · ${zone.label} · ${text}`)
+      const key = `${time}-${position}`
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key).push({ ...marker, text: `${zone.id} ${text === 'Zone history' ? 'start' : text}` })
+    }
+  }
+  // Limit vertical stacking on busy candles. The readout keeps every event.
+  const markers = [...groups.values()].flatMap(group => group.length <= 2 ? group : [
+    { ...group[0], text: `${group[0].text} +${group.length - 1}` },
+  ])
+  return { markers: markers.sort((a, b) => a.time - b.time), byTime }
+}
+
 export function zoneLineData(zone, rows, boundary) {
-  const start = chartTime(zone?.history?.coverage_start)
-  const end = chartTime(zone?.history?.coverage_end)
   const price = Number(zone?.[boundary])
-  if (start === null || end === null || !Number.isFinite(price) || price <= 0) return []
-  const eligible = rows.filter(row => row.time >= start && chartTime(row.candle.close_time) <= end)
-  if (!eligible.length) return []
-  return [...new Set([eligible[0].time, eligible.at(-1).time])].map(time => ({ time, value: price }))
+  const window = observedWindow(zone, rows)
+  if (!window || !Number.isFinite(price) || price <= 0) return []
+  return [...new Set([window.start, window.end])].map(index => ({ time: rows[index].time, value: price }))
+}
+
+export function zoneHistoryBands(zones, { rows, startIndex, endIndex }) {
+  if (!zones?.length || !(endIndex >= startIndex)) return []
+  // The later review candles are never part of a saved zone's history.
+  const saved = rows.slice(0, endIndex + 1)
+  return zones.flatMap(zone => {
+    const lower = Number(zone.lower), upper = Number(zone.upper)
+    if (!['support', 'resistance'].includes(zone.kind) || !Number.isFinite(lower) ||
+        !Number.isFinite(upper) || lower <= 0 || upper < lower) return []
+    const band = { lower, upper, label: zone.label, kind: zone.kind }
+    if (zone.history?.coverage_start || zone.history?.coverage_end) {
+      const window = observedWindow(zone, saved)
+      return window ? [{ ...band, ...window }] : []
+    }
+    // A manual level without observations is a reference, never a historical visit.
+    const start = zone.origin_at || zone.history?.origin_at ? endIndex : startIndex
+    return [{ ...band, start, end: endIndex, referenceOnly: true }]
+  })
 }
 
 export function zoneEventLabel(event) {

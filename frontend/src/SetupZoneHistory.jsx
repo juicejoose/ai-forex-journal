@@ -1,25 +1,108 @@
-import { useId } from 'react'
+import { lazy, Suspense } from 'react'
 import { chartStamp, chartTime } from './marketChartData.js'
 import { zoneEventLabel } from './setupHistory.js'
 import './SetupZoneHistory.css'
-import SetupZonePatterns from './SetupZonePatterns.jsx'
+
+const SetupZonePatterns = lazy(() => import('./SetupZonePatterns.jsx'))
 
 const stamp = value => chartTime(value) === null ? 'Unavailable' : chartStamp(chartTime(value))
 const pips = (value, reason) => Number.isFinite(value) ? `${value > 0 ? '+' : ''}${value.toFixed(1)} pips` : reason === 'data_gap' ? 'Unavailable' : 'Pending'
 const statuses = { covered: 'History covered', partial_history: 'Partial history', not_requested: 'Origin not set', no_completed_candles: 'No completed candles' }
 const windowLabels = { complete: 'Full window', cutoff: 'Cutoff reached', next_visit: 'Next visit started', data_gap: 'Stopped at data gap' }
 
-export default function SetupZoneHistory({ zones, selectedZone, onZoneChange, onSelect, showCloses, onShowCloses, showPatterns, onShowPatterns }) {
-  const id = useId()
-  if (!zones?.length) return null
-  const zone = selectedZone ?? zones[0]
+const zoneLabel = zone => zone.label.toLowerCase() === zone.kind ? zone.label : `${zone.label} · ${zone.kind}`
+
+function ZonePicker({ zones, zone, allSelected, onZoneChange, ...props }) {
+  return <select {...props} value={allSelected ? 'all' : zone.id} onChange={event => onZoneChange(event.target.value)}>
+    {zones.length > 1 && <option value="all">All zones</option>}
+    {zones.map(item => <option key={item.id} value={item.id}>{zoneLabel(item)}</option>)}
+  </select>
+}
+
+function ZoneMetrics({ history }) {
+  return <dl className="zh-metrics">
+    <div><dt>Observed visit groups</dt><dd>{history.visit_count}</dd></div>
+    <div><dt>Overlapping candles</dt><dd>{history.overlap_candles}</dd></div>
+    <div><dt>Closes above / inside / below</dt><dd>{history.close_counts.above} / {history.close_counts.inside} / {history.close_counts.below}</dd></div>
+  </dl>
+}
+
+function ZoneList({ zones }) {
+  return <ul className="zh-zone-list" aria-label="Saved zones and visits" tabIndex={0}>
+    {zones.map(zone => {
+      const { history } = zone
+      return <li key={zone.id}>
+        <strong><span className={`zh-${zone.kind}`}>{zone.id}</span> {zoneLabel(zone)}</strong>
+        <div><span>{zone.lower}–{zone.upper}</span>
+          <span>{history?.coverage_start
+            ? <>{history.status === 'partial_history' && 'Partial · '}{history.visit_count} {history.visit_count === 1 ? 'visit' : 'visits'}</>
+            : statuses[history?.status] ?? 'No history'}</span>
+        </div>
+      </li>
+    })}
+  </ul>
+}
+
+export function ZoneHistoryCard({ zones, selectedZone: zone, allSelected, onZoneChange, detailsRef }) {
+  function showDetails() {
+    const details = detailsRef.current
+    if (!details) return
+    details.open = true
+    details.querySelector('summary').focus({ preventScroll: true })
+    details.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
+  return <section className="se-card se-zone-history" aria-label="Zone history summary">
+    <div className="se-row"><h3>Zone history</h3>
+      <button type="button" aria-label="View zone history details" onClick={showDetails}>Details <span aria-hidden="true">↓</span></button>
+    </div>
+    {zones.length > 1
+      ? <ZonePicker zones={zones} zone={zone} allSelected={allSelected} onZoneChange={onZoneChange} aria-label="Select zone for history and chart" />
+      : <strong>{zoneLabel(zone)}</strong>}
+    {allSelected ? <ZoneList zones={zones} /> : <ZoneSummary zone={zone} />}
+  </section>
+}
+
+function ZoneSummary({ zone }) {
+  const { history } = zone
+  return <>
+    <p>{zone.lower}–{zone.upper} · {zone.timeframe} zone</p>
+    {history?.coverage_start ? <>
+      <ZoneMetrics history={history} />
+      <p>{history.status === 'partial_history' && <strong>Partial history · </strong>}
+        {history.candle_count} completed H4 {history.candle_count === 1 ? 'candle' : 'candles'}</p>
+    </> : <>
+      {zone.last_close_position && <p>Last H4 close · {zone.last_close_position} the zone</p>}
+      <p className="zh-empty">{statuses[history?.status] ?? 'No history saved for this zone'}</p>
+    </>}
+  </>
+}
+
+export default function SetupZoneHistory({ zones, selectedZone: zone, allSelected, onZoneChange, detailsRef, onSelect, showAllZones, onShowAllZones, showCloses, onShowCloses, showPatterns, onShowPatterns }) {
+  const shown = allSelected ? zones : [zone]
+  return <details className="zone-history" ref={detailsRef}>
+    <summary>Zone history · {allSelected ? 'All zones' : zone.label}</summary>
+    <div className="zh-heading">
+      <p>Completed H4 observations · New York time · separate from strategy points</p>
+      <label>Selected zone<ZonePicker zones={zones} zone={zone} allSelected={allSelected} onZoneChange={onZoneChange} /></label>
+    </div>
+    <div className="zh-controls">
+      {zones.length > 1 && <label className="zh-toggle"><input type="checkbox" checked={showAllZones}
+        onChange={event => onShowAllZones(event.target.checked)} />Show all zones on chart</label>}
+      {shown.some(item => item.history?.coverage_start) && <label className="zh-toggle"><input type="checkbox" checked={showCloses}
+        onChange={event => onShowCloses(event.target.checked)} />Show close-position changes on chart</label>}
+      {shown.some(item => item.patterns?.counts) && <label className="zh-toggle"><input type="checkbox" checked={showPatterns}
+        onChange={event => onShowPatterns(event.target.checked)} />Show pattern events on chart</label>}
+    </div>
+    {allSelected ? zones.map(item => <details className="zh-zone" key={item.id}>
+      <summary>{item.id} · {zoneLabel(item)} · {item.lower}–{item.upper}</summary>
+      <ZoneDetails zone={item} onSelect={onSelect} />
+    </details>) : <ZoneDetails zone={zone} onSelect={onSelect} />}
+  </details>
+}
+
+function ZoneDetails({ zone, onSelect }) {
   const history = zone.history
-  return <section className="zone-history" aria-labelledby={`${id}-heading`}>
-    <div className="zh-heading"><div><h3 id={`${id}-heading`}>Zone history</h3>
-      <p>Completed H4 observations · New York time · separate from strategy points</p></div>
-      <label htmlFor={`${id}-zone`}>Zone on chart<select id={`${id}-zone`} value={zone.id} onChange={event => onZoneChange(event.target.value)}>
-        {zones.map(item => <option key={item.id} value={item.id}>{item.label} · {item.kind}</option>)}
-      </select></label></div>
+  return <>
     {!history ? <p className="zh-notice">This older snapshot has no saved zone-history analysis. Capture a new setup with an origin time to include it.</p> : <>
       <div className="zh-scope"><strong>{statuses[history.status] ?? 'Unavailable'}</strong>
         <span>Zone {zone.lower}–{zone.upper} · {zone.timeframe} annotation; analyzed with H4 candles</span>
@@ -30,12 +113,7 @@ export default function SetupZoneHistory({ zones, selectedZone, onZoneChange, on
         <p className="zh-coverage">Observed window: {stamp(history.coverage_start)} – {stamp(history.coverage_end)} · {history.candle_count} completed candles</p>
         {history.origin_before_history && <p className="zh-notice">The origin is older than the earliest saved candle, {stamp(history.available_from)}. Counts cover the displayed window only.</p>}
         {history.gap_count > 0 && <p className="zh-notice">{history.gap_count} unexpected gap(s) in the observed window. Groups on either side of a gap may be part of the same visit; followup movement stops at gaps.</p>}
-        <dl className="zh-metrics">
-          <div><dt>Observed visit groups</dt><dd>{history.visit_count}</dd></div>
-          <div><dt>Overlapping candles</dt><dd>{history.overlap_candles}</dd></div>
-          <div><dt>Closes above / inside / below</dt><dd>{history.close_counts.above} / {history.close_counts.inside} / {history.close_counts.below}</dd></div>
-        </dl>
-        <label className="zh-toggle"><input type="checkbox" checked={showCloses} onChange={event => onShowCloses(event.target.checked)} />Show close-position changes on chart</label>
+        <ZoneMetrics history={history} />
         <p className="zh-help">Gold circles mark visit starts. V* marks a group already overlapping at the history boundary or after a gap. Zone lines begin with the observed window. Select an event below to inspect its candle.</p>
         <details><summary>Visit groups ({history.visit_count})</summary>
           {history.visits.length ? <div className="zh-table-scroll" role="region" aria-label="Zone visit groups" tabIndex={0}>
@@ -65,6 +143,8 @@ export default function SetupZoneHistory({ zones, selectedZone, onZoneChange, on
         </details>
       </>}
     </>}
-    <SetupZonePatterns patterns={zone.patterns} onSelect={onSelect} showPatterns={showPatterns} onShowPatterns={onShowPatterns} />
-  </section>
+    <Suspense fallback={<p className="zh-help" role="status">Loading price-action details…</p>}>
+      <SetupZonePatterns patterns={zone.patterns} onSelect={onSelect} />
+    </Suspense>
+  </>
 }

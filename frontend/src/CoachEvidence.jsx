@@ -92,6 +92,7 @@ export function CapturedEvidence({snapshot}) {
     <h4>Review inputs</h4>
     <EvidenceFields value={{ entry_reason: snapshot.trade.entry_reason, entry_observations: snapshot.trade.entry_observations,
       review_observations: snapshot.review_observations, zones: zones[snapshot.zone_source] ?? snapshot.zone_source }} />
+    {snapshot.entry_zones_corrected && <p className="trade-help">Entry checks use the original zones. Checks since entry use the corrected levels.</p>}
     {entryProximity?.length > 0 && <section><h4>Entry distance to saved zones</h4>
       <ul className="coach-evidence-list">{entryProximity.map(fact =>
         <li key={fact.id}><time dateTime={fact.through}>{setupTime(fact.through)}</time> · {fact.text}</li>)}</ul>

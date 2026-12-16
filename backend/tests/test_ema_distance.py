@@ -6,8 +6,8 @@ import unittest
 from unittest.mock import patch
 
 import database as db
-import date_range as dr
-import strategy_rules as rules
+from journals import date_range as dr
+from market import strategy_rules as rules
 from tests.test_strategy_rules import scoring_snapshot
 from tests.test_scored_journal import ScoredJournalTestCase, ENTRY
 from tests.test_custom_range import range_snapshot

@@ -8,7 +8,7 @@ const statusText = {
   insufficient_data: 'At least two consecutive completed candles are needed to establish the approach and the pattern.',
 }
 
-export default function SetupZonePatterns({ patterns, onSelect, showPatterns, onShowPatterns }) {
+export default function SetupZonePatterns({ patterns, onSelect }) {
   if (!patterns) return <p className="zh-notice">This older snapshot has no saved rejection, breakout or retest analysis. Capture a new setup to use the current rules.</p>
   const latest = patterns.breakouts?.at(-1)
   const recent = patterns.events?.at(-1)
@@ -31,7 +31,6 @@ export default function SetupZonePatterns({ patterns, onSelect, showPatterns, on
         </> : <strong>No observed breakout</strong>}</div>
       </div>
       <p className="zh-help">Observed rule matches: {patterns.counts.rejection} rejection(s) · {patterns.counts.breakout} breakout(s) · {patterns.counts.retest_held} held retest(s). A past match does not establish current confirmation.</p>
-      <label className="zh-toggle"><input type="checkbox" checked={showPatterns} onChange={event => onShowPatterns(event.target.checked)} />Show pattern events on chart</label>
       <p className="zh-help">REJ = rejection · BRK = breakout · RT = retest held · RT ended = attempt invalidated. Select an event to inspect its candle.</p>
       <details><summary>Pattern events &amp; candle evidence ({patterns.events.length})</summary>
         <div className="zp-events">{[...patterns.events].reverse().map(event => <article key={event.id}>

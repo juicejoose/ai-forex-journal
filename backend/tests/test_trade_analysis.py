@@ -17,15 +17,15 @@ from tests.test_setup_evaluator import snapshot, main, ENVIRONMENT
 from tests.test_trade_log import trade, full_exit
 from tests.test_today import NOW, instant
 from tests.test_custom_range import range_payload
-from strategy_rules import evaluate_strategy
-from trade_models import TradeInput, TradeAnalysisInput
-from trade_calculations import TradeInputError
-import trade_analysis as analysis
-import trade_database as td
-import setup_database as sd
-import setup_market as sm
+from market.strategy_rules import evaluate_strategy
+from trades.models import TradeInput, TradeAnalysisInput
+from trades.calculations import TradeInputError
+from trades import analysis
+from trades import storage as td
+from setups import storage as sd
+from setups import evidence as sm
 import database as db
-import market_data as md
+from market import data as md
 
 
 def compare(snap=None, direction='long', entry_at=None):
@@ -93,7 +93,7 @@ class ComparisonTests(unittest.TestCase):
             for factor in row['factors']:
                 if factor['outcome'] in ('bullish','bearish'):
                     factor[factor['outcome']+'_points']=0.5
-        from strategy_rules import _session_average
+        from market.strategy_rules import _session_average
         current['rule_evaluation']['summary']=_session_average(current['rule_evaluation']['candles'],5)
         result=compare(current)
         self.assertEqual(result['factors'][0]['latest']['supporting_points'],0.5)

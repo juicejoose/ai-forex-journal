@@ -17,10 +17,10 @@ from tests.test_setup_evaluator import main, snapshot, ENVIRONMENT
 from tests.test_custom_range import range_payload
 from tests.test_trade_log import trade, full_exit
 import database as db
-import setup_database as sd
-import trade_database as td
-import trade_timeline as tl
-import market_data as md
+from setups import storage as sd
+from trades import storage as td
+from trades import timeline as tl
+from market import data as md
 
 
 def at(value):

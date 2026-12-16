@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { API } from './api.js'
 import { setupTime, setupPageOffset } from './setupEvaluation.js'
-import TradeEditDialog, { TradeEditHistory } from './TradeEditDialog.jsx'
+import TradeEditPage, { TradeEditHistory } from './TradeEditPage.jsx'
 import TradeEntryChart from './TradeEntryChart.jsx'
 import TradeEntryFields from './TradeEntryFields.jsx'
+import TradeZoneFields from './TradeZoneFields.jsx'
+import useTradeChartPicker from './useTradeChartPicker.js'
 import useTradeCalendar from './useTradeCalendar.js'
 import TradeTimeline from './TradeTimeline.jsx'
+import { validTradeTimeline } from './tradeTimeline.js'
 import TradeDuration from './TradeDuration.jsx'
 import DeleteTradeDialog from './DeleteTradeDialog.jsx'
 import { blankTrade, blankExit, formFromSetup, tradeRequest, exitRequest, reviewChanged, disciplineLabels } from './tradeLog.js'
@@ -31,13 +34,14 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
   const [creating, setCreating] = useState(Boolean(seed))
   const [entryDirty, setEntryDirty] = useState(Boolean(seed))
   const [record, setRecord] = useState(null)
-  const calendar = useTradeCalendar(active && (creating || record?.status === 'open'))
   const [livePrice, setLivePrice] = useState(null)
   const [exit, setExit] = useState(blankExit)
   const [review, setReview] = useState(neutralReview)
   const [reviewBase, setReviewBase] = useState(() => ({ ...neutralReview(), revision: 0 }))
   const [busy, setBusy] = useState('')
   const [editing, setEditing] = useState(null)
+  const viewing = active && !editing
+  const calendar = useTradeCalendar(viewing && (creating || record?.status === 'open'))
   const [editDirty, setEditDirty] = useState(false)
   const [coachBusy, setCoachBusy] = useState(false), [coachDirty, setCoachDirty] = useState(false)
   const waiting = Boolean(busy) || coachBusy
@@ -56,7 +60,8 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
   const [refresh, setRefresh] = useState(0)
   const requests = useRef({})
   const zoneEditButtonRef = useRef(null)
-  const returnToZones = useRef(false)
+  const editButtonRef = useRef(null)
+  const editReturn = useRef(null)
   const detailRef = useRef(null)
   const errorRef = useRef(null)
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -64,14 +69,18 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
   const reviewDirty = Boolean(record && reviewChanged(review, reviewBase))
   const dirty = entryDirty || exitDirty || reviewDirty || coachDirty || editDirty
 
-  // A new revision remounts the chart. Restore the disclosure after the new button is ready.
+  // Saving creates a new timeline. Return to the new control, not the old DOM node.
   useEffect(() => {
-    if (!returnToZones.current || waiting || editing || !zoneEditButtonRef.current) return
-    returnToZones.current = false
-    const button = zoneEditButtonRef.current
-    button.closest('details').open = true
+    if (!viewing || waiting || !editReturn.current) return
+    const zones = editReturn.current === 'zones'
+    const button = zones ? zoneEditButtonRef.current : editButtonRef.current
+    if (!button) return
+    editReturn.current = null
+    if (zones) button.closest('details').open = true
     button.focus({preventScroll:true})
-  }, [record, waiting, editing])
+    const target = zones ? button : detailRef.current
+    target.scrollIntoView({block: zones ? 'center' : 'start'})
+  }, [record, waiting, viewing])
 
   useEffect(() => { onBusyChange(waiting) }, [waiting, onBusyChange])
   useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
@@ -96,7 +105,12 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
     return () => controller.abort()
   }, [active, status, offset, refresh])
 
-  function edit(values) { setForm(current => ({ ...current, ...values })); setEntryDirty(true); setError(''); setMessage('') }
+  const {chartProps, originPicker, edit, cancelPicker} = useTradeChartPicker(form, values => {
+    setForm(current => ({ ...current, ...values }))
+    setEntryDirty(true)
+    setError('')
+    setMessage('')
+  })
   function present(value) {
     setHistoryOpen(false); setRecord(value); setLivePrice(null); setExit(blankExit()); setReview({ discipline: value.review.discipline, notes: value.review.notes }); setReviewBase(value.review)
     requestAnimationFrame(() => { detailRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); detailRef.current?.focus({ preventScroll: true }) })
@@ -111,7 +125,7 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
   }
   async function create(event) {
     event.preventDefault()
-    if (waiting) return
+    if (waiting || originPicker.key) return
     setError(''); setMessage('')
     try {
       if ((exitDirty || reviewDirty || coachDirty) && !window.confirm('Discard the unsaved exit, self-review or coach inputs when opening this new trade?')) return
@@ -143,6 +157,18 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
       setMessage('Full exit saved. The result does not determine your discipline rating.')
     } catch (err) { setError(err.message) } finally { setBusy('') }
   }
+  function startEdit(zonesOnly) {
+    setError('')
+    setMessage('')
+    const timeline = priceUpdate?.timeline
+    const current = validTradeTimeline(timeline, record.id, record.exit?.exit_at, record.revision)
+    setEditing({record, zonesOnly, timeline: current ? timeline : null})
+  }
+  function finishEdit() {
+    editReturn.current = editing.zonesOnly ? 'zones' : 'trade'
+    setEditing(null)
+    setEditDirty(false)
+  }
   async function saveEdit(body) {
     if (coachDirty && !window.confirm('Discard your unsaved coach inputs and save these trade corrections?')) return
     setBusy('Saving trade corrections…')
@@ -150,14 +176,8 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
       const updated = await save('edit', `/trades/${editing.record.id}/edits`, body)
       setRecord(updated)
       setLivePrice(null)
-      setEditDirty(false)
-      setEditing(null)
-      if (editing.zonesOnly) {
-        setMessage('Trade zones saved.')
-        returnToZones.current = true
-      } else {
-        setMessage('Trade updated. Earlier details are in Edit history.')
-      }
+      finishEdit()
+      setMessage(editing.zonesOnly ? 'Trade zones saved.' : 'Trade updated. Earlier details are in Edit history.')
     } finally { setBusy('') }
   }
   async function saveReview(event) {
@@ -204,6 +224,7 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
 
   function startNew() {
     if (entryDirty && !window.confirm('Replace the unsaved entry form?')) return
+    cancelPicker()
     setEntrySession(value=>value+1); setForm(blankTrade()); setLinkedSetup(null); setEntryDirty(false); setCreating(true); setError(''); setMessage('')
     requestAnimationFrame(() => document.getElementById('trade-entry-form')?.focus())
   }
@@ -218,21 +239,38 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
   const pipNote = record?.status==='closed' ? 'Entry to exit' : pipResult ?
     `${pipResult.reference_kind==='forming' ? 'Live estimate' : 'Last H4 close'} · midpoint` : priceUpdate?.error ? 'Price refresh failed' : priceUpdate ? 'No price available' : 'Loading price…'
   return <section id="trades-panel" className="trade-page" hidden={!active} tabIndex={-1} aria-label="Trades">
-    <header className="trade-heading"><div><h2>Your trades</h2><p>EUR/USD · H4 · Manual trade log</p></div>
+    {editing && <TradeEditPage {...editing} active={active} guideRuleSet={currentRuleSet}
+      pending={Boolean(busy)} onDirty={setEditDirty} onSave={saveEdit} onClose={finishEdit} />}
+    <div hidden={Boolean(editing)}>
+    <header className="page-heading"><div><h2>Your trades</h2><p>EUR/USD · H4 · Manual trade log</p></div>
       <button type="button" className="trade-primary" disabled={waiting} onClick={startNew}>Record trade</button></header>
     {error && <p ref={errorRef} className="trade-error" role="alert">{error}</p>}
     {(busy || message) && <p className="trade-notice" role="status">{busy || message}</p>}
-    {creating && <section id="trade-entry-form" className="trade-card trade-entry-form" aria-label="Record trade" tabIndex={-1}>
+    {creating && <section id="trade-entry-form" className="trade-card trade-entry-form" aria-label="Record trade" tabIndex={-1}
+      onKeyDown={event=>{if (event.key==='Escape' && originPicker.key) cancelPicker()}}>
       {linkedSetup && <div className="trade-notice"><strong>Linked setup: {linkedSetup.snapshot.entry.title || 'Saved setup'}</strong><p>Evidence cutoff: {setupTime(linkedSetup.snapshot.cutoff_at)}. It must be at or before your entry time.</p>
         {linkedSetup.snapshot.trade_plan && <p>Planned prices were copied into this form. Verify the actual entry fill and the initial stop and target you used.</p>}
         <button type="button" disabled={waiting} onClick={() => { setLinkedSetup(null); edit({ setupId: null }) }}>Remove setup link</button></div>}
-      <div className="trade-entry-layout">
-      <TradeEntryChart guideRuleSet={currentRuleSet} key={entrySession} active={active} form={form} onEdit={edit} disabled={waiting} cutoff={linkedSetup?.snapshot.cutoff_at} linkedZones={linkedSetup?.snapshot.zones} />
-      <form className="trade-form" onSubmit={create}><fieldset disabled={waiting}><div className="trade-fields">
-        <TradeEntryFields form={form} edit={edit} timezone={timezone} />
-      </div><p className="trade-help">No stop recorded means R will be unavailable. These fields record your actions; they do not define mandatory trading rules.</p>
-      <div className="trade-actions"><button type="button" onClick={cancelEntry}>Cancel entry</button><button className="trade-primary" type="submit">Save trade entry</button></div></fieldset>
-      </form></div>
+      <div className="trade-edit-layout">
+        <TradeEntryChart guideRuleSet={currentRuleSet} key={entrySession} active={viewing} form={form} {...chartProps}
+          disabled={waiting} cutoff={linkedSetup?.snapshot.cutoff_at} linkedZones={linkedSetup?.snapshot.zones} />
+        <form className="trade-form" onSubmit={create}>
+          <fieldset disabled={waiting}>
+            <div className="trade-fields">
+              <TradeEntryFields form={form} edit={edit} timezone={timezone}>
+                <TradeZoneFields zones={form.entryZones} linkedZones={linkedSetup?.snapshot.zones}
+                  maxOrigin={form.entryAt} originPicker={originPicker} onAdd={cancelPicker}
+                  onChange={entryZones=>edit({entryZones, zoneBoundary:null})} />
+              </TradeEntryFields>
+            </div>
+            <p className="trade-help">No stop recorded means R will be unavailable. These fields record your actions; they do not define mandatory trading rules.</p>
+            <div className="trade-actions">
+              <button type="button" onClick={cancelEntry}>Cancel entry</button>
+              <button className="trade-primary" type="submit" disabled={Boolean(originPicker.key)}>Save trade entry</button>
+            </div>
+          </fieldset>
+        </form>
+      </div>
     </section>}
     <div className="trade-workspace">
       <aside className="trade-card trade-history" aria-label="Trade history"><div className="trade-history-toolbar"><h3><button type="button" ref={historyToggleRef} className="trade-history-toggle" aria-expanded={historyOpen} aria-controls="trade-history-content" onClick={() => setHistoryOpen(value => !value)}>Trade history <span aria-hidden="true">{historyOpen ? '▾' : '▸'}</span><small>{history.total} {history.total === 1 ? 'trade' : 'trades'}</small></button></h3>
@@ -254,22 +292,22 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
           <div className="trade-overview-heading"><div className="trade-overview-title"><h3>{entry.title || 'EUR/USD trade'}</h3>
             <span className="trade-badge"><span className={`trade-direction-${entry.direction}`}>{entry.direction === 'long' ? 'Long' : 'Short'}</span> · <span className={record.status === 'open' ? 'trade-status-open' : undefined}>{record.status === 'open' ? 'Open' : 'Closed'}</span></span></div>
             {record.result?.r_display != null && <strong className={`trade-result-chip trade-${record.result.outcome}`}>{record.result.r_display} R</strong>}
-            <button type="button" disabled={waiting} onClick={()=>setEditing({record, zonesOnly:false})}>Edit trade</button>
+            <button type="button" ref={editButtonRef} disabled={waiting} onClick={()=>startEdit(false)}>Edit trade</button>
             <button type="button" className="trade-delete-link" disabled={waiting} onClick={event => askDelete(record,event.currentTarget)}>Delete trade</button>
           </div>
-          <dl className="trade-overview-metrics">
+          <dl className="trade-overview-metrics" data-status={record.status}>
             <div><dt>Entry · actual fill</dt><dd>{entry.entry_price}<small>{setupTime(entry.entry_at)}</small></dd></div>
             {record.exit && <div><dt>Exit · actual fill</dt><dd>{record.exit.exit_price}<small>{setupTime(record.exit.exit_at)}</small></dd></div>}
             <div><dt>Initial stop</dt><dd>{shownPrice(entry.initial_stop_loss)}</dd></div>
             <div><dt>Initial target</dt><dd>{shownPrice(entry.initial_take_profit)}</dd></div>
-            <div><dt>Pips</dt><dd className={pipResult ? `trade-${pipResult.outcome}` : undefined}>{pipResult?.pips ?? 'Unavailable'}<small>{pipNote}</small>{record.status==='open' && pipResult && <small>{setupTime(pipResult.reference_at)}</small>}</dd></div>
+            <div className="trade-overview-pips"><dt>Pips</dt><dd className={pipResult ? `trade-${pipResult.outcome}` : undefined}>{pipResult?.pips ?? 'Unavailable'}<small>{pipNote}</small>{record.status==='open' && pipResult && <small>{setupTime(pipResult.reference_at)}</small>}</dd></div>
             <div><dt>Duration</dt><dd><TradeDuration key={`${record.id}:${record.status}:${active}`} entryAt={entry.entry_at} exitAt={record.exit?.exit_at} active={active} /></dd></div>
           </dl>
           <TradeEditHistory edits={record.edits} />
         </section>
         <TradeTimeline zoneEditButton={<button type="button" ref={zoneEditButtonRef} disabled={waiting}
-          onClick={()=>setEditing({record, zonesOnly:true})}>Add or edit zones</button>}
-          calendar={calendar} key={`${record.id}:${record.revision}:${record.exit?.exit_at ?? 'open'}`} record={record} active={active} onCoachBusyChange={setCoachBusy} onCoachDirtyChange={setCoachDirty} onPriceResult={setLivePrice} onOpenTodayBreakdown={onOpenTodayBreakdown}>
+          onClick={()=>startEdit(true)}>Add or edit zones</button>}
+          calendar={calendar} key={`${record.id}:${record.revision}:${record.exit?.exit_at ?? 'open'}`} record={record} active={viewing} onCoachBusyChange={setCoachBusy} onCoachDirtyChange={setCoachDirty} onPriceResult={setLivePrice} onOpenTodayBreakdown={onOpenTodayBreakdown}>
           <details className="trade-card"><summary>{record.status === 'open' ? 'Record a full exit' : 'Recorded outcome'} <span aria-hidden="true">🏁</span></summary>
             {record.status === 'open' ? <form className="trade-form" onSubmit={close}><p className="trade-help">One full exit per trade. Enter your actual exit fill; price touching a chart level does not close this record. You can correct a saved exit using Edit trade.</p><fieldset disabled={waiting}><div className="trade-fields">
               <label>Actual exit price<input required inputMode="decimal" value={exit.price} onChange={e => setExit({ ...exit, price: e.target.value })} /></label>
@@ -289,7 +327,7 @@ export default function TradesPage({ active, currentRuleSet, seed, onBusyChange,
         </TradeTimeline>
       </article> : <div className="trade-card trade-empty"><h3>Keep the decision and the result together</h3><p>Open a trade to record its exit and review your execution. You can also start from a saved setup to retain its strategy and zone evidence.</p></div>}
     </div>
-    {editing && <TradeEditDialog record={editing.record} zonesOnly={editing.zonesOnly} pending={Boolean(busy)} onDirty={setEditDirty} onSave={saveEdit} onClose={()=>{setEditDirty(false);setEditing(null)}} />}
+    </div>
     {deleteTarget && <DeleteTradeDialog trade={deleteTarget} pending={waiting} error={deleteError} hasUnsavedEdits={record?.id === deleteTarget.id && (exitDirty || reviewDirty || coachDirty)} onCancel={cancelDelete} onConfirm={confirmDelete} />}
   </section>
 }

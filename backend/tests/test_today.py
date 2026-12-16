@@ -15,11 +15,11 @@ from fastapi.testclient import TestClient
 from tests.test_custom_range import range_payload
 from tests.test_market_data import ENVIRONMENT
 from tests.test_scored_journal import valid_scored_commentary
-from journal_grounding import InvalidJournalEvidence, build_evidence_catalog
-from scored_journal import build_summary_context, render_scored_journal
-from strategy_rules import evaluate_strategy, rule_set_definition
-import today
-import market_data as md
+from journals.grounding import InvalidJournalEvidence, build_evidence_catalog
+from journals.scored_journal import build_summary_context, render_scored_journal
+from market.strategy_rules import evaluate_strategy, rule_set_definition
+from market import today
+from market import data as md
 import database as db
 import main
 

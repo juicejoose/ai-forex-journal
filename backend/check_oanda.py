@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 
-from indicators import ema, rsi, sma, squeeze_momentum
+from market.indicators import ema, rsi, sma, squeeze_momentum
 
 
 def main():

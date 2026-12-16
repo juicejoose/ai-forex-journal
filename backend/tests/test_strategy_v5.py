@@ -10,10 +10,10 @@ from tests.test_strategy_rules import scoring_snapshot
 from tests.test_scored_journal import ScoredJournalTestCase, ENTRY, valid_scored_commentary
 from tests.test_custom_range import range_snapshot
 from tests.test_today import view_at
-from strategy_rules import (RULE_SET_ID, TREND_RULE_SET_ID, SESSION_RULE_SET_ID, rule_set_definition, evaluate_strategy as _evaluate_strategy,
-                            _rsi_with_trend)
-from scored_journal import build_summary_context
-import date_range as dr
+from market.strategy_rules import (RULE_SET_ID, TREND_RULE_SET_ID, SESSION_RULE_SET_ID, rule_set_definition, evaluate_strategy as _evaluate_strategy,
+                                   _rsi_with_trend)
+from journals.scored_journal import build_summary_context
+from journals import date_range as dr
 import database as db
 import main
 

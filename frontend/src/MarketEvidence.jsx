@@ -1,4 +1,4 @@
-import { changeTone, formatChange } from './journalCalendar.js'
+import { changeTone, formatChange, formatSessionRangePips } from './journalCalendar.js'
 
 const newYorkTime = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York', year: 'numeric', month: 'short', day: 'numeric',
@@ -29,7 +29,7 @@ function change(open, close) {
   return Number.isFinite(result) ? result : null
 }
 
-export default function MarketEvidence({ snapshot }) {
+export default function MarketEvidence({ snapshot, showCandleDetails = true, showPriceSummary = true }) {
   if (!snapshot) return <div className="jv-legacy"><h3>Market evidence</h3><p>No market snapshot was stored with this older journal. Its text is available below.</p></div>
 
   const { session = {}, summary = {}, indicator_settings: settings = {} } = snapshot
@@ -41,16 +41,19 @@ export default function MarketEvidence({ snapshot }) {
   const pips = Number.isFinite(sessionChange) ? (summary.close - summary.open) * 10000 : null
 
   return <section className={`jv-market${customRange ? ' jv-market-range' : ''}`} aria-label="Market evidence">
-    <div className="jv-price-strip">
+    {showPriceSummary && <dl className="jv-price-strip">
       <div className={`jv-return jv-tone-${changeTone(sessionChange)}`}>
-        <span>{partial ? 'Session so far' : customRange ? 'Range change' : 'Session change'}</span><strong>{formatChange(sessionChange)}</strong>
-        <span>{pips > 0 ? '+' : ''}{number(pips, 1)} pips</span>
+        <dt>{partial ? 'Session so far' : customRange ? 'Range change' : 'Session change'}</dt>
+        <dd><strong>{formatChange(sessionChange)}</strong></dd>
+        <dd>{pips > 0 ? '+' : ''}{number(pips, 1)} pips</dd>
       </div>
-      <dl className="jv-ohlc">
-        {['open', 'high', 'low', 'close'].map((key) => <div key={key}><dt>{key}</dt><dd>{number(summary[key])}</dd></div>)}
-      </dl>
-    </div>
-    <details className="jv-candles">
+      {['open', 'high', 'low', 'close'].map((key) => <div className="jv-price" key={key}><dt>{key}</dt><dd>{number(summary[key])}</dd></div>)}
+      {!customRange && <div className="jv-price jv-pip-range" title="Highest price minus lowest price across completed session candles">
+        <dt>Range (pips)</dt>
+        <dd>{formatSessionRangePips(summary.high, summary.low)}</dd>
+      </div>}
+    </dl>}
+    {showCandleDetails && <details className="jv-candles">
       <summary><span>Market details & candles</span><span className="jv-summary-hint">{session.candle_count ?? candles.length} completed</span></summary>
       <header className="jv-market-header">
         <h3>Market evidence</h3>
@@ -86,6 +89,6 @@ export default function MarketEvidence({ snapshot }) {
         <p>Squeeze ON means compression. A green histogram has positive momentum that is not increasing; it does not by itself indicate a release.</p>
         <p>Retrieved {timestamp(snapshot.retrieved_at)}. Saving keeps these exact values with the journal; reopening it does not fetch new market data.</p>
       </div>
-    </details>
+    </details>}
   </section>
 }

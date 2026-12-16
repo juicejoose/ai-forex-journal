@@ -3,11 +3,11 @@ import unittest
 from datetime import date
 from math import fsum
 from unittest.mock import patch
-from indicators import rsi, sma_nullable
+from market.indicators import rsi, sma_nullable
 from tests.test_custom_range import range_payload, RangeClock
 from tests.test_today import view_at
-import market_data as md
-import date_range as dr
+from market import data as md
+from journals import date_range as dr
 
 
 class RsiMaTests(unittest.TestCase):

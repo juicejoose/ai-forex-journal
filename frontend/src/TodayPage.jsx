@@ -1,6 +1,7 @@
 import { API } from './api.js'
-import { useEffect, useState } from 'react'
-import MarketReview from './MarketReview.jsx'
+import { useEffect, useMemo, useState } from 'react'
+import { MarketReviewContent } from './MarketReview.jsx'
+import useChartContext from './useChartContext.js'
 import JournalView from './JournalView.jsx'
 import { journalEditsSaved } from './journalNames.js'
 import { formatDay } from './journalCalendar.js'
@@ -17,7 +18,17 @@ async function responseData(response, fallback) {
 }
 
 export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, onSaved, breakdownRef }) {
-  const {view, fetching, dataError, fresh, refresh} = useTodayView(active)
+  const {view, fetching, dataError, fresh, refresh, completedReload} = useTodayView(active)
+  const snapshot = useMemo(() => {
+    if (!active || !view) return null
+    return view.market_data ?? {
+      analysis_kind: 'intraday', candles: [],
+      session: {...view.session, start_utc: view.session.start, end_utc: view.session.end},
+    }
+  }, [active, view])
+  const formingAt = view?.slots.some(slot => slot.status === 'forming') ? view.as_of : null
+  const context = useChartContext(snapshot, {formingAt, refreshKey:completedReload})
+  const refreshing = fetching || context.loading
   const [notes, setNotes] = useState('')
   const [preview, setPreview] = useState(null)
   const [saved, setSaved] = useState(null)
@@ -62,11 +73,12 @@ export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, o
 
   return <section id="today-panel" aria-label="Today" hidden={!active} tabIndex={0} className="today-page">
     {active && <>
-      <header className="today-heading"><div><h2>Today</h2>
+      <header className="page-heading"><div><h2>Today</h2>
         <p>EUR/USD · H4 · Four-factor v8</p></div>
-        <button className="jv-button" type="button" onClick={refresh} disabled={fetching || busy}>{fetching ? 'Refreshing…' : 'Refresh data'}</button>
+        <button className="jv-button jv-primary" type="button" onClick={refresh} disabled={refreshing || busy}>{refreshing ? 'Refreshing…' : 'Refresh data'}</button>
       </header>
       {dataError && <p role="alert" className="jv-error" ref={!view ? breakdownRef : undefined} tabIndex={-1}>{dataError} {view && 'Showing the last successful snapshot; it may be outdated.'}</p>}
+      {context.error && <p role="alert" className="jv-error">{context.error} Chart data may be outdated. Use Refresh data to retry.</p>}
       {!view && !dataError && <p role="status">Loading today’s session…</p>}
       {view && <>
         <div className="today-window">
@@ -92,8 +104,8 @@ export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, o
           </div>
         </details>
         {!view.market_data && <div className="today-empty"><h3 ref={breakdownRef} tabIndex={-1}>Waiting for the first completed candle</h3><p>The first H4 candle closes at {clock(view.slots[0].close_time)}. Scores and an AI review become available after that close. Previous-session candles provide indicator history only.</p></div>}
-        <MarketReview snapshot={view.market_data ?? {analysis_kind:'intraday', session:{...view.session,start_utc:view.session.start,end_utc:view.session.end}, candles:[]}}
-          evaluation={view.rule_evaluation} guideRuleSet={view.chart_rule_set} breakdownRef={breakdownRef} formingAt={view.slots.some(slot => slot.status === 'forming') ? view.as_of : null} />
+        <MarketReviewContent snapshot={snapshot} chart={context.chart} showCandleDetails={false}
+          evaluation={view.rule_evaluation} guideRuleSet={view.chart_rule_set} breakdownRef={breakdownRef} />
       </>}
       <section className="today-ai" aria-labelledby="today-ai-heading"><div><p className="jv-eyebrow">YOUR SESSION REVIEW</p><h3 id="today-ai-heading">Generate when you’re ready</h3>
         <p>The AI receives the completed candles, Python scores, and current coverage. Saving keeps this exact review in Saved journals, labeled with its cutoff.</p></div>

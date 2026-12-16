@@ -4,16 +4,20 @@ import os
 import sqlite3
 from calendar import monthrange
 from contextlib import contextmanager
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from strategy_rules import SESSION_RULE_SET_IDS
+from market.strategy_rules import SESSION_RULE_SET_IDS
 
 DB_PATH = Path(os.environ.get("JOURNAL_DB_PATH", Path(__file__).resolve().parent / "data" / "journal.db"))
 
 
 class DraftAlreadySavedError(Exception):
+    pass
+
+
+class SummaryInProgressError(Exception):
     pass
 
 
@@ -60,6 +64,11 @@ def init_db():
             connection.execute("ALTER TABLE journals ADD COLUMN generation_id TEXT")
         if "title" not in columns:
             connection.execute("ALTER TABLE journals ADD COLUMN title TEXT NOT NULL DEFAULT ''")
+        # NULL for existing/manual journals, empty for a deferred summary, text once generated.
+        if "ai_summary" not in columns:
+            connection.execute("ALTER TABLE journals ADD COLUMN ai_summary TEXT")
+        if "summary_claim" not in columns:
+            connection.execute("ALTER TABLE journals ADD COLUMN summary_claim TEXT")
         connection.execute("""
             CREATE UNIQUE INDEX IF NOT EXISTS journals_generation_id
             ON journals(generation_id)
@@ -99,6 +108,9 @@ def _journal_from_row(row):
     if row is None:
         return None
     journal = dict(row)
+    journal.pop("summary_claim", None)
+    if journal.get("ai_summary") is None:
+        journal.pop("ai_summary", None)
     snapshot = journal.pop("market_data_json")
     journal["market_data"] = json.loads(snapshot) if snapshot is not None else None
     evaluation = journal.pop("rule_evaluation_json")
@@ -127,7 +139,6 @@ def store_generated_draft(entry, original_draft, market_data, rule_evaluation=No
 
 
 def save_generated_journal(generation_id, edited_draft, *, title=""):
-    now = datetime.now(timezone.utc).isoformat()
     with get_connection(write=True) as connection:
         existing = connection.execute(
             "SELECT * FROM journals WHERE generation_id = ?", (generation_id,),
@@ -143,26 +154,35 @@ def save_generated_journal(generation_id, edited_draft, *, title=""):
         if draft is None:
             return None
 
-        entry = json.loads(draft["entry_json"])
-        cursor = connection.execute(
-            """
-            INSERT INTO journals (
-                pair, journal_date, timeframe, strategy, notes,
-                original_draft, edited_draft, created_at, updated_at,
-                market_data_json, generation_id, rule_evaluation_json, title
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                entry["pair"], entry["journal_date"], entry["timeframe"],
-                entry["strategy"], entry["notes"], draft["original_draft"],
-                edited_draft, now, now, draft["market_data_json"], generation_id, draft["rule_evaluation_json"], title,
-            ),
+        journal = insert_journal(
+            connection, generation_id, json.loads(draft["entry_json"]), draft["original_draft"],
+            edited_draft, title, draft["market_data_json"], draft["rule_evaluation_json"],
         )
         connection.execute("DELETE FROM generated_drafts WHERE id = ?", (generation_id,))
-        row = connection.execute(
-            "SELECT * FROM journals WHERE id = ?", (cursor.lastrowid,),
-        ).fetchone()
-        return _journal_from_row(row)
+        return journal
+
+
+def insert_journal(connection, generation_id, entry, original_draft, edited_draft, title,
+                   market_data_json, rule_evaluation_json, *, defer_summary=False):
+    """Insert within the caller's transaction, alongside draft removal or schedule advancement."""
+    now = datetime.now(timezone.utc).isoformat()
+    cursor = connection.execute(
+        """
+        INSERT INTO journals (
+            pair, journal_date, timeframe, strategy, notes,
+            original_draft, edited_draft, created_at, updated_at,
+            market_data_json, generation_id, rule_evaluation_json, title, ai_summary
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            entry["pair"], entry["journal_date"], entry["timeframe"],
+            entry["strategy"], entry["notes"], original_draft, edited_draft,
+            now, now, market_data_json, generation_id, rule_evaluation_json, title,
+            "" if defer_summary else None,
+        ),
+    )
+    row = connection.execute("SELECT * FROM journals WHERE id = ?", (cursor.lastrowid,)).fetchone()
+    return _journal_from_row(row)
 
 
 def fetch_journal(journal_id):
@@ -171,6 +191,37 @@ def fetch_journal(journal_id):
             "SELECT * FROM journals WHERE id = ?", (journal_id,),
         ).fetchone()
         return _journal_from_row(row)
+
+
+def claim_summary(journal_id):
+    """Only one paid request per journal, even if two browser tabs submit."""
+    now = datetime.now(timezone.utc)
+    with get_connection(write=True) as con:
+        row = con.execute("SELECT * FROM journals WHERE id = ?", (journal_id,)).fetchone()
+        if row is None or row["ai_summary"] != "":
+            return _journal_from_row(row), None
+        if row["summary_claim"] and datetime.fromisoformat(row["summary_claim"]) > now - timedelta(minutes=5):
+            raise SummaryInProgressError
+        token = now.isoformat()
+        con.execute("UPDATE journals SET summary_claim = ? WHERE id = ?", (token, journal_id))
+        return _journal_from_row(row), token
+
+
+def finish_summary(journal_id, token, summary=None):
+    """Keep the original snapshot and any user-edited review, including concurrent edits."""
+    with get_connection(write=True) as con:
+        if summary is None:
+            con.execute("UPDATE journals SET summary_claim = NULL WHERE id = ? AND summary_claim = ?",
+                        (journal_id, token))
+            return None
+        cursor = con.execute("""
+            UPDATE journals SET ai_summary = ?, summary_claim = NULL, updated_at = ?,
+                edited_draft = CASE WHEN edited_draft = original_draft THEN ? ELSE edited_draft END
+            WHERE id = ? AND summary_claim = ? AND ai_summary = ''
+        """, (summary, datetime.now(timezone.utc).isoformat(), summary, journal_id, token))
+        if not cursor.rowcount:
+            return None
+        return _journal_from_row(con.execute("SELECT * FROM journals WHERE id = ?", (journal_id,)).fetchone())
 
 
 def update_journal_text(journal_id, edited_draft, *, title=None):
@@ -195,8 +246,8 @@ def delete_journal(journal_id):
         return cursor.rowcount == 1
 
 
-def _session_change_percent(row):
-    """Read a saved EUR/USD H4 session's return, never a journal's AI prose."""
+def _session_prices(row):
+    """Read the return and price summary from one completed EUR/USD H4 snapshot."""
     if row["pair"].upper().replace("/", "").replace("_", "") != "EURUSD" or row["timeframe"] != "4h":
         return None
     try:
@@ -213,9 +264,26 @@ def _session_change_percent(row):
                or not math.isfinite(value) or value <= 0 for value in (opened, closed)):
             return None
         change = (closed - opened) / opened * 100
-        return change if math.isfinite(change) else None
+        return (change, summary) if math.isfinite(change) else None
     except (TypeError, ValueError, KeyError, OverflowError):
         return None
+
+
+def _session_change_percent(row):
+    prices = _session_prices(row)
+    return prices[0] if prices is not None else None
+
+
+def _session_high_low(summary):
+    # Missing or malformed extremes must not hide an otherwise usable return.
+    high, low = summary.get("high"), summary.get("low")
+    try:
+        if (all(type(value) in (int, float) and math.isfinite(value) for value in (high, low))
+                and 0 < low <= high and math.isfinite((high - low) * 10000)):
+            return high, low
+    except OverflowError:
+        pass
+    return None, None
 
 
 def fetch_journals(limit=20, offset=0, journal_date=None):
@@ -255,7 +323,17 @@ def fetch_journals(limit=20, offset=0, journal_date=None):
         }
 
 
-def _session_average_net_score(row, *, allow_partial=False):
+def has_scored_session(connection, day, rule_set_id):
+    rows = connection.execute("""
+        SELECT pair, timeframe, journal_date, market_data_json, rule_evaluation_json
+        FROM journals WHERE journal_date = ?
+    """, (day.isoformat(),))
+    return any(_session_change_percent(row) is not None
+               and _session_average_net_score(row, rule_set_id=rule_set_id) is not None
+               for row in rows)
+
+
+def _session_average_net_score(row, *, allow_partial=False, rule_set_id=None):
     """Read stored averages; only entry cards may include a provisional average."""
     try:
         evaluation = json.loads(row["rule_evaluation_json"])
@@ -263,6 +341,7 @@ def _session_average_net_score(row, *, allow_partial=False):
             return None
         definition, summary = evaluation.get("rule_set"), evaluation.get("summary")
         if (not isinstance(definition, dict) or definition.get("id") not in SESSION_RULE_SET_IDS
+                or (rule_set_id is not None and definition["id"] != rule_set_id)
                 or not isinstance(summary, dict) or summary.get("complete") is not True):
             return None
         method, count = summary.get("method"), summary.get("candle_count")
@@ -309,16 +388,17 @@ def fetch_journal_calendar(month):
             day = days.setdefault(row["journal_date"], {
                 "date": row["journal_date"], "journal_count": 0,
                 "change_percent": None, "average_net_score": None, "source_journal_id": None,
+                "session_high": None, "session_low": None,
             })
             day["journal_count"] += 1
             # Several strategies can share a session. Do not add their returns.
             # The first usable snapshot is the most recently saved one for this date.
             if day["source_journal_id"] is None:
-                change = _session_change_percent(row)
-                if change is not None:
-                    day["change_percent"] = change
-                    # Keep both values tied to one journal; never combine strategies
-                    # or substitute a final-candle/provisional score for a daily mean.
+                prices = _session_prices(row)
+                if prices is not None:
+                    day["change_percent"], summary = prices
+                    day["session_high"], day["session_low"] = _session_high_low(summary)
+                    # Keep all metrics tied to this journal even if some are unavailable.
                     day["average_net_score"] = _session_average_net_score(row)
                     day["source_journal_id"] = row["id"]
         return {

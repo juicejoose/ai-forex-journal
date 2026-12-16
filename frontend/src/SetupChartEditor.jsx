@@ -6,10 +6,13 @@ import useChartContext from './useChartContext.js'
 import ChartContextStatus from './ChartContextStatus.jsx'
 const MarketChart = lazy(() => import('./MarketChart.jsx'))
 
-export default function SetupChartEditor({ preview, zones, onZonesChange, drawing, onDrawingChange, disabled }) {
+export default function SetupChartEditor({ preview, editing = false, zones, onZonesChange, drawing, onDrawingChange, disabled, onRefresh, refreshing }) {
   const [selectedTime, setSelectedTime] = useState(null)
   const market = useMemo(() => setupChartSnapshot(preview.snapshot, true), [preview.snapshot])
-  const extra = useChartContext(market,false,preview.snapshot.mode === 'live' ? preview.snapshot.cutoff_at : null)
+  const extra = useChartContext(market, {
+    setupId: editing ? preview.id : undefined,
+    formingAt: !editing && preview.snapshot.mode === 'live' ? preview.snapshot.cutoff_at : null,
+  })
   const point = value => {
     if (disabled || !drawing) return
     if (drawing.kind === 'origin') {
@@ -26,23 +29,29 @@ export default function SetupChartEditor({ preview, zones, onZonesChange, drawin
   return <section className="se-chart-editor" aria-label="Draft zone chart" onKeyDown={event => {
     if (event.key === 'Escape') onDrawingChange(null)
   }}>
-    <div className="se-row"><h4>Mark your zones</h4><span className="se-help">{zones.length} / 8 zones</span></div>
-    <p className="se-help">Fixed at {setupTime(preview.snapshot.cutoff_at)} · Last H4 close {setupTime(preview.snapshot.data_through)}. Capture uses this exact market evidence.</p>
-    {preview.snapshot.prior_session_context && <p className="se-notice">No candle has closed in this session. The chart and scores show the previous completed session.</p>}
-    <div className="se-drawing-tools" role="group" aria-label="Zone drawing tools">
+    <div className="se-drawing-tools" role="group" aria-label="Chart tools">
       <button type="button" aria-pressed={drawing?.kind === 'support'} disabled={disabled || zones.length >= 8} onClick={() => onDrawingChange({ kind: 'support' })}>Draw support</button>
       <button type="button" aria-pressed={drawing?.kind === 'resistance'} disabled={disabled || zones.length >= 8} onClick={() => onDrawingChange({ kind: 'resistance' })}>Draw resistance</button>
       {drawing && <button type="button" onClick={() => onDrawingChange(null)}>Cancel drawing</button>}
+      {!editing && <button type="button" className="se-refresh-chart" onClick={onRefresh} disabled={disabled}
+        title={`Evidence cutoff ${setupTime(preview.snapshot.cutoff_at)} · Expires ${setupTime(preview.expires_at)}`}>
+        {refreshing ? 'Refreshing…' : 'Refresh chart'}
+      </button>}
     </div>
-    <p className="se-drawing-status" role="status">{drawing?.kind === 'origin'
-      ? `Select a completed origin candle in the price chart for ${zones.find(zone => zone.key === drawing.key)?.label || 'this zone'}.`
-      : drawing ? drawing.first === undefined ? 'Select the first price boundary on the price chart.'
-        : `First boundary: ${drawing.first.toFixed(5)}. Select the second price boundary.`
-        : 'Choose a drawing tool, then click or tap two price boundaries. You can refine prices and names below. Origin selection is optional and separate.'}</p>
-    <ChartContextStatus {...extra} onRefresh={extra.refresh} />
+    <p className="se-help se-drawing-status" role="status">{drawing && (drawing.kind === 'origin'
+      ? `Select a completed origin candle for ${zones.find(zone => zone.key === drawing.key)?.label || 'this zone'}.`
+      : drawing.first === undefined ? 'Select the first price boundary.'
+        : `First boundary ${drawing.first.toFixed(5)} · Select the second boundary.`)}</p>
+    {preview.snapshot.prior_session_context && <p className="se-help">No candle has closed in this session. The chart and scores show the previous completed session.</p>}
+    {editing && extra.loading && <p className="se-help" role="status">Loading earlier indicators…</p>}
+    {editing && extra.error && !extra.loading && <div className="se-row">
+      <p className="se-help" role="alert">{extra.error} Showing saved candles with limited indicator history.</p>
+      <button type="button" onClick={extra.refresh}>Retry indicators</button>
+    </div>}
     <Suspense fallback={<p role="status">Loading chart…</p>}>
       <MarketChart snapshot={extra.chart} evaluation={preview.snapshot.rule_evaluation} selectedTime={selectedTime} onSelect={setSelectedTime}
         frozen draftZones={zones} drawing={disabled ? null : drawing} onDrawingPoint={point} />
     </Suspense>
+    {!editing && <ChartContextStatus {...extra} onRefresh={extra.refresh} />}
   </section>
 }

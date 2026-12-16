@@ -11,10 +11,10 @@ from tests.test_market_data import ENVIRONMENT
 from tests.test_strategy_rules import scoring_snapshot
 from tests.test_custom_range import range_snapshot
 from tests.test_today import view_at, instant
-from strategy_rules import evaluate_strategy
-from date_range import evaluate_range_strategy
+from market.strategy_rules import evaluate_strategy
+from journals.date_range import evaluate_range_strategy
 import database as db
-import range_database as rd
+from journals import range_storage as rd
 import main
 
 

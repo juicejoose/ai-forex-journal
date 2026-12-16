@@ -12,8 +12,9 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from tests.test_setup_evaluator import snapshot, inputs, ENVIRONMENT, main
 import database as db
-import setup_database as sd
-import setup_market as sm
+from market import indicators
+from setups import storage as sd
+from setups import evidence as sm
 
 
 class SetupPreviewTests(unittest.TestCase):
@@ -25,7 +26,7 @@ class SetupPreviewTests(unittest.TestCase):
         sd.init_setup_db()
         self.client = self.enterContext(TestClient(main.app))
         self.snap = snapshot(zones=[])
-        self.builder = self.enterContext(patch('setup_api.build_setup_snapshot', return_value=copy.deepcopy(self.snap)))
+        self.builder = self.enterContext(patch('setups.api.build_setup_snapshot', return_value=copy.deepcopy(self.snap)))
         self.provider = self.enterContext(patch.object(main.client.responses, 'create'))
 
     def preview(self):
@@ -33,6 +34,19 @@ class SetupPreviewTests(unittest.TestCase):
         response = self.client.post('/setup-previews', json=body)
         self.assertEqual(response.status_code, 201, response.text)
         return body, response.json()
+
+    def test_preview_version_tracks_calculation_contents_across_folders(self):
+        _, preview = self.preview()
+        original = Path(indicators.__file__).read_bytes()
+        with tempfile.TemporaryDirectory() as folder:
+            moved = Path(folder) / "indicators.py"
+            moved.write_bytes(original)
+            with patch.object(indicators, "__file__", str(moved)):
+                self.assertEqual(sm._version_hash(), preview["snapshot"]["calculation_version"])
+                moved.write_bytes(original + b"\n# Simulate a source update\n")
+                response = self.client.post("/setup-snapshots", json=inputs(preview_id=preview["id"]))
+                self.assertEqual(response.status_code, 409, response.text)
+                self.assertIn("calculation code changed", response.json()["detail"])
 
     def test_capture_exact_preview_across_restart_without_refetch(self):
         body, preview = self.preview()

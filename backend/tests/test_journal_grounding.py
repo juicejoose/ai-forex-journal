@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 
-from journal_grounding import (
+from journals.grounding import (
     GroundedJournal, InvalidJournalEvidence, build_evidence_catalog,
     parse_analysis, render_journal, response_format,
 )

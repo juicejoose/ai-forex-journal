@@ -1,9 +1,52 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { tradePlanRequest, setupRequest, previewRequest } from '../src/setupEvaluation.js'
+import { tradePlanRequest, setupRequest, previewRequest, setupEditForm, setupEditRequest,
+  setupEntryReference, copyReferenceEntry, clearCopiedEntry } from '../src/setupEvaluation.js'
 
 const plan={entryPrice:'1.10000',stopLoss:'1.09800',takeProfit:'1.10400'}
 const form={title:'',direction:'long',mode:'historical',asOf:'2020-01-02T12:00:00Z',includeQuote:false,observations:'',zones:[]}
+
+test('market setup excludes draft levels and planned trade requires all three',()=>{
+  const market={...form,assessmentMode:'market_setup',tradePlan:plan}
+  assert.deepEqual(setupRequest(market,'id'),setupRequest(form,'id'))
+  const planned={...market,assessmentMode:'planned_trade'}
+  assert.throws(()=>setupRequest({...planned,tradePlan:{}},'id'),/planned entry/)
+  assert.throws(()=>setupRequest({...planned,tradePlan:{...plan,takeProfit:''}},'id'),/together/)
+  const request=setupRequest(planned,'id')
+  assert.equal(request.trade_plan.entry_price,plan.entryPrice)
+  assert.equal('assessment_mode' in request,false)
+  assert.deepEqual(previewRequest(planned,'id'),previewRequest(market,'id'))
+  const edit=setupEditForm({entry:request,trade_plan:request.trade_plan})
+  assert.equal(edit.assessmentMode,'planned_trade')
+  assert.equal('trade_plan' in setupEditRequest({...edit,assessmentMode:'market_setup'},'edit',form.asOf),false)
+})
+
+test('one click copies only the snapshot price, keeps protection levels and sends no quote metadata',()=>{
+  const snapshot={mode:'live',cutoff_at:form.asOf,reference_price:{basis:'quote_midpoint',value:1.10012,time:form.asOf}}
+  const reference=setupEntryReference(snapshot)
+  assert.deepEqual(reference,{price:'1.10012',time:form.asOf,quote:true})
+  const copied=copyReferenceEntry(plan,reference)
+  assert.equal(copied.assessmentMode,'planned_trade')
+  assert.equal(plan.entryPrice,'1.10000')
+  const preview={id:'p',snapshot,selection:{mode:'live',as_of:null,include_quote:true}}
+  const request=setupRequest({...form,mode:'live',includeQuote:true,...copied},'id',preview)
+  assert.equal(request.preview_id,'p')
+  assert.deepEqual(request.trade_plan,{entry_price:reference.price,stop_loss:plan.stopLoss,take_profit:plan.takeProfit})
+  assert.deepEqual(clearCopiedEntry(copied.tradePlan),{...plan,entryPrice:'',copiedAt:null})
+  assert.equal(clearCopiedEntry(plan),plan)
+})
+
+test('historical and fallback prices use a completed close, never a later or forming price',()=>{
+  const close={basis:'last_completed_close',value:1.1,time:form.asOf}
+  const snapshot={mode:'historical',cutoff_at:form.asOf,reference_price:close}
+  assert.deepEqual(setupEntryReference(snapshot),{price:'1.10000',time:form.asOf,quote:false})
+  assert.equal(setupEntryReference({...snapshot,mode:'live'}).price,'1.10000')
+  assert.equal(setupEntryReference(null),null)
+  for(const change of [{basis:'quote_midpoint'},{basis:'forming'},{value:null},{value:0},{value:NaN},
+    {time:'invalid'},{time:'2020-01-02T12:00:01Z'}]){
+    assert.equal(setupEntryReference({...snapshot,reference_price:{...close,...change}}),null)
+  }
+})
 
 test('blank and old forms omit the optional plan without changing request identity',()=>{
   assert.equal(tradePlanRequest(undefined,'long'),null)

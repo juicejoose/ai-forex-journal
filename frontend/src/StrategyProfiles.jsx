@@ -190,10 +190,11 @@ export default function StrategyProfiles({ busy, onUse, onDeleted, onBusyChange,
 
   return (
     <section className="strategy-profiles" aria-labelledby="profiles-heading">
-      <header className="sp-heading">
-        <p className="sp-eyebrow">YOUR STRATEGIES</p>
-        <h2 id="profiles-heading">Strategy profiles</h2>
-        <p>Keep your rules in one place, ready for your next journal.</p>
+      <header className="page-heading">
+        <div>
+          <h2 id="profiles-heading">Strategy profiles</h2>
+          <p>EUR/USD · H4 · Reusable rules</p>
+        </div>
       </header>
       {deleteTarget && (
         <DeleteStrategyProfileDialog

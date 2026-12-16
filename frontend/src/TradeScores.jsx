@@ -8,7 +8,8 @@ function TradeEntryNotes({ record }) {
   const { entry } = record
   return <details className="trade-card"><summary>Entry reasoning & observations <span aria-hidden="true">📝</span></summary>
     <p className="trade-help">Logged {setupTime(record.created_at)} · EUR/USD · H4</p>
-    {record.context?.entry_zones?.length > 0 && <><h4>Zones recorded with this trade</h4>
+    {record.context?.entry_zones?.length > 0 && <><h4>Original zones recorded at entry</h4>
+      {record.context.entry_zone_corrections && <p className="trade-help">The chart shows the corrected levels. See Edit history for changes.</p>}
       <ul className="trade-zones">{record.context.entry_zones.map(zone => <li key={zone.label}><strong>{zone.label}</strong> · {zone.kind} · {zone.lower}–{zone.upper}{zone.origin_at && <> · origin {setupTime(zone.origin_at)}</>}</li>)}</ul></>}
     <h4>Reason for entry</h4><p className="trade-prose">{entry.entry_reason}</p>
     {entry.entry_observations && <><h4>Entry observations</h4><p className="trade-prose">{entry.entry_observations}</p></>}

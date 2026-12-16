@@ -1,4 +1,4 @@
-import { entryTradeZones, zoneInputs } from './tradeZones.js'
+import { tradeZoneEdits, zoneInputs } from './tradeZones.js'
 import { localInputTime } from './setupDrawing.js'
 
 export const disciplineLabels = { not_reviewed: 'Not reviewed', followed: 'Followed my plan', deviated: 'Deviated from my plan' }
@@ -49,7 +49,7 @@ export function tradeEditRequest(record, form, exitForm, now = Date.now()) {
   // Keep seconds and the original offset when the displayed local minute is unchanged.
   const originalEntry = record.entry.entry_at
   const keepEntryTime = form.entryAt === localInputTime(originalEntry)
-  const entry = tradeRequest({...form, entryAt: keepEntryTime ? originalEntry : form.entryAt}, now)
+  const entry = tradeRequest({...form, entryZones:[], entryAt: keepEntryTime ? originalEntry : form.entryAt}, now)
   delete entry.setup_id
   if (keepEntryTime) entry.entry_at = originalEntry
   let exit = null
@@ -59,19 +59,7 @@ export function tradeEditRequest(record, form, exitForm, now = Date.now()) {
     exit = exitRequest({...exitForm, at: keepExitTime ? originalExit : exitForm.at}, entry.entry_at, now)
     if (keepExitTime) exit.exit_at = originalExit
   }
-  const body = {expected_revision: record.revision, entry, exit}
-  if (form.zonesEdited) {
-    const zones = zoneInputs(form.reviewZones, now, 'edit time', entryTradeZones(record.context))
-    body.review_zones = zones.map((zone, index) => {
-      const draft = form.reviewZones[index]
-      if (draft.original?.origin_at && draft.originAt === localInputTime(draft.original.origin_at)) {
-        zone.origin_at = draft.original.origin_at
-      }
-      if (draft.original?.observed_at) zone.observed_at = draft.original.observed_at
-      return zone
-    })
-  }
-  return body
+  return {expected_revision: record.revision, entry, exit, ...tradeZoneEdits(record.context, form, entry.entry_at, now)}
 }
 export function reviewChanged(draft, saved) {
   return draft.discipline !== saved.discipline || draft.notes.trim() !== saved.notes

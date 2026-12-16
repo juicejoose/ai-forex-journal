@@ -25,7 +25,7 @@ ENVIRONMENT = {
 
 with patch.dict(os.environ, ENVIRONMENT, clear=True), patch("dotenv.load_dotenv"):
     import main
-import market_data as md
+from market import data as md
 
 
 class FixedDateTime(datetime):

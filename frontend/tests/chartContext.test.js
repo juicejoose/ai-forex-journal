@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {chartBoundaries,validChartContext,withChartContext} from '../src/chartContext.js'
+import {setupChartSnapshot} from '../src/setupHistory.js'
 import {buildChartData,indicatorSeries} from '../src/marketChartData.js'
 
 const origin=Date.parse('2026-10-20T21:00:00Z')
@@ -10,6 +11,36 @@ const snapshot=()=>({candles:[candle(0),candle(1)],chart_context:{candles:[candl
 const context=()=>({schema_version:1,purpose:'display_only',instrument:'EUR_USD',timeframe:'H4',target_count:160,
   before_at:candle(0).open_time,after_at:candle(1).close_time,retrieved_at:candle(200).open_time,
   preceding:Array.from({length:160},(_,i)=>candle(i-160)),following:Array.from({length:160},(_,i)=>candle(i+2))})
+
+test('setup editing caps saved prices at 160 and fills missing indicators without changing captured evidence',()=>{
+  const market = snapshot()
+  const source = Array.from({length:300},(_,i)=>({...candle(i-300),indicators:undefined}))
+  market.chart_context.candles = Array.from({length:60},(_,i)=>candle(i-60))
+  const saved = {market_data:market,source_candles:[...source,...market.candles],cutoff_at:market.candles.at(-1).close_time}
+  const before = structuredClone(saved)
+  const edit = setupChartSnapshot(saved,true)
+  const extra = {...context(),after_at:null,following:[]}
+  const start = extra.before_at
+  assert.equal(validChartContext(extra,start,null),true)
+  assert.equal(validChartContext({...extra,target_count:200},start,null),false)
+  assert.equal(validChartContext({...extra,following:[candle(3)]},start,null),false)
+  const fallback = withChartContext(edit,null)
+  assert.equal(fallback.chart_context.candles.length,160)
+  assert.equal(fallback.chart_context.candles[0].open_time,source.at(-160).open_time)
+  assert.equal(fallback.chart_context.candles.at(-1),market.chart_context.candles.at(-1))
+  extra.preceding.at(-1).indicators.ema20 = 1.9
+  const view = withChartContext(edit,extra)
+  assert.equal(view.chart_context.candles.at(-1).indicators.ema20,1.102)
+  const data = buildChartData(view)
+  assert.equal(data.historyCount,160)
+  assert.equal(data.reviewedCount,2)
+  assert.equal(data.rows[0].candle.open_time,source.at(-160).open_time)
+  assert.ok(data.rows.slice(0,160).every(row=>!row.analyzed&&!row.score))
+  for (const read of [i=>i.ema20,i=>i.sma190,i=>i.rsi14,i=>i.rsi14_sma14,i=>i.squeeze?.momentum]){
+    assert.ok(indicatorSeries(data.rows,read).every(point=>Number.isFinite(point.value)))
+  }
+  assert.deepEqual(saved,before)
+})
 
 test('review uses exact outer candles; preview requests no post-cutoff context',()=>{
   assert.deepEqual(chartBoundaries(snapshot(),true),{before:candle(0).open_time,after:candle(1).close_time})

@@ -1,6 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { calendarCells, changeTone, formatChange, formatAverageNet, formatDay, isDateKey, isMonthKey, newYorkToday, shiftDate, shiftMonth } from '../src/journalCalendar.js'
+import { calendarCells, changeTone, formatChange, formatAverageNet, formatDay, formatSessionRangePips, isDateKey, isMonthKey, newYorkToday, shiftDate, shiftMonth } from '../src/journalCalendar.js'
+
+test('EUR/USD session range uses the high and low and keeps tenths of a pip', () => {
+  assert.equal(formatSessionRangePips(1.12608, 1.12045), '56.3')
+  assert.equal(formatSessionRangePips(1.12001, 1.12000), '0.1')
+  assert.equal(formatSessionRangePips(1.12, 1.11), '100.0')
+  assert.equal(formatSessionRangePips(1.12, 1.12), '0.0')
+})
+
+test('missing or inconsistent session prices do not produce a misleading range', () => {
+  for (const [high, low] of [[null, 1.1], [1.1, undefined], [Infinity, 1], [1.1, 0], [1.1, 1.2]]) {
+    assert.equal(formatSessionRangePips(high, low), '—')
+  }
+})
 
 test('October 2026 starts on Thursday and has 31 dates', () => {
   const cells = calendarCells('2026-10')

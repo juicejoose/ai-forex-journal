@@ -11,14 +11,14 @@ from uuid import uuid4
 from tests.test_zone_history import candle, START
 from tests.test_setup_evaluator import snapshot, inputs, valid_assessment
 from tests.test_today import instant
-from setup_models import SetupInput
-from zone_history import analyze_zone_history
-from zone_patterns import analyze_zone_patterns, pattern_summary, VERSION
-from journal_grounding import InvalidJournalEvidence
+from setups.models import SetupInput
+from market.zone_history import analyze_zone_history
+from market.zone_patterns import analyze_zone_patterns, pattern_summary, VERSION
+from journals.grounding import InvalidJournalEvidence
 import database as db
-import setup_database as sd
-import setup_market as sm
-import setup_ai as ai
+from setups import storage as sd
+from setups import evidence as sm
+from setups import ai
 
 
 def zone(**changes):

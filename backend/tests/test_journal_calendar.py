@@ -59,11 +59,45 @@ class JournalCalendarTests(unittest.TestCase):
         self.assertEqual(data["total_journals"], 4)
         self.assertEqual(data["latest_journal_date"], "2026-10-21")
         self.assertEqual(data["days"], [
-            {"date": "2026-10-20", "journal_count": 2, "change_percent": 1.0, "average_net_score": None, "source_journal_id": latest["id"]},
-            {"date": "2026-10-21", "journal_count": 1, "change_percent": -1.0, "average_net_score": None, "source_journal_id": latest["id"] + 1},
+            {"date": "2026-10-20", "journal_count": 2, "change_percent": 1.0, "average_net_score": None,
+             "session_high": None, "session_low": None, "source_journal_id": latest["id"]},
+            {"date": "2026-10-21", "journal_count": 1, "change_percent": -1.0, "average_net_score": None,
+             "session_high": None, "session_low": None, "source_journal_id": latest["id"] + 1},
         ])
         # The repeated session is 1%, not 2%; cached summary percentages and AI prose are not used.
         self.assertEqual(db.fetch_journal(first["id"]), first)
+
+    def test_range_uses_the_same_complete_snapshot_as_change_and_score(self):
+        snapshot = {"instrument": "EUR_USD", "timeframe": "H4", "journal_date": "2026-10-20",
+                    "session": {"complete": True},
+                    "summary": {"open": 1.12096, "high": 1.12608, "low": 1.12045, "close": 1.12374}}
+        full = self.save(snapshot=snapshot, evaluation=saved_score(-1.5))
+        self.save(snapshot={**snapshot, "session": {"complete": False}})
+        day = self.calendar()["days"][0]
+        self.assertEqual(day["source_journal_id"], full["id"])
+        self.assertEqual(day["average_net_score"], -1.5)
+        self.assertAlmostEqual((day["session_high"] - day["session_low"]) * 10000, 56.3)
+        newer = self.save()
+        day = self.calendar()["days"][0]
+        self.assertEqual(day["source_journal_id"], newer["id"])
+        self.assertIsNone(day["session_high"])
+        self.assertIsNone(day["session_low"])
+        db.delete_journal(newer["id"])
+        day = self.calendar()["days"][0]
+        self.assertEqual((day["session_high"], day["session_low"]), (1.12608, 1.12045))
+        db.delete_journal(full["id"])
+        self.assertIsNone(self.calendar()["days"][0]["session_high"])
+
+    def test_flat_range_and_invalid_prices_are_distinct(self):
+        for high, low in [(1.12, 1.12), (None, 1), (True, 1), (1, "1"), (1, 0), (1, 2), (1e308, 1)]:
+            with self.subTest(high=high, low=low):
+                self.save(snapshot={"instrument": "EUR_USD", "timeframe": "H4", "journal_date": "2026-10-20",
+                                    "session": {"complete": True},
+                                    "summary": {"open": 1.12, "close": 1.12, "high": high, "low": low}})
+                day = self.calendar()["days"][0]
+                self.assertEqual(day["change_percent"], 0)
+                expected = (1.12, 1.12) if high == 1.12 else (None, None)
+                self.assertEqual((day["session_high"], day["session_low"]), expected)
 
     def test_latest_usable_snapshot_wins_and_zero_is_preserved(self):
         self.save(closed=102)

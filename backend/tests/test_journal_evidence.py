@@ -23,10 +23,10 @@ from openai import APIError
 # This helper imports main with dummy credentials and dotenv disabled.
 from tests.test_market_data import ENVIRONMENT, FixedDateTime, payload
 from tests.test_journal_grounding import valid_analysis
-from journal_grounding import render_journal
+from journals.grounding import render_journal
 import database as db
 import main
-import market_data as md
+from market import data as md
 
 ENTRY = {
     "pair": "EUR/USD", "journal_date": "2026-10-20", "timeframe": "4h",

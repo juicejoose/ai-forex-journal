@@ -6,9 +6,12 @@ export default function CustomRangeForm({ start, end, notes, options, optionsErr
   onStart, onEnd, onNotes, onSubmit, busy, loading, error }) {
   const details = customRangeDetails(start, end, options?.max_calendar_days ?? 31)
   return <section className="generate-form" aria-labelledby="custom-heading">
-    <header className="gf-heading"><p className="gf-eyebrow">CUSTOM DATE RANGE</p>
-      <h2 id="custom-heading">Review the bigger picture</h2>
-      <p>Compare a complete date range with your strategy, using the same four-hour candles.</p></header>
+    <header className="page-heading">
+      <div>
+        <h2 id="custom-heading">Custom range journal</h2>
+        <p>EUR/USD · H4 · Up to {options?.max_calendar_days ?? 31} calendar days</p>
+      </div>
+    </header>
     <form onSubmit={onSubmit}>
       <div className="gf-layout">
         <div className="gf-session-column">

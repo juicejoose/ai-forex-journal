@@ -6,8 +6,8 @@ import unittest
 from unittest.mock import patch
 
 import database as db
-import economic_calendar as cal
-import event_sources as src
+from events import economic_calendar as cal
+from events import sources as src
 
 T = datetime(2026, 12, 9, 18, 30, tzinfo=src.UTC)
 MONTH = date(2026, 12, 1)
@@ -104,7 +104,7 @@ class CalendarTests(unittest.TestCase):
         self.assertEqual(status[src.ECB], 'unavailable')
 
     def test_bls_fallback_starts_when_captured_and_yields_to_a_live_observation(self):
-        from bls_schedule_reference import capture_reference
+        from events.bls_schedule_reference import capture_reference
         captured = datetime(2027, 1, 12, 17, tzinfo=src.UTC)
         with db.get_connection(write=True) as con:
             capture_reference(con, captured)

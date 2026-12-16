@@ -6,8 +6,8 @@ from tests.test_strategy_rules import scoring_snapshot
 from tests.test_strategy_v5 import set_values
 from tests.test_scored_journal import ScoredJournalTestCase, ENTRY
 from tests.test_journal_grounding import valid_analysis, STRATEGY
-from strategy_rules import RSI_MA_RULE_SET_ID as RULE_SET_ID, TREND_RULE_SET_ID, evaluate_strategy as _evaluate_strategy, rule_set_definition
-from journal_grounding import InvalidJournalEvidence, render_journal, build_evidence_catalog, _check_explanation
+from market.strategy_rules import RSI_MA_RULE_SET_ID as RULE_SET_ID, TREND_RULE_SET_ID, evaluate_strategy as _evaluate_strategy, rule_set_definition
+from journals.grounding import InvalidJournalEvidence, render_journal, build_evidence_catalog, _check_explanation
 import database as db
 
 

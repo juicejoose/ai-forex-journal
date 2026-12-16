@@ -14,12 +14,12 @@ from tests.test_setup_evaluator import main, ENVIRONMENT
 from tests.test_trade_log import trade,full_exit
 from tests.test_trade_timeline import provider,at,NOW,ENTERED
 import database as db
-import trade_database as td
-import trade_scores as ts
-import trade_timeline as tl
-from strategy_rules import RSI_PROXIMITY_RULE_SET_ID, evaluate_strategy
-import market_data as md
-from trade_models import TradeCloseInput
+from trades import storage as td
+from trades import scores as ts
+from trades import timeline as tl
+from market.strategy_rules import RSI_PROXIMITY_RULE_SET_ID, evaluate_strategy
+from market import data as md
+from trades.models import TradeCloseInput
 
 EXIT='2026-11-09T14:30:00-05:00'
 
@@ -73,7 +73,7 @@ class TradeScoreTests(unittest.TestCase):
             return evaluate_strategy(snapshot, RSI_PROXIMITY_RULE_SET_ID, **kwargs)
 
         record = self.create()
-        with patch('today.evaluate_strategy', side_effect=score_v7):
+        with patch('market.today.evaluate_strategy', side_effect=score_v7):
             original = self.scores(record)
         refreshed = self.scores(record)
         self.assertEqual(refreshed['rule_set']['id'], RSI_PROXIMITY_RULE_SET_ID)

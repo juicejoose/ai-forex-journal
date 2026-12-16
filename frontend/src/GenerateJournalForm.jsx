@@ -11,10 +11,11 @@ export default function GenerateJournalForm({ pair, journalDate, timeframe, stra
   const customized = !ruleSetId && loadedProfile && strategy.trim() !== loadedProfile.rules.trim()
 
   return <section className="generate-form" aria-labelledby="generate-heading">
-    <header className="gf-heading">
-      <p className="gf-eyebrow">NEW ENTRY</p>
-      <h2 id="generate-heading">Generate journal</h2>
-      <p>Choose a session and the strategy you want to review.</p>
+    <header className="page-heading">
+      <div>
+        <h2 id="generate-heading">Generate journal</h2>
+        <p>EUR/USD · H4 · Daily review</p>
+      </div>
     </header>
     <form onSubmit={onSubmit} noValidate aria-busy={loading}>
       <div className="gf-layout">
@@ -66,7 +67,7 @@ export default function GenerateJournalForm({ pair, journalDate, timeframe, stra
           <div className="gf-submit-area">
             {error && <div className="gf-error" role="alert"><strong>Could not generate journal</strong><p>{error}</p></div>}
             <div className="gf-submit-row">
-              <p>Review and edit your draft<br />before saving it to your journal.</p>
+              <p>Includes an AI review using OpenAI credits.<br />Review and edit the draft before saving.</p>
               <button className="gf-primary" type="submit" disabled={busy || Boolean(ruleSetId && !ruleDefinition)}>{loading ? <><span className="gf-spinner" aria-hidden="true" />Generating journal…</> : <>Generate journal <Arrow /></>}</button>
             </div>
             {loading && <p className="gf-progress" role="status">Preparing your journal. This may take a moment.</p>}

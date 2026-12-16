@@ -14,12 +14,12 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from tests.test_setup_evaluator import snapshot, main, ENVIRONMENT
 from tests.test_today import NOW
-from trade_models import TradeInput, TradeCloseInput
-from trade_calculations import trade_outcome, entry_context
-import trade_database as td
-import setup_database as sd
+from trades.models import TradeInput, TradeCloseInput
+from trades.calculations import trade_outcome, entry_context
+from trades import storage as td
+from setups import storage as sd
 import database as db
-import market_data as md
+from market import data as md
 
 
 def trade(**overrides):
@@ -268,5 +268,5 @@ class TradeLogTests(unittest.TestCase):
         self.assertEqual(sd.fetch_snapshot(source['id']),source)
         self.assertEqual(db.fetch_strategy_profile(profile['id']),profile)
         with db.get_connection() as con:
-            self.assertEqual([r[0] for r in con.execute('SELECT version FROM trade_schema_migrations ORDER BY version')],[1,2,3,4,5,6,7])
-            self.assertEqual([r[0] for r in con.execute('SELECT version FROM setup_schema_migrations ORDER BY version')],[1,2,3])
+            self.assertEqual([r[0] for r in con.execute('SELECT version FROM trade_schema_migrations ORDER BY version')],[1,2,3,4,5,6,7,8])
+            self.assertEqual([r[0] for r in con.execute('SELECT version FROM setup_schema_migrations ORDER BY version')],[1,2,3,4])

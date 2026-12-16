@@ -1,0 +1,25 @@
+:is(.trade-page, .se-form) fieldset.zone-card {
+  min-width: 0;
+  margin: 0;
+  padding: .75rem;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--social-bg);
+}
+.zone-card-header { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+.zone-card .zone-card-header h3 { margin: 0; font-size: .78rem; line-height: 1.4; font-weight: 600; text-wrap: balance; }
+.zone-card-header h3 span { white-space: nowrap; }
+.zone-card .zone-card-header button { flex: none; padding-inline: .6rem; }
+.zone-card .zone-list { list-style: none; padding: 0; margin: .6rem 0 0; font-size: .72rem; font-variant-numeric: tabular-nums; }
+.zone-list:empty { display: none; }
+.zone-list > li { padding: .55rem .65rem; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; }
+.zone-list > li + li { margin-top: .45rem; }
+.zone-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .15rem .5rem; }
+.zone-line strong { color: var(--text-h); }
+.zone-line:first-child span, .zone-list small { font-size: .65rem; color: var(--text); }
+.zone-card .zone-list summary { display: block; padding: 0; cursor: pointer; }
+.zone-list summary::-webkit-details-marker { display: none; }
+.zone-toggle { display: block; margin-top: .22rem; font-weight: 600; color: var(--accent); font-size: .68rem; }
+.zone-toggle::before { content: '▸ '; }
+.zone-list details[open] .zone-toggle::before { content: '▾ '; }
+.zone-list details[open] summary { border-bottom: 1px solid var(--border); padding-bottom: .4rem; }

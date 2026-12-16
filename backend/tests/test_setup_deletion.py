@@ -15,8 +15,8 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from tests.test_setup_evaluator import inputs, snapshot, valid_assessment, main, ENVIRONMENT
 import database as db
-import setup_database as sd
-import setup_ai as ai
+from setups import storage as sd
+from setups import ai
 
 
 class SetupDeletionTests(unittest.TestCase):
@@ -27,7 +27,7 @@ class SetupDeletionTests(unittest.TestCase):
         db.init_db(); sd.init_setup_db()
         self.client = self.enterContext(TestClient(main.app))
         self.snap = snapshot()
-        self.builder = self.enterContext(patch('setup_api.build_setup_snapshot', return_value=self.snap))
+        self.builder = self.enterContext(patch('setups.api.build_setup_snapshot', return_value=self.snap))
         self.provider = self.enterContext(patch.object(main.client.responses, 'create'))
         self.provider.return_value = SimpleNamespace(status='completed', output_text=json.dumps(valid_assessment(self.snap)), model='offline', id='offline')
 
@@ -147,7 +147,7 @@ class SetupDeletionTests(unittest.TestCase):
         sd.init_setup_db(); sd.init_setup_db()
         self.assertEqual(self.client.get(self.url(record)).json(),before)
         with db.get_connection() as connection:
-            self.assertEqual([row[0] for row in connection.execute('SELECT version FROM setup_schema_migrations ORDER BY version')],[1,2,3])
+            self.assertEqual([row[0] for row in connection.execute('SELECT version FROM setup_schema_migrations ORDER BY version')],[1,2,3,4])
         self.assertEqual(self.client.delete(self.url(record)).status_code,204)
 
     def test_concurrent_assessment_reservation_and_deletion_serialize(self):

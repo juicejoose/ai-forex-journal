@@ -4,9 +4,9 @@ import unittest
 from datetime import date
 from unittest.mock import patch
 
-import market_data as md
-from indicators import ema, sma, rsi, sma_nullable
-from strategy_rules import evaluate_strategy
+from market import data as md
+from market.indicators import ema, sma, rsi, sma_nullable
+from market.strategy_rules import evaluate_strategy
 from tests.test_custom_range import range_payload, range_snapshot, RangeClock
 from tests.test_today import view_at
 
