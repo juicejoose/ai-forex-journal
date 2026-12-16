@@ -23,6 +23,14 @@ def past_time(value, label, now):
         raise TradeInputError(f'{label} cannot be in the future.')
 
 
+def entry_zone_values(zone):
+    saved = zone.model_dump(mode='json')
+    for key in ('origin_at', 'observed_at'):
+        if getattr(zone, key):
+            saved[key] = utc(getattr(zone, key))
+    return saved
+
+
 def validate_entry_zone_times(zones, entry_at):
     for zone in zones:
         for key in ('origin_at', 'observed_at'):

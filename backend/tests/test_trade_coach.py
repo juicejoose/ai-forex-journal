@@ -235,7 +235,7 @@ class CoachTests(unittest.TestCase):
                              entry_observations='I was watching a speech.')
         review = self.review(record, {'request_id':str(uuid4()), 'observations':'New review-only note.'})
         snap = review['snapshot']
-        self.assertEqual(review['prompt_version'], 'trade_coach_v6')
+        self.assertEqual(review['prompt_version'], 'trade_coach_v7')
         self.assertEqual(review['result']['premise_checks'][0]['excerpt'], record['entry']['entry_reason'])
         facts = snap['premise_evidence']
         for f in facts:

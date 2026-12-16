@@ -55,6 +55,8 @@ class TradeEditInput(BaseModel):
     expected_revision: int = Field(ge=0, strict=True)
     entry: EntryDetails
     exit: ExitDetails | None
+    # One slot per manually logged zone. Null slots remove it from the current chart.
+    entry_zone_corrections: list[SetupZone | None] | None = Field(default=None, max_length=8)
     review_zones: list[SetupZone] | None = Field(default=None, max_length=8)
 
 

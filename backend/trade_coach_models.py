@@ -8,7 +8,7 @@ class CoachRequest(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     request_id: UUID
     observations: str = Field(default='', max_length=5000)
-    # None inherits the immutable entry zones; [] explicitly reviews without zones.
+    # None uses the current saved zones. [] excludes zones from current price action.
     zones: list[SetupZone] | None = Field(default=None, max_length=8)
 
     @model_validator(mode='after')

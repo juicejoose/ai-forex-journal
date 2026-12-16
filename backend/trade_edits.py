@@ -6,7 +6,7 @@ from uuid import uuid4
 import database as db
 import trade_database as trades
 from setup_database import canonical
-from trade_calculations import TradeInputError, entry_context, past_time, trade_outcome, utc, validate_entry_zone_times
+from trade_calculations import TradeInputError, entry_context, entry_zone_values, past_time, trade_outcome, utc, validate_entry_zone_times
 
 
 def migrate(con):
@@ -14,6 +14,9 @@ def migrate(con):
     if not con.execute('SELECT 1 FROM trade_schema_migrations WHERE version=7').fetchone():
         con.execute('ALTER TABLE trade_edits ADD COLUMN review_zones_json TEXT')
         con.execute('INSERT INTO trade_schema_migrations VALUES (7,?)', (datetime.now(timezone.utc).isoformat(),))
+    if not con.execute('SELECT 1 FROM trade_schema_migrations WHERE version=8').fetchone():
+        con.execute('ALTER TABLE trade_edits ADD COLUMN entry_zone_corrections_json TEXT')
+        con.execute('INSERT INTO trade_schema_migrations VALUES (8,?)', (datetime.now(timezone.utc).isoformat(),))
 
 
 def _migrate_revisions(con):
@@ -55,6 +58,8 @@ def apply_latest(con, record, context, detail):
     context['timing'] = row['timing']
     if row['review_zones_json']:
         context['review_zones'] = json.loads(row['review_zones_json'])
+    if row['entry_zone_corrections_json']:
+        context['entry_zone_corrections'] = json.loads(row['entry_zone_corrections_json'])
     if trades._hash(entry,context) != row['evidence_hash']:
         raise trades.TradeConflict('The corrected trade evidence failed its integrity check.')
     exit_values = json.loads(row['exit_json']) if row['exit_json'] else record['exit']
@@ -68,10 +73,54 @@ def apply_latest(con, record, context, detail):
                                 evidence_hash=r['evidence_hash']) for r in history]
 
 
+def _edit_zones(context, edit, changes, now):
+    # Never replace the logged zones. Keep each correction in its original slot,
+    # even across renames and removals. New levels belong in review_zones.
+    originals = context.get('entry_zones', [])
+    current = context.get('entry_zone_corrections', originals)
+    if edit.entry_zone_corrections is not None:
+        if len(edit.entry_zone_corrections) != len(originals):
+            raise TradeInputError('Only existing trade entry zones can be corrected. Add new zones for future reviews.')
+        updated = [entry_zone_values(z) if z is not None else None for z in edit.entry_zone_corrections]
+        for original, zone in zip(originals, updated):
+            if zone and zone['observed_at'] != original.get('observed_at'):
+                raise TradeInputError('The original zone observation time cannot be changed.')
+        if current != updated:
+            changes['entry_zone_corrections'] = {'before': current, 'after': updated}
+            if updated == originals:
+                context.pop('entry_zone_corrections', None)
+            else:
+                context['entry_zone_corrections'] = updated
+            current = updated
+
+    if edit.review_zones is not None:
+        for zone in edit.review_zones:
+            if any(stamp and stamp > now for stamp in (zone.origin_at, zone.observed_at)):
+                raise TradeInputError('A zone origin or observation cannot be in the future.')
+        zones = [zone.model_dump(mode='json') for zone in edit.review_zones]
+        previous = context.get('review_zones', [])
+        if zones != previous:
+            changes['review_zones'] = {'before': previous, 'after': zones}
+            if zones:
+                context['review_zones'] = zones
+            else:
+                context.pop('review_zones', None)
+
+    active = [z for z in current if z is not None]
+    if 'entry_at' in changes:
+        validate_entry_zone_times(originals, edit.entry.entry_at)
+    validate_entry_zone_times(active, edit.entry.entry_at)
+    linked = context['setup']['snapshot']['zones'] if context['setup'] else []
+    labels = [z['label'].casefold() for z in [*linked, *active, *context.get('review_zones', [])]]
+    if len(labels) > 8 or len(set(labels)) != len(labels):
+        raise TradeInputError('Use at most eight distinctly named zones across the setup, entry and review.')
+
+
 def save_edit(identifier, edit):
     now = datetime.now(timezone.utc)
     trade_id = str(identifier)
-    excluded = {'request_id'} if edit.review_zones is not None else {'request_id', 'review_zones'}
+    # Omitted zone fields must serialize exactly as requests made before the migration.
+    excluded = {'request_id'} | {key for key in ('review_zones', 'entry_zone_corrections') if getattr(edit, key) is None}
     request = canonical(edit.model_dump(mode='json', exclude=excluded))
     with db.get_connection(write=True) as con:
         record = trades._record(con,trade_id)
@@ -98,39 +147,22 @@ def save_edit(identifier, edit):
                    for key,value in new.items() if old.get(key)!=value}
         source = record['context']['setup']
         context = dict(record['context'])
-        if edit.review_zones is not None:
-            original_zones = [*(source['snapshot']['zones'] if source else []), *context.get('entry_zones', [])]
-            labels = [zone['label'].casefold() for zone in original_zones]
-            labels.extend(zone.label.casefold() for zone in edit.review_zones)
-            if len(labels) > 8 or len(set(labels)) != len(labels):
-                raise TradeInputError('Use at most eight distinctly named zones including the original zones.')
-            for zone in edit.review_zones:
-                if any(stamp and stamp > now for stamp in (zone.origin_at, zone.observed_at)):
-                    raise TradeInputError('A zone origin or observation cannot be in the future.')
-            zones = [zone.model_dump(mode='json') for zone in edit.review_zones]
-            previous_zones = context.get('review_zones', [])
-            if zones != previous_zones:
-                changes['review_zones'] = {'before': previous_zones, 'after': zones}
-                if zones:
-                    context['review_zones'] = zones
-                else:
-                    context.pop('review_zones', None)
+        _edit_zones(context, edit, changes, now)
         if not changes:
             raise TradeInputError('No trade details changed.')
-        if 'entry_at' in changes:
-            validate_entry_zone_times(context.get('entry_zones', []), edit.entry.entry_at)
-            if source:
-                context['timing'] = entry_context(edit.entry,source,now)['timing']
+        if 'entry_at' in changes and source:
+            context['timing'] = entry_context(edit.entry,source,now)['timing']
         evidence_hash = trades._hash(entry,context)
         edit_id = str(uuid4())
         con.execute('''INSERT INTO trade_edits
                     (id, trade_id, revision, request_id, request_json, entry_json, exit_json, entry_at,
-                     timing, evidence_hash, changes_json, created_at, review_zones_json)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                     timing, evidence_hash, changes_json, created_at, review_zones_json, entry_zone_corrections_json)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
                     (edit_id,trade_id,record['revision']+1,str(edit.request_id),request,canonical(entry),
                      canonical(exit_values) if exit_values else None,entry['entry_at'],context['timing'],
                      evidence_hash,canonical(changes),now.isoformat(),
-                     canonical(context['review_zones']) if context.get('review_zones') else None))
+                     canonical(context['review_zones']) if context.get('review_zones') else None,
+                     canonical(context['entry_zone_corrections']) if 'entry_zone_corrections' in context else None))
         con.execute("""UPDATE trade_coach_reviews SET status='failed',updated_at=?,error_message=?
                        WHERE trade_id=? AND status IN ('capturing','pending')""",
                     (now.isoformat(),'The trade was edited during this review. Request a review of the corrected trade.',trade_id))

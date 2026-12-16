@@ -6,7 +6,7 @@ from uuid import uuid4
 import database as db
 import setup_database as sd
 from economic_calendar import read_calendar
-from trade_calculations import entry_context, past_time, utc, trade_outcome, TradeInputError, validate_entry_zone_times
+from trade_calculations import entry_context, entry_zone_values, past_time, utc, trade_outcome, TradeInputError, validate_entry_zone_times
 
 
 class TradeConflict(ValueError):
@@ -132,13 +132,7 @@ def create_trade(entry):
     now=datetime.now(timezone.utc)
     values=entry.model_dump(mode='json',exclude={'request_id','entry_zones'})
     values['entry_at']=utc(entry.entry_at)
-    zones = []
-    for zone in entry.entry_zones:
-        saved = zone.model_dump(mode='json')
-        for key in ('origin_at', 'observed_at'):
-            if getattr(zone, key):
-                saved[key] = utc(getattr(zone, key))
-        zones.append(saved)
+    zones = [entry_zone_values(zone) for zone in entry.entry_zones]
     request=sd.canonical({**values, 'entry_zones': zones} if zones else values)
     with db.get_connection(write=True) as con:
         if con.execute('SELECT 1 FROM trade_deletions WHERE request_id=?',(str(entry.request_id),)).fetchone():

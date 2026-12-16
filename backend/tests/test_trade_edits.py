@@ -96,6 +96,89 @@ class TradeEditTests(unittest.TestCase):
         self.assertEqual(cleared['context']['entry_zones'], trade['context']['entry_zones'])
         self.assertEqual(self.client.get(self.path(cleared)).json(), cleared)
 
+    def test_entry_corrections_change_current_chart_and_coach_without_rewriting_the_premise(self):
+        floor = {'label':'Original floor', 'kind':'support', 'lower':'1.0998', 'upper':'1.1002',
+                 'origin_at':'2026-11-09T04:00:00Z', 'observed_at':ENTERED}
+        ceiling = {'label':'Old ceiling', 'kind':'resistance', 'lower':'1.1300', 'upper':'1.1305'}
+        trade = self.create(entry_zones=[floor, ceiling])
+        original = trade['context']['entry_zones']
+        earlier = self.post(trade, '/coach-reviews', {'request_id':str(uuid4())})
+        revised = {**ceiling, 'label':'Revised level', 'lower':'1.1200', 'upper':'1.1205',
+                   'timeframe':'D1', 'origin_at':'2026-11-08T19:00:00Z'}
+        later = {**floor, 'label':'After entry', 'observed_at':NOW.isoformat()}
+        body = {**self.body(trade), 'entry_zone_corrections':[None, revised], 'review_zones':[later]}
+        updated = self.post(trade, '/edits', body)
+        self.assertEqual(self.post(trade, '/edits', body), updated)
+        self.post(trade, '/edits', {**body, 'request_id':str(uuid4())}, 409)
+        self.assertEqual(updated['context']['entry_zones'], original)
+        self.assertEqual(updated['original_evidence_hash'], trade['evidence_hash'])
+        self.assertNotEqual(updated['evidence_hash'], trade['evidence_hash'])
+        levels = updated['context']['entry_zone_corrections']
+        self.assertEqual(updated['edits'][0]['changes']['entry_zone_corrections'], {'before':original,'after':levels})
+        self.assertIsNone(levels[0])
+        self.assertEqual(levels[1]['timeframe'], 'D1')
+        other = self.post(updated, '/edits', self.body(updated, {'title':'Retain corrections'}))
+        self.assertEqual(other['context']['entry_zone_corrections'], levels)
+        self.assertEqual(self.client.get(self.path(other)).json(), other)
+        self.assertEqual(self.client.get(self.path(other,'/coach-reviews/'+earlier['id'])).json(), earlier)
+        review = self.post(other, '/coach-reviews', {'request_id':str(uuid4())})
+        self.assertEqual(review['status'], 'completed', review.get('error_message'))
+        snap = review['snapshot']
+        self.assertTrue(json.loads(self.ai.call_args.kwargs['input'])['entry_zones_corrected'])
+        self.assertEqual([(z['label'],z['provenance']) for z in snap['zones']],
+                         [('Revised level','entry_correction'), ('After entry','trade_edit')])
+        def entry_facts(snapshot):
+            # IDs are local to each review and can shift with the number of since-entry facts.
+            return [{k:v for k,v in f.items() if k != 'id'} for f in snapshot['premise_evidence'] if f['window']=='at_entry']
+        self.assertEqual(entry_facts(snap), entry_facts(earlier['snapshot']))
+        self.assertEqual(snap['entry_score']['candle'], earlier['snapshot']['entry_score']['candle'])
+        self.assertTrue(any('Revised level' in f['text'] for f in snap['premise_evidence'] if f['window']=='since_entry'))
+        custom = self.post(other, '/coach-reviews', {'request_id':str(uuid4()), 'zones':[]})['snapshot']
+        self.assertEqual(custom['zones'], [])
+        self.assertEqual(custom['premise_evidence'], snap['premise_evidence'])
+        restored = self.post(other, '/edits', {**self.body(other), 'entry_zone_corrections':original})
+        self.assertNotIn('entry_zone_corrections', restored['context'])
+        self.assertEqual(restored['edits'][0]['changes']['entry_zone_corrections'], {'before':levels,'after':original})
+        self.assertEqual(restored['context']['review_zones'], updated['context']['review_zones'])
+        with db.get_connection() as con:
+            stored = con.execute('SELECT context_json FROM trades WHERE id=?', (trade['id'],)).fetchone()
+            self.assertEqual(json.loads(stored[0]), trade['context'])
+
+    def test_entry_corrections_cannot_backdate_new_zones_or_change_the_linked_setup(self):
+        level = {'label':'My floor','kind':'support','lower':'1.10','upper':'1.11'}
+        source = setup_database.store_snapshot(uuid4(),{},snapshot())
+        cutoff = source['snapshot']['cutoff_at']
+        record = self.create(entry_at=cutoff, setup_id=source['id'], entry_zones=[level])
+        linked = record['context']['setup']['snapshot']['zones'][0]
+        review = {**level, 'label':'Later'}
+        record = self.post(record, '/edits', {**self.body(record), 'review_zones':[review]})
+        for invalid in ([], [level, level], [{**level, 'label':linked['label']}], [review],
+                        [{**level, 'observed_at':cutoff}], [{**level, 'origin_at':'2099-01-01T00:00:00Z'}],
+                        [{**level, 'lower':'1.12'}]):
+            self.post(record, '/edits', {**self.body(record), 'entry_zone_corrections':invalid}, 422)
+        changed = self.post(record, '/edits', {**self.body(record), 'entry_zone_corrections':[review], 'review_zones':[level]})
+        self.assertEqual(changed['context']['setup'], record['context']['setup'])
+        self.assertEqual(changed['context']['entry_zone_corrections'][0]['label'], 'Later')
+        self.assertEqual(changed['context']['review_zones'][0]['label'], 'My floor')
+
+    def test_zone_migration_preserves_old_edits_and_closed_scores(self):
+        floor = {'label':'Floor','kind':'support','lower':'1.09','upper':'1.10'}
+        trade = self.close(self.create(entry_zones=[floor]))
+        body = self.body(trade, {'title':'Earlier revision'})
+        old = self.post(trade, '/edits', body)
+        scores = self.post(old, '/scores', {})
+        with db.get_connection(write=True) as con:
+            con.execute('ALTER TABLE trade_edits DROP COLUMN entry_zone_corrections_json')
+            con.execute('DELETE FROM trade_schema_migrations WHERE version=8')
+        trade_database.init_trade_db()
+        trade_database.init_trade_db()
+        self.assertEqual(self.post(old, '/edits', body)['evidence_hash'], old['evidence_hash'])
+        self.market.reset_mock()
+        corrected = self.post(old, '/edits', {**self.body(old), 'entry_zone_corrections':[None]})
+        self.assertEqual(self.client.get(self.path(corrected)).json()['context']['entry_zone_corrections'], [None])
+        self.assertEqual(self.post(corrected, '/scores', {})['full_trade'], scores['full_trade'])
+        self.market.assert_not_called()
+
     def test_edit_open_replay_conflict_list_order_and_close(self):
         first = self.create()
         second = self.create(entry_at='2026-11-09T18:00:00Z')

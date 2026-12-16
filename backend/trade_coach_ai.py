@@ -8,7 +8,7 @@ from zone_patterns import pattern_summary, pattern_description
 from trade_coach_readout import build_readout, current_zone_events
 from trade_premise import PremiseCheck, validate_premise
 
-PROMPT_VERSION='trade_coach_v6'
+PROMPT_VERSION='trade_coach_v7'
 
 
 class CoachAssessment(StrictModel):
@@ -64,6 +64,9 @@ Select references only from the supplied matching roles: supports, conflicts, ch
 or missing. Select watch/invalidation IDs only from their matching condition lists. These are
 possible later checks, not observed events, mandatory exit rules or instructions to execute orders.
 Zones marked trade_edit are later observations for current reviews and cannot establish entry-time knowledge.
+When entry_zones_corrected is true, at_entry facts still describe the original logged zones.
+Use corrected levels only for since_entry or current price action. An entry_correction is
+retrospective and cannot verify what was known at entry, even when labels match.
 Use only the frozen official calendar for event context. BLS CPI entries are scheduled releases only. No CPI reading, forecast or surprise is supplied. A scheduled release is an expectation; only a supplied published result can establish its outcome. Entry context uses only the calendar captured by entry. Missing or stale coverage limits conclusions. Never attribute a candle move to an event or change a strategy score based on it.
 No other outside news, lower-timeframe analysis or invented technical principles
 as fresh evidence. Do not assume current fundamentals from training knowledge. No probabilities.
@@ -162,6 +165,8 @@ def build_catalog(snapshot):
                  'Rule alignment is not win probability, an execution instruction or a discipline grade.',
                  'Initial stop/target levels are not confirmed current; manual notes and zones are self-reported.',
                  'Entry evidence stays fixed. Later review annotations are not entry-time knowledge.']
+    if snapshot.get('entry_zones_corrected'):
+        limitations.append('Entry checks use the original logged zones. Since-entry checks use the corrected zones retrospectively.')
     if not snapshot['zones']: limitations.append('No support/resistance zones were supplied.')
     if snapshot['quote']['status']!='available':limitations.append('Fresh quote unavailable: price context uses the last completed H4 close, not a live quote.')
     if not snapshot['covers_latest_close']:limitations.append('The latest scheduled H4 close is missing; the available evidence is older.')
@@ -176,6 +181,7 @@ def ai_input(snapshot):
     return {'premise_evidence':snapshot['premise_evidence'], 'trade':snapshot['trade'],'trade_revision':snapshot.get('trade_revision',0),
             'trade_edited_at':snapshot.get('trade_edited_at'),'review_observations':snapshot['review_observations'],
             'annotation_provenance':snapshot['annotation_provenance'],'zone_source':snapshot['zone_source'],
+            'entry_zones_corrected':snapshot.get('entry_zones_corrected', False),
             'cutoff_at':snapshot['cutoff_at'],'data_through':snapshot['data_through'],'rule_set':snapshot['rule_set'],
             **snapshot['catalog']}
 

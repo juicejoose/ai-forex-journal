@@ -58,7 +58,7 @@ def _fill_proximity(zone, fill, previous):
             f"({previous_gap:.1f} pips {side}). The fill was {change}.")
 
 
-def premise_evidence(snapshot, entry_source, entry_zones):
+def premise_evidence(snapshot, entry_source, entry_zones, current_zones=None):
     facts = []
     def add(window, stamp, text, **metadata):
         facts.append({'id': f'P{len(facts)+1}', 'window': window, 'through': stamp, 'text': text, **metadata})
@@ -86,7 +86,8 @@ def premise_evidence(snapshot, entry_source, entry_zones):
                 add(window, through, f"{factor['name']} on this H4 close: {factor['outcome']}. {factor['reason']} {values}")
         if not rows or datetime.fromisoformat(rows[-1]['close_time']) != cutoff:
             continue
-        for index, original in enumerate(entry_zones, 1):
+        zones = current_zones if window == 'since_entry' and current_zones is not None else entry_zones
+        for index, original in enumerate(zones, 1):
             zone = {'id': f'Z{index}', **original.model_dump(mode='json')}
             name = f"{zone['label']} ({zone['kind']}, {zone['lower']}–{zone['upper']})"
             low, high = original.lower, original.upper

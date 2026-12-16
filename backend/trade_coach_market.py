@@ -17,7 +17,7 @@ from trade_premise import premise_evidence
 from economic_calendar import read_calendar, refresh_calendar
 from database import get_connection
 
-VERSION='trade_coach_evidence_v4'
+VERSION='trade_coach_evidence_v5'
 
 
 def build_snapshot(identifier,request):
@@ -47,13 +47,23 @@ def build_snapshot(identifier,request):
     manual = record['context'].get('entry_zones', [])
     entry_zones = [SetupZone(**{k: z[k] for k in SetupZone.model_fields if k in z})
                    for z in [*linked, *manual]]
+    # Preserve the logged levels for at-entry checks even when a correction
+    # changes a label, removes a level, or shifts the remaining chart indexes.
+    corrections = record['context'].get('entry_zone_corrections')
+    current_zones = entry_zones[:len(linked)]
+    provenance = ['entry_record'] * len(linked)
+    for logged, current in zip(manual, corrections if corrections is not None else manual, strict=True):
+        if current is not None:
+            current_zones.append(SetupZone(**current))
+            provenance.append('entry_correction' if current != logged else 'entry_record')
     if request.zones is None:
         saved_review_zones = [SetupZone(**zone) for zone in record['context'].get('review_zones', [])]
-        zone_inputs = entry_zones + saved_review_zones
+        zone_inputs = current_zones + saved_review_zones
+        provenance.extend(['trade_edit'] * len(saved_review_zones))
         zone_source = 'saved_entry_setup'
         if manual:
             zone_source = 'setup_and_trade_entry_zones' if linked else 'trade_entry_zones'
-        if saved_review_zones:
+        if saved_review_zones or corrections is not None:
             zone_source = 'saved_trade_zones'
     else: zone_inputs=request.zones;zone_source='review_annotations'
     if any((z.origin_at and z.origin_at>cutoff) or (z.observed_at and z.observed_at>cutoff) for z in zone_inputs):
@@ -61,7 +71,7 @@ def build_snapshot(identifier,request):
     zones=market.zone_evidence(zone_inputs,reference,last)
     for index, zone in enumerate(zones):
         if zone_source == 'saved_trade_zones':
-            zone['provenance'] = 'trade_edit' if index >= len(entry_zones) else 'entry_record'
+            zone['provenance'] = provenance[index]
         zone['history']=analyze_zone_history(zone,source,cutoff)
         zone['patterns']=analyze_zone_patterns(zone,source,cutoff,zone['history'])
     entry=record['entry'];sign=1 if entry['direction']=='long' else -1
@@ -96,5 +106,7 @@ def build_snapshot(identifier,request):
         snapshot['entry_calendar'] = (original_calendar if original_calendar and
             datetime.fromisoformat(original_calendar['as_of']) == entry_time else read_calendar(con, entry_time))
         snapshot['review_calendar'] = read_calendar(con, cutoff)
-    snapshot['premise_evidence'] = premise_evidence(snapshot, saved['analysis']['reconstructed_snapshot']['source_candles'], entry_zones)
+    snapshot['entry_zones_corrected'] = corrections is not None
+    snapshot['premise_evidence'] = premise_evidence(snapshot, saved['analysis']['reconstructed_snapshot']['source_candles'],
+                                                    entry_zones, current_zones)
     return snapshot

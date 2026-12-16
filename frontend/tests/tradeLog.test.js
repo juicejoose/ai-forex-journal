@@ -1,4 +1,6 @@
 import { localInputTime } from '../src/setupDrawing.js'
+import { savedTradeZones, zoneDrafts } from '../src/tradeZones.js'
+import { coachZones } from '../src/tradeCoach.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { blankTrade, formFromSetup, tradeRequest, tradeEditRequest, exitRequest, reviewChanged, disciplineLabels, tradeDuration } from '../src/tradeLog.js'
@@ -80,4 +82,42 @@ test('trade edits save later zones separately and protect original entry zones',
   assert.equal(body.entry.entry_zones,undefined)
   assert.deepEqual(tradeEditRequest(record,{...draft,reviewZones:[]},null,now).review_zones,[])
   assert.throws(()=>tradeEditRequest(record,{...draft,reviewZones:[{...ceiling,label:'floor'}]},null,now))
+})
+
+test('entry zone corrections preserve precise timestamps, slot order and the original entry',()=>{
+  const original = {label:'Floor',kind:'support',lower:'1.095',upper:'1.096',timeframe:'H4',
+    origin_at:'2026-10-20T11:04:40.123456+00:00',observed_at:'2026-10-20T12:00:01+00:00'}
+  const context = {entry_zones:[{...original,label:'Old floor'},original],review_zones:[{label:'Later'}],
+    setup:{snapshot:{zones:[{label:'Linked'}]}}}
+  const record = {revision:2,entry:{entry_at:form.entryAt},context}
+  const entryZoneCorrections = zoneDrafts([null,original])
+  entryZoneCorrections[1].label = 'New floor'
+  entryZoneCorrections[1].lower = '1.09450'
+  const draft = {...form,entryZoneCorrections,entryZonesEdited:true}
+  const body = tradeEditRequest(record,draft,null,now)
+  assert.deepEqual(body.entry_zone_corrections,[null,{...original,label:'New floor',lower:'1.09450'}])
+  assert.equal(body.entry.entry_zones,undefined)
+  assert.equal(body.review_zones,undefined)
+  assert.equal(context.entry_zones[1].label,'Floor')
+  const saved = {...context,entry_zone_corrections:body.entry_zone_corrections}
+  assert.deepEqual(savedTradeZones(saved).map(z=>z.label),['Linked','New floor','Later'])
+  assert.deepEqual(coachZones({context:saved}).map(z=>z.label),['Linked','New floor','Later'])
+  assert.equal(tradeEditRequest({...record,context:saved},form,null,now).entry_zone_corrections,undefined)
+})
+
+test('zone corrections validate the final set across linked, entry and review zones and respect the entry cutoff',()=>{
+  const floor = {label:'Floor',kind:'support',lower:'1.095',upper:'1.096',timeframe:'H4'}
+  const context = {entry_zones:[floor],review_zones:[{...floor,label:'Later'}],setup:{snapshot:{zones:[{label:'Setup'}]}}}
+  const record = {revision:0,entry:{entry_at:form.entryAt},context}
+  const [zone] = zoneDrafts([floor])
+  const edit = (patch,extra={})=>tradeEditRequest(record,{...form,entryZonesEdited:true,
+    entryZoneCorrections:[{...zone,...patch}],...extra},null,now)
+  assert.throws(()=>edit({originAt:'2026-10-20T13:00:01Z'}),/entry time/)
+  assert.throws(()=>edit({lower:'1.20000'}),/lower/)
+  assert.throws(()=>edit({label:'sEtUp'}),/distinct/)
+  assert.throws(()=>edit({label:'later'}),/distinct/)
+  const both = edit({label:'Later'},{zonesEdited:true,reviewZones:[zone]})
+  assert.equal(both.entry_zone_corrections[0].label,'Later')
+  assert.equal(both.review_zones[0].label,'Floor')
+  assert.throws(()=>edit({}, {zonesEdited:true,reviewZones:Array.from({length:7},(_,i)=>({...zone,label:'Level '+i}))}),/eight/)
 })

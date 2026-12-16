@@ -16,10 +16,11 @@ const stamp = value => chartStamp(chartTime(value))
 
 const zoneSources = {setup: 'Linked setup', entry: 'Trade entry', edits: 'Trade edit'}
 
-function TradeChartZones({groups, count, editButton}) {
+function TradeChartZones({groups, count, editButton, corrected}) {
   return <details className="trade-chart-details">
     <summary>Support &amp; resistance zones ({count})</summary>
     {editButton}
+    {corrected && <p className="trade-help">Entry zone corrections are applied here. Original levels are under Entry reasoning &amp; observations.</p>}
     {count ? <div className="trade-score-table" tabIndex={0} role="region" aria-label="Saved chart zones">
       <table><thead><tr>
         {['Zone', 'Type', 'Price range', 'Timeframe', 'Source', 'Origin (New York)'].map(label =>
@@ -80,7 +81,7 @@ export default function TradeTimeline({ record, active, calendar, zoneEditButton
         const data = await response.json().catch(() => null)
         if (!response.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : 'Could not load the trade timeline.')
         if (!validTradeTimeline(data, id, exitAt, revision)) throw new Error('The trade changed or its chart response is unsupported. Reopen the trade to refresh its details.')
-        if (!disposed) { setView(data); setError(''); priceCallback.current?.({tradeId:id,result:timelinePriceResult(data),error:false}) }
+        if (!disposed) { setView(data); setError(''); priceCallback.current?.({tradeId:id,result:timelinePriceResult(data),timeline:data,error:false}) }
       } catch (err) {
         if (!disposed) priceCallback.current?.({tradeId:id,result:null,error:true})
         if (!disposed) setError(err.name === 'AbortError' ? 'The chart refresh timed out. Please retry.' : err.message)
@@ -125,7 +126,7 @@ export default function TradeTimeline({ record, active, calendar, zoneEditButton
         {view.events.some(event => !event.candle_open_time) && <p className="trade-help">An entry or exit occurred outside available candles; no marker is placed on an unrelated candle.</p>}
       </details>
     </>}
-    <TradeChartZones groups={zoneGroups} count={zones.length} editButton={zoneEditButton} />
+    <TradeChartZones groups={zoneGroups} count={zones.length} editButton={zoneEditButton} corrected={Boolean(record.context?.entry_zone_corrections)} />
     <TradeScoreDetails value={scores.value} entryRef={entryEvidenceRef} fullRef={fullEvidenceRef} evidenceIds={evidenceIds} />
     {isOpen && session.view && !session.dataError &&
       <TradeSessionEvidence view={session.view} evidenceId={evidenceIds.session} headingRef={sessionEvidenceRef} onOpenTodayBreakdown={onOpenTodayBreakdown} />}
