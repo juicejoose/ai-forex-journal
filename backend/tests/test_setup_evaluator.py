@@ -20,13 +20,13 @@ from pydantic import ValidationError
 from tests.test_market_data import ENVIRONMENT, main
 from tests.test_today import NOW, Clock, instant, view_at
 from tests.test_custom_range import range_payload
-from journal_grounding import InvalidJournalEvidence
+from journals.grounding import InvalidJournalEvidence
 import database as db
-import market_data as md
-import setup_market as sm
-import setup_database as sd
-import setup_ai as ai
-from setup_models import SetupInput, SetupZone
+from market import data as md
+from setups import evidence as sm
+from setups import storage as sd
+from setups import ai
+from setups.models import SetupInput, SetupZone
 
 
 def inputs(**overrides):
@@ -237,7 +237,7 @@ class SetupPersistenceAndAPITests(unittest.TestCase):
         sd.init_setup_db()
         self.client = self.enterContext(TestClient(main.app))
         self.snap = snapshot()
-        self.builder = self.enterContext(patch("setup_api.build_setup_snapshot", return_value=self.snap))
+        self.builder = self.enterContext(patch("setups.api.build_setup_snapshot", return_value=self.snap))
         self.provider = self.enterContext(patch.object(main.client.responses, "create"))
         self.provider.return_value = SimpleNamespace(status="completed", output_text=json.dumps(valid_assessment(self.snap)),
                                                      model="test-model", id="test-response")

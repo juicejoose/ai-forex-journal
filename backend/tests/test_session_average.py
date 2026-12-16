@@ -4,9 +4,9 @@ import copy
 import json
 import unittest
 
-from journal_grounding import InvalidJournalEvidence
-from strategy_rules import (RULE_SET_ID, RULES_TEXT, MOMENTUM_RULE_SET_ID, SESSION_RULE_SET_ID,
-                            SUPPORTED_RULE_SET_IDS, evaluate_strategy, rule_set_definition)
+from journals.grounding import InvalidJournalEvidence
+from market.strategy_rules import (RULE_SET_ID, RULES_TEXT, MOMENTUM_RULE_SET_ID, SESSION_RULE_SET_ID,
+                                   SUPPORTED_RULE_SET_IDS, evaluate_strategy, rule_set_definition)
 from tests.test_strategy_rules import scoring_snapshot
 from tests.test_scored_journal import ScoredJournalTestCase, ENTRY
 

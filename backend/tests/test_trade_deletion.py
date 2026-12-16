@@ -12,11 +12,11 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from tests.test_setup_evaluator import main, snapshot, ENVIRONMENT
 from tests.test_trade_log import trade, full_exit
-from trade_models import TradeInput, TradeCloseInput
+from trades.models import TradeInput, TradeCloseInput
 import database as db
-import setup_database as sd
-import trade_database as td
-import market_data as md
+from setups import storage as sd
+from trades import storage as td
+from market import data as md
 
 
 class TradeDeletionTests(unittest.TestCase):
@@ -124,9 +124,9 @@ class TradeDeletionTests(unittest.TestCase):
             self.assertEqual(list(con.execute('PRAGMA foreign_key_check')),[])
 
     def test_delete_during_reconstruction_or_timeline_discards_inflight_result(self):
-        import trade_analysis
-        import trade_timeline
-        from trade_models import TradeAnalysisInput
+        from trades import analysis as trade_analysis
+        from trades import timeline as trade_timeline
+        from trades.models import TradeAnalysisInput
         _,record=self.create()
         def reconstruct(entry):
             td.delete_trade(record['id'])

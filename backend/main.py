@@ -1,46 +1,56 @@
-from fastapi import FastAPI, HTTPException, Query, Response
-from pydantic import BaseModel, ConfigDict, Field
-from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
 from datetime import date
-from typing import Literal
-import os
 import json
 import logging
+import os
 from pathlib import Path
+from typing import Literal
 from uuid import UUID
+
 from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi.middleware.cors import CORSMiddleware
 from openai import OpenAI, APIError
-from contextlib import asynccontextmanager
+from pydantic import BaseModel, ConfigDict, Field
+
 from database import (
     init_db, store_generated_draft, save_generated_journal,
     claim_summary, finish_summary, SummaryInProgressError,
-    fetch_journal, update_journal_text, delete_journal, fetch_journals, fetch_journal_calendar, DraftAlreadySavedError,
+    fetch_journal, update_journal_text, delete_journal, fetch_journals,
+    fetch_journal_calendar, DraftAlreadySavedError,
     fetch_strategy_profiles, fetch_strategy_profile, insert_strategy_profile,
     update_strategy_profile, delete_strategy_profile, DuplicateStrategyProfileError,
 )
-from market_data import MarketDataError, get_market_data
-from journal_grounding import (
+from events.economic_calendar import router as calendar_router, init_calendar
+from journals import month as journal_month
+from journals import schedule as journal_schedule
+from journals.date_range import (
+    MAX_RANGE_DAYS, get_range_market_data, build_range_evidence_catalog,
+    evaluate_range_strategy, range_rule_definition,
+)
+from journals.grounding import (
     JOURNAL_INSTRUCTIONS, InvalidJournalEvidence, build_evidence_catalog,
     render_journal, response_format,
 )
-from strategy_rules import RULE_SET_ID, ACTIVE_RULE_SET_IDS, RuleSetId, evaluate_strategy, rule_set_definition
-from scored_journal import (SCORED_JOURNAL_INSTRUCTIONS, scored_response_format,
-                            render_scored_journal, render_session_facts, build_summary_context)
-
-from date_range import (MAX_RANGE_DAYS, get_range_market_data, build_range_evidence_catalog,
-                        evaluate_range_strategy, range_rule_definition)
-from range_database import (init_range_db, store_range_draft, save_range_journal,
-                            fetch_range_journal, fetch_range_journals, update_range_journal, delete_range_journal)
-from today import get_today_view, load_today_snapshot
-from setup_database import init_setup_db
-from setup_api import setup_router
-from trade_database import init_trade_db
-from trade_api import router as trade_router
-from trade_coach_api import coach_router
-from chart_context import router as chart_router
-from economic_calendar import router as calendar_router, init_calendar
-import journal_schedule
-import journal_month
+from journals.range_storage import (
+    init_range_db, store_range_draft, save_range_journal,
+    fetch_range_journal, fetch_range_journals, update_range_journal, delete_range_journal,
+)
+from journals.scored_journal import (
+    SCORED_JOURNAL_INSTRUCTIONS, scored_response_format, render_scored_journal,
+    render_session_facts, build_summary_context,
+)
+from market.chart_context import router as chart_router
+from market.data import MarketDataError, get_market_data
+from market.strategy_rules import (
+    RULE_SET_ID, ACTIVE_RULE_SET_IDS, RuleSetId, evaluate_strategy, rule_set_definition,
+)
+from market.today import get_today_view, load_today_snapshot
+from setups.api import setup_router
+from setups.storage import init_setup_db
+from trades.api import router as trade_router
+from trades.coach.api import coach_router
+from trades.storage import init_trade_db
 
 load_dotenv(Path(__file__).with_name(".env"))
 

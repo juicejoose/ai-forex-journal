@@ -12,13 +12,13 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 import database as db
-import market_data as md
-import setup_database
-import trade_coach_database
-import trade_coach_market
-import trade_database
-import trade_scores
-from trade_coach_models import CoachRequest
+from market import data as md
+from setups import storage as setup_database
+from trades.coach import storage as trade_coach_database
+from trades.coach import evidence as trade_coach_market
+from trades import storage as trade_database
+from trades import scores as trade_scores
+from trades.coach.models import CoachRequest
 from tests.test_setup_evaluator import ENVIRONMENT, main, snapshot
 from tests.test_trade_log import trade, full_exit
 from tests.test_trade_timeline import ENTERED, NOW, provider
@@ -34,9 +34,9 @@ class TradeEditTests(unittest.TestCase):
         Clock.value = NOW
         self.enterContext(patch.object(trade_scores, 'datetime', Clock))
         self.enterContext(patch.object(trade_coach_market, 'datetime', Clock))
-        self.enterContext(patch('trade_coach_market.refresh_calendar'))
+        self.enterContext(patch('trades.coach.evidence.refresh_calendar'))
         self.market = self.enterContext(patch.object(md, '_fetch_candles', side_effect=provider(NOW)))
-        self.enterContext(patch('setup_market.fetch_quote', side_effect=md.MarketDataError('Offline')))
+        self.enterContext(patch('setups.evidence.fetch_quote', side_effect=md.MarketDataError('Offline')))
         self.ai = self.enterContext(patch.object(main.client.responses, 'create', side_effect=lambda **args:
             SimpleNamespace(status='completed', output_text=json.dumps(assessment(json.loads(args['input']))),
                             model='fixture',id='response')))

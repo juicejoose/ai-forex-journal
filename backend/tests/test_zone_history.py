@@ -12,13 +12,13 @@ from tests.test_setup_evaluator import inputs, snapshot, valid_assessment
 from tests.test_market_data import main
 from tests.test_today import NOW, Clock, instant, view_at
 from tests.test_custom_range import range_payload
-from setup_models import SetupInput
-from zone_history import analyze_zone_history, history_summary
+from setups.models import SetupInput
+from market.zone_history import analyze_zone_history, history_summary
 import database as db
-import setup_database as sd
-import setup_market as sm
-import setup_ai as ai
-import market_data as md
+from setups import storage as sd
+from setups import evidence as sm
+from setups import ai
+from market import data as md
 
 
 START = instant("2026-10-20T01:00:00")
@@ -220,7 +220,7 @@ class ZoneHistoryIntegrationTests(unittest.TestCase):
             item.pop("origin_at", None)
         old["catalog"] = {"facts": [], "conditions": [], "limitations": ["Legacy evidence"]}
         stored = sd.store_snapshot(entry["request_id"], request, old)
-        with TestClient(main.app) as client, patch("setup_api.build_setup_snapshot") as build:
+        with TestClient(main.app) as client, patch("setups.api.build_setup_snapshot") as build:
             response = client.post("/setup-snapshots", json=entry)
             self.assertEqual(response.status_code, 201, response.text)
             self.assertEqual(response.json()["snapshot"], old)

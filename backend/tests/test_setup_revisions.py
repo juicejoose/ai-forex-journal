@@ -14,8 +14,8 @@ from fastapi.testclient import TestClient
 from tests.test_setup_evaluator import ENVIRONMENT, main, snapshot, valid_assessment
 from tests.test_trade_log import trade
 import database as db
-import setup_ai as ai
-import setup_database as sd
+from setups import ai
+from setups import storage as sd
 
 
 class SetupRevisionTests(unittest.TestCase):
@@ -28,8 +28,8 @@ class SetupRevisionTests(unittest.TestCase):
         self.original = sd.store_snapshot(uuid4(), {}, self.snap)
         self.url = "/setup-snapshots/" + self.original["id"]
         self.provider = self.enterContext(patch.object(main.client.responses, "create"))
-        self.market = self.enterContext(patch("market_data._fetch_candles"))
-        self.quote = self.enterContext(patch("setup_market.fetch_quote"))
+        self.market = self.enterContext(patch("market.data._fetch_candles"))
+        self.quote = self.enterContext(patch("setups.evidence.fetch_quote"))
 
     def tearDown(self):
         self.provider.assert_not_called()

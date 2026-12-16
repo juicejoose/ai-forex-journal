@@ -9,12 +9,12 @@ from tests.test_strategy_v5 import set_values
 from tests.test_scored_journal import ScoredJournalTestCase, ENTRY, valid_scored_commentary
 from tests.test_custom_range import range_snapshot
 from tests.test_today import view_at
-from strategy_rules import RULE_SET_ID, RSI_PROXIMITY_RULE_SET_ID, RSI_MA_RULE_SET_ID, evaluate_strategy, rule_set_definition
-from scored_journal import build_summary_context
-import date_range as dr
+from market.strategy_rules import RULE_SET_ID, RSI_PROXIMITY_RULE_SET_ID, RSI_MA_RULE_SET_ID, evaluate_strategy, rule_set_definition
+from journals.scored_journal import build_summary_context
+from journals import date_range as dr
 import database as db
 import main
-import market_data as md
+from market import data as md
 
 
 def today_with_reduction():

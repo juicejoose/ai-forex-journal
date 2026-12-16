@@ -16,18 +16,18 @@ from tests.test_setup_evaluator import main, ENVIRONMENT, quote_at, snapshot
 from tests.test_trade_log import trade, full_exit
 from tests.test_trade_timeline import provider, at, NOW, ENTERED
 import database as db
-import trade_database as td
-import trade_coach_database as cd
-import trade_coach_market as cm
-import trade_coach_ai as ai
-import market_data as md
-import setup_market as sm
-import setup_database as sd
-from trade_coach_models import CoachRequest
-from trade_coach_readout import hold_alignment
-from trade_premise import _fill_proximity, premise_evidence
-from setup_models import SetupZone
-from journal_grounding import InvalidJournalEvidence
+from trades import storage as td
+from trades.coach import storage as cd
+from trades.coach import evidence as cm
+from trades.coach import ai
+from market import data as md
+from setups import evidence as sm
+from setups import storage as sd
+from trades.coach.models import CoachRequest
+from trades.coach.readout import hold_alignment
+from trades.coach.premise import _fill_proximity, premise_evidence
+from setups.models import SetupZone
+from journals.grounding import InvalidJournalEvidence
 
 class Clock(datetime):
     value=NOW
@@ -141,7 +141,7 @@ class CoachTests(unittest.TestCase):
         self.client=self.enterContext(TestClient(main.app))
         Clock.value=NOW
         self.enterContext(patch.object(cm,'datetime',Clock))
-        self.enterContext(patch('trade_coach_market.refresh_calendar'))
+        self.enterContext(patch('trades.coach.evidence.refresh_calendar'))
         self.enterContext(patch.object(cd,'datetime',Clock))
         self.market=self.enterContext(patch.object(md,'_fetch_candles',side_effect=provider(NOW)))
         self.quote=self.enterContext(patch.object(sm,'fetch_quote',return_value=quote_at(NOW)))
@@ -166,7 +166,7 @@ class CoachTests(unittest.TestCase):
         return result
 
     def test_coach_freezes_entry_schedule_and_only_exposes_a_later_result_at_review(self):
-        from event_sources import FED_FEED, fed_month
+        from events.sources import FED_FEED, fed_month
         entry_at = at(ENTERED)
         release_at = entry_at + timedelta(hours=1)
         source = fed_month(entry_at.date())
@@ -191,7 +191,7 @@ class CoachTests(unittest.TestCase):
         self.assertEqual(self.client.get(self.url(record)+'/'+review['id']).json()['snapshot'], snap)
 
     def test_upcoming_cpi_reaches_model_input_only_after_it_was_observed(self):
-        from event_sources import BLS_CPI, cpi_event
+        from events.sources import BLS_CPI, cpi_event
         record = self.create()
         cpi = cpi_event(NOW + timedelta(days=1))
         with db.get_connection(write=True) as con:
@@ -467,7 +467,7 @@ class CoachTests(unittest.TestCase):
             snap=build(identifier,request)
             self.client.post('/trades/'+record['id']+'/close',json=full_exit(exit_at=NOW.isoformat()))
             return snap
-        with patch('trade_coach_api.build_snapshot',side_effect=close):
+        with patch('trades.coach.api.build_snapshot',side_effect=close):
             result=self.client.post(self.url(record),json={'request_id':str(uuid4())}).json()
         self.assertEqual(result['status'],'failed');self.ai.assert_not_called()
 

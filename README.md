@@ -136,7 +136,7 @@ Open **Evaluate setup** in the sidebar:
 
 **Use current price as entry** switches to Planned trade and copies the displayed practice quote midpoint from the loaded chart. Check the timestamp and use **Refresh chart** first for a newer quote. Historical setups and previews without an available quote offer **Use H4 close as entry**. Edits reuse the saved reference. Copying sets only the planned entry. Refreshing the chart preserves the plan, while changing time or quote settings clears a copied entry. Switching back to Market setup keeps draft levels available until you save or discard the draft. Saving in Market setup mode omits those levels. Saved assessments derive their mode from the presence of a trade plan.
 
-**Planned trade calculations** use Python Decimal arithmetic in `trade_plan.py` and EUR/USD's 0.0001 pip size. Risk distance is `abs(entry - stop) / 0.0001`. Potential reward is `abs(target - entry) / 0.0001`. Reward-to-risk is reward divided by risk. A long plan at 1.10000 with stop 1.09800 and target 1.10400 has 20.0 pips of risk distance and 40.0 pips of potential reward, or 2.00:1. The equivalent short example uses stop 1.10200 and target 1.09600. Python also records each planned level's position relative to supplied zones. Exact edges count as inside.
+**Planned trade calculations** use Python Decimal arithmetic in `backend/setups/trade_plan.py` and EUR/USD's 0.0001 pip size. Risk distance is `abs(entry - stop) / 0.0001`. Potential reward is `abs(target - entry) / 0.0001`. Reward-to-risk is reward divided by risk. A long plan at 1.10000 with stop 1.09800 and target 1.10400 has 20.0 pips of risk distance and 40.0 pips of potential reward, or 2.00:1. The equivalent short example uses stop 1.10200 and target 1.09600. Python also records each planned level's position relative to supplied zones. Exact edges count as inside.
 
 The plan, version `trade_plan_v1`, assumptions and calculated values are saved immutably with the setup. These are proposed price distances, not executed prices, monetary risk, position sizing or guaranteed fills. Spread, commission, financing and slippage are excluded. There is no minimum reward-to-risk rule and the ratio adds no strategy points. The AI must include the plan as context, cannot label it as a scoring factor, invent replacement levels or infer win probability from the ratio. Historical plans remain retrospective user annotations, never evidence that the levels were known or traded at the cutoff. Use **Edit setup** to add, remove or revise a plan while preserving the original snapshot.
 
@@ -146,7 +146,7 @@ For **Now**, the optional read-only OANDA practice pricing request can add a tra
 
 Python computes above/inside/below relationships, nearest-edge distances in EUR/USD pips, last-close positions and candle-range overlaps. Zones and notes remain user observations. New snapshots also evaluate the candle rules below. A rule match records what happened at a particular close, not a forecast or ongoing confirmation. Suggested invalidation scenarios are conditional checks against supplied zone boundaries, not mandatory rules or automated exit instructions. No orders, backtest, win-probability estimate or discipline grading is included.
 
-**Historical zone evidence:** new captures use `zone_history_v1`, `zone_patterns_v1`, and snapshot schema 4. `zone_history.py` examines the already-saved 300 warmup candles plus the completed session; it makes no extra OANDA request. Only whole H4 candles opening at or after the origin and closing at or before the cutoff are eligible. The origin remains a user annotation, not independently verified formation time or proof that the zone was known then.
+**Historical zone evidence:** new captures use `zone_history_v1`, `zone_patterns_v1`, and snapshot schema 4. `backend/market/zone_history.py` examines the already-saved 300 warmup candles plus the completed session; it makes no extra OANDA request. Only whole H4 candles opening at or after the origin and closing at or before the cutoff are eligible. The origin remains a user annotation, not independently verified formation time or proof that the zone was known then.
 
 A visit is a consecutive group of candles whose ranges overlap the zone, including equality at its edges. It is not a count of individual intrabar touches. Normal weekend closures, including DST weekends, preserve consecutive trading candles. Missing candles split groups and mark coverage partial; groups on either side of a gap might be the same real interaction. A group starting at the observation boundary is marked with an asterisk because it may have begun earlier.
 
@@ -154,7 +154,7 @@ The stored history includes observed groups, counts of closes above/inside/below
 
 Origins older than available history show **Partial history** with the actual observed window. No origin or no eligible completed candles means the history is unknown. The AI receives totals, coverage limits and the latest three visits and close-position changes per zone. Complete event lists remain in the snapshot and UI. These facts remain context and add no four-factor points. The prompt is versioned separately as `setup_review_v5_assessment_mode`.
 
-**Rejection, breakout and retest rules:** `zone_patterns.py` uses exact drawn boundaries (zero buffer) and completed H4 candles only. Edge contact counts as a touch; an exact-edge close remains inside. There is no candle-colour, wick/body-ratio, volume or extra indicator requirement. Original zone labels remain fixed:
+**Rejection, breakout and retest rules:** `backend/market/zone_patterns.py` uses exact drawn boundaries (zero buffer) and completed H4 candles only. Edge contact counts as a touch; an exact-edge close remains inside. There is no candle-colour, wick/body-ratio, volume or extra indicator requirement. Original zone labels remain fixed:
 
 - **Bullish support rejection:** the previous close is above the upper edge; the next candle's range overlaps the zone and it closes above the upper edge again. Bearish resistance rejection mirrors this below the lower edge.
 - **Bullish resistance breakout:** the previous close is inside/below and the next close is above the upper edge. Bearish support breakout mirrors this below the lower edge. One close is sufficient; a wick is not. Already-outside consecutive closes are not repeated breakout events. A gap in price does not prove intrabar contact.
@@ -189,7 +189,7 @@ Migration 4 adds `setup_versions` at startup. The first edit links the original 
 
 The API provides `POST /setup-previews`, `POST/GET /setup-snapshots`, `DELETE /setup-snapshots/{id}`, `GET /setup-snapshots/{id}`, and `POST /setup-snapshots/{id}/evaluate`. Capture accepts an optional `preview_id`; omitting it retains the manual-input workflow. Write requests use client UUIDs for safe retries; overlapping AI attempts for the same snapshot are rejected, and interrupted attempts can be retried after five minutes. AI failures retain their saved evidence. The hosted app applies its existing authentication and same-origin write checks to these routes. Development continues to use the local API.
 
-Implementation is separated into `setup_models.py` (inputs), `setup_market.py` (cutoffs and deterministic geometry), `trade_plan.py` (planned pip distances and zone positions), `setup_database.py` (durable records), `setup_ai.py` (schema/catalog/validation), `setup_api.py` (routes), and `SetupEvaluator.jsx` (UI). No new packages are required. Setup assessments use the configured OpenAI model with medium reasoning, no automatic retries, a 90-second timeout, and a 6,000-token budget.
+Implementation is separated into `backend/setups/models.py` (inputs), `backend/setups/evidence.py` (cutoffs and deterministic geometry), `backend/setups/trade_plan.py` (planned pip distances and zone positions), `backend/setups/storage.py` (durable records), `backend/setups/ai.py` (schema/catalog/validation), `backend/setups/api.py` (routes), and `SetupEvaluator.jsx` (UI). No new packages are required. Setup assessments use the configured OpenAI model with medium reasoning, no automatic retries, a 90-second timeout, and a 6,000-token budget.
 
 Offline regression checks include historical/future boundaries, daylight saving time/weekends, unchanged scoring, quote validation, zone edges, immutable storage, migration backup, idempotency, failure recovery, AI references and the hosted access boundary. Chart checks cover drawing coordinates, origin selection, numeric edits, preview capture without a refetch, frozen live quotes, expiration/eviction, migration compatibility, client evidence injection, exact long/short plan arithmetic, invalid/partial plans, legacy retries and saved plan AI context:
 
@@ -298,6 +298,24 @@ Backward pagination covers the full trade, up to 10,000 H4 candles, with a separ
 
 Offline timeline tests cover forming-bar opt-in, OHLC validation, post-entry continuity, exit boundaries, same-bar trades, weekend/DST gaps, pagination, immutable entry evidence, concurrent closure, provider errors and event-marker placement. The chart uses the full-width Trades layout, with Trade history above the selected trade. The app container fills the browser width instead of using a centered 1,382-pixel cap, while preserving the sidebar and mobile navigation.
 
+## Backend layout
+
+Run local backend commands from `backend/`. The app imports each feature by its package name, such as `from market.strategy_rules import evaluate_strategy`.
+
+| Location inside `backend/` | What lives there |
+| --- | --- |
+| `main.py` and `hosted.py` | FastAPI startup, journal routes and the authenticated Render app |
+| `database.py` | Shared SQLite connection, journal records and strategy profiles |
+| `market/` | OANDA data, indicators, four-factor rules, Today, chart context and zone analysis |
+| `journals/` | Evidence validation, summaries, date ranges, scheduled journals and monthly generation |
+| `setups/` | Setup previews, saved snapshots, trade plans and AI assessments |
+| `trades/` | Trade records, edits, scores and timeline analysis |
+| `trades/coach/` | Coach reviews, trade premise checks and supporting evidence |
+| `events/` | Economic calendar and release schedules |
+| `tests/` | Offline backend tests |
+
+The local database defaults to `backend/data/journal.db`. The connection checks, `.env` and `.venv/` stay directly in `backend/`.
+
 ## Local setup
 
 These commands assume macOS or Linux and that you start in the repository root. Setup has been used with Python 3.13 and Node.js 24. The installed Vite version requires Node.js 20.19+ on the 20.x line, or 22.12+.
@@ -375,8 +393,8 @@ Generation disables the form controls and shows a waiting message. Required-fiel
 
 1. The frontend sends the selected date, strategy, optional observations, and selected `rule_set_id` to the backend. For a scored request, the backend replaces client-supplied rule text with the canonical definitions for that version.
 2. The backend fetches OANDA candles, validates the session, and calculates indicators using earlier history. It excludes candles that finish after the session cutoff.
-3. `journal_grounding.py` builds a session-specific catalogue labeled `C1` through `C6`. The market snapshot also retains two preceding completed trading candles (`previous_candles`, labeled `P-1` then `P0` in scored evidence). The `previous_candle` field remains an alias of P0 for earlier consumers. The remaining warmup candles are used for indicator calculation rather than sent individually to OpenAI.
-4. For the scored strategy, `strategy_rules.py` evaluates all four factors on each candle and calculates points and bias. OpenAI receives the complete market snapshot, evidence catalogue, Python evaluation and a compact `summary_context` derived from the actual session candles. It returns four short commentary sections with references to calculated results. `scored_journal.py` rejects mismatched price direction, scoring method, overall bias or final-candle bias, as well as invalid references, invented figures and oversized responses. Python inserts the actual price change and official consensus figures. The AI cannot award points or override the calculated direction; its qualitative interpretation still needs review. For written strategies, the original grounded AI interpretation continues to select assessments and bias.
+3. `backend/journals/grounding.py` builds a session-specific catalogue labeled `C1` through `C6`. The market snapshot also retains two preceding completed trading candles (`previous_candles`, labeled `P-1` then `P0` in scored evidence). The `previous_candle` field remains an alias of P0 for earlier consumers. The remaining warmup candles are used for indicator calculation rather than sent individually to OpenAI.
+4. For the scored strategy, `backend/market/strategy_rules.py` evaluates all four factors on each candle and calculates points and bias. OpenAI receives the complete market snapshot, evidence catalogue, Python evaluation and a compact `summary_context` derived from the actual session candles. It returns four short commentary sections with references to calculated results. `backend/journals/scored_journal.py` rejects mismatched price direction, scoring method, overall bias or final-candle bias, as well as invalid references, invented figures and oversized responses. Python inserts the actual price change and official consensus figures. The AI cannot award points or override the calculated direction; its qualitative interpretation still needs review. For written strategies, the original grounded AI interpretation continues to select assessments and bias.
 5. A valid draft, its original market evidence, and any rule evaluation are staged in SQLite. Clicking **Save journal** creates a saved journal. Later text edits preserve the original draft, strategy, market snapshot and calculated results.
 
 Reopening a saved journal uses its stored snapshot without fetching OANDA data or generating another AI response. Updating a strategy profile does not change the strategy stored in an older journal. Candle labels are generated for each session; they are not separate database candle IDs.

@@ -1,7 +1,7 @@
 """Replay completed H4 evidence without sending trades to an external provider."""
 import unittest
 
-from trade_coach_readout import build_readout
+from trades.coach.readout import build_readout
 
 
 def factor(name, score):

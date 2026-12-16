@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from strategy_rules import SESSION_RULE_SET_IDS
+from market.strategy_rules import SESSION_RULE_SET_IDS
 
 DB_PATH = Path(os.environ.get("JOURNAL_DB_PATH", Path(__file__).resolve().parent / "data" / "journal.db"))
 

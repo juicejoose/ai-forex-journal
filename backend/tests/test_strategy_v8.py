@@ -3,7 +3,7 @@ import unittest
 
 from tests.test_strategy_rules import scoring_snapshot
 from tests.test_strategy_v5 import set_values
-from strategy_rules import RSI_PROXIMITY_RULE_SET_ID, evaluate_strategy
+from market.strategy_rules import RSI_PROXIMITY_RULE_SET_ID, evaluate_strategy
 
 
 class WidenedRsiTests(unittest.TestCase):

@@ -61,7 +61,7 @@ class HostedTests(unittest.TestCase):
         from tests.test_strategy_rules import scoring_snapshot
         from tests.test_journal_month import Clock
         body = {"month": "2026-10", "dates": ["2026-10-20"]}
-        with patch("journal_month.datetime", Clock), patch("main.get_market_data", return_value=scoring_snapshot()), \
+        with patch("journals.month.datetime", Clock), patch("main.get_market_data", return_value=scoring_snapshot()), \
                 patch("main.client.responses.create") as ai, self.client() as client:
             for path in ("/api/journal/month", "/api/journal/month/id/stop", "/api/journals/1/summary"):
                 response = client.post(path, json=body, auth=self.login, headers={"origin": "https://other.example"})
@@ -87,7 +87,7 @@ class HostedTests(unittest.TestCase):
 
     def test_setup_deletion_requires_login_and_same_origin(self):
         from tests.test_setup_evaluator import snapshot, inputs
-        with self.client() as client, patch('setup_api.build_setup_snapshot', return_value=snapshot()):
+        with self.client() as client, patch('setups.api.build_setup_snapshot', return_value=snapshot()):
             saved = client.post('/api/setup-snapshots', json=inputs(), auth=self.login).json()
             url = '/api/setup-snapshots/' + saved['id']
             self.assertEqual(client.delete(url).status_code, 401)

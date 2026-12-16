@@ -6,12 +6,12 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, patch
 
 import database as db
-import journal_month as month
-import journal_schedule as schedule
-import market_data
-from market_data import MarketDataError
-from scored_journal import build_summary_context
-from strategy_rules import evaluate_strategy
+from journals import month
+from journals import schedule
+from market import data as market_data
+from market.data import MarketDataError
+from journals.scored_journal import build_summary_context
+from market.strategy_rules import evaluate_strategy
 from tests.test_scored_journal import ENTRY, ScoredJournalTestCase, valid_scored_commentary
 from tests.test_market_data import FixedDateTime, payload
 import main

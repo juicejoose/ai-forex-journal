@@ -5,11 +5,11 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, patch
 
 from tests.test_scored_journal import ENTRY, ScoredJournalTestCase, valid_scored_commentary
-from market_data import MarketDataError
-from scored_journal import build_summary_context
-from strategy_rules import RULE_SET_ID, evaluate_strategy
+from market.data import MarketDataError
+from journals.scored_journal import build_summary_context
+from market.strategy_rules import RULE_SET_ID, evaluate_strategy
 import database as db
-import journal_schedule as schedule
+from journals import schedule
 import main
 
 

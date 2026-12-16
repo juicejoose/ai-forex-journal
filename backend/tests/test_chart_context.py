@@ -11,10 +11,10 @@ from fastapi.testclient import TestClient
 from tests.test_setup_evaluator import main, ENVIRONMENT, snapshot
 from tests.test_custom_range import range_payload
 from tests.test_trade_timeline import provider, at, NOW
-import chart_context as cc
-import market_data as md
+from market import chart_context as cc
+from market import data as md
 import database as db
-import setup_database as setups
+from setups import storage as setups
 
 BEFORE = at('2026-10-19T17:00:00-04:00')
 AFTER = at('2026-10-20T17:00:00-04:00')
@@ -212,7 +212,7 @@ class FormingContextTests(unittest.TestCase):
             self.assertIsNone(cc.forming_candle(now,now))
 
     def test_forming_changes_do_not_change_completed_strategy_results(self):
-        import today
+        from market import today
         fetch=provider(NOW)
         with patch.object(md,'_fetch_candles',side_effect=fetch):
             original=today.build_today_view(NOW)
@@ -246,7 +246,7 @@ class FormingContextTests(unittest.TestCase):
 class TradeEntryChartTests(unittest.TestCase):
     def test_historical_anchor_keeps_containing_bar_and_indicators(self):
         from tests.test_trade_coach import Clock
-        import trade_timeline
+        from trades import timeline as trade_timeline
         Clock.value = LATER
         when = at('2026-10-20T10:25:00-04:00')
         with patch.object(trade_timeline,'datetime',Clock), patch.object(md,'_fetch_candles',side_effect=provider(LATER)):
@@ -261,7 +261,7 @@ class TradeEntryChartTests(unittest.TestCase):
 
     def test_current_chart_contains_forming_bar_and_future_request_is_rejected(self):
         from tests.test_trade_coach import Clock
-        import trade_timeline
+        from trades import timeline as trade_timeline
         Clock.value = NOW
         with patch.object(trade_timeline,'datetime',Clock), patch.object(md,'_fetch_candles',side_effect=provider(NOW)) as market:
             chart=trade_timeline.entry_chart()
