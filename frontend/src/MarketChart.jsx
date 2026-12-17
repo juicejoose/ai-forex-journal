@@ -76,7 +76,7 @@ function SelectedCandle({ row, hasEvaluation, tradeTimeline, entryChart }) {
   </div>
 }
 
-export default function MarketChart({ snapshot, evaluation, guideRuleSet, selectedTime, onSelect, zoneOverlay, allZones, onShowAllZones, showZoneCloses = false, showZonePatterns = false, frozen = false, draftZones, drawing, onDrawingPoint, tradeTimeline = false, controlsAbovePlot = tradeTimeline, priceLevels, entryPosition, exitPosition, compactMarkers = false, calendar }) {
+export default function MarketChart({ snapshot, evaluation, guideRuleSet, selectedTime, onSelect, zoneOverlay, allZones, showZoneCloses = false, showZonePatterns = false, frozen = false, draftZones, drawing, onDrawingPoint, tradeTimeline = false, controlsAbovePlot = tradeTimeline, priceLevels, entryPosition, exitPosition, compactMarkers = false, calendar }) {
   const id = useId()
   const hostRef = useRef(null)
   const shadeRef = useRef(null)
@@ -86,15 +86,13 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   const [rawRsi, setRawRsi] = useState(true)
   const [hovered, setHovered] = useState(null)
   const model = useMemo(() => buildChartData(snapshot, evaluation, guideRuleSet), [snapshot, evaluation, guideRuleSet])
-  const markerZones = zoneOverlay ? undefined : allZones
-  const combined = useMemo(() => markerZones && allZoneMarkers(markerZones, model, showZoneCloses, showZonePatterns),
-    [markerZones, model, showZoneCloses, showZonePatterns])
+  const combined = useMemo(() => allZones && allZoneMarkers(allZones, model, showZoneCloses, showZonePatterns),
+    [allZones, model, showZoneCloses, showZonePatterns])
   const historyBands = useMemo(() => {
-    const levels = markerZones?.map(zone => ({ ...zone, label: `${zone.id} · ${zone.label}` })) ?? allZones
+    const levels = allZones?.map(zone => ({ ...zone, label: `${zone.id} · ${zone.label}` }))
     return zoneHistoryBands(levels, model)
-  }, [allZones, markerZones, model])
+  }, [allZones, model])
   const referenceZones = historyBands.filter(band => band.referenceOnly)
-  const coloredBands = combined ? referenceZones : historyBands
   const calendarMarkers = useMemo(() => eventsByCandle(calendar, model.rows), [calendar, model])
   const hasRows = model.rows.length > 0
   const formingRow = model.rows.find(row => row.candle.complete === false)
@@ -259,13 +257,13 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   useEffect(() => {
     const api = apiRef.current
     if (!api) return
-    const lines = zoneBoundaryLines(zoneOverlay ? [zoneOverlay] : markerZones, model)
+    const lines = zoneBoundaryLines(zoneOverlay ? [zoneOverlay] : allZones, model)
     while (api.zoneLines.length > lines.length) api.chart.removeSeries(api.zoneLines.pop())
     lines.forEach((data, index) => {
       api.zoneLines[index] ??= api.chart.addSeries(LineSeries, api.zoneOptions)
       api.zoneLines[index].setData(data)
     })
-  }, [zoneOverlay, markerZones, model, identity])
+  }, [zoneOverlay, allZones, model, identity])
 
   useEffect(() => {
     const api = apiRef.current
@@ -305,7 +303,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     const api = apiRef.current
     if (!api) return
     if (allZones) {
-      api.zoneBands.setBands(historyBands, { history: true, drawReferencesOnly: Boolean(markerZones) })
+      api.zoneBands.setBands(historyBands, { history: true })
       return
     }
     const bands = draftBands(draftZones ?? [], model.rows)
@@ -313,7 +311,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       lower: drawing.first, upper: drawing.first, start: 0, end: model.rows.length-1, kind: drawing.kind, label: 'First boundary',
     })
     api.zoneBands.setBands(bands)
-  }, [allZones, markerZones, historyBands, draftZones, drawing, model, identity])
+  }, [allZones, historyBands, draftZones, drawing, model, identity])
 
   useEffect(() => {
     const api = apiRef.current
@@ -351,7 +349,6 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   const chartControls = (
     <div className="mc-toolbar" role="group" aria-label="Chart view">
       {!entryChart && <button type="button" onClick={focusPeriod} disabled={model.startIndex >= model.rows.length}>{tradeTimeline ? 'Focus trade' : `${period} only`}</button>}
-      {onShowAllZones && <button type="button" aria-pressed={Boolean(allZones)} onClick={() => onShowAllZones(!allZones)}>Show all zones</button>}
       {(zoneOverlay?.history?.coverage_start || historyBands.length > 0) && <button type="button" onClick={focusZone}>Zone window</button>}
       <button type="button" onClick={() => apiRef.current?.chart.timeScale().fitContent()}>All history</button>
       <span className="mc-zoom">
@@ -381,11 +378,9 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       {entryOpen != null && <span style={{ '--series-color': colors.ema }}>Entry · {chartStamp(entryAt)}</span>}
       {exitOpen != null && <span style={{ '--series-color': '#d89a37' }}>Exit · {chartStamp(exitAt)}</span>}
       {!entryChart && <span className="mc-period-key">{tradeTimeline ? 'candles during trade' : `${period.toLowerCase()} under review`}</span>}
-      {coloredBands.some(band => band.kind === 'support') && <span style={{ '--series-color': colors.up }}>Support</span>}
-      {coloredBands.some(band => band.kind === 'resistance') && <span style={{ '--series-color': colors.down }}>Resistance</span>}
       {combined && historyBands.filter(band => !band.referenceOnly).map(band =>
         <span key={band.label} style={{ '--series-color': '#d8a64b' }}>{band.label}</span>)}
-      {zoneOverlay?.history?.coverage_start && <span style={{ '--series-color': '#d8a64b' }}>{allZones ? 'Markers' : 'User zone'} · {zoneOverlay.label}</span>}</div>
+      {zoneOverlay?.history?.coverage_start && <span style={{ '--series-color': '#d8a64b' }}>User zone · {zoneOverlay.label}</span>}</div>
     {referenceZones.length > 0 && <p className="mc-help">Dashed bands show reference levels only · {referenceZones.map(band => band.label).join(', ')}</p>}
     {controlsAbovePlot ? (
       <div className="mc-plot-bar">

@@ -4,7 +4,6 @@
 .mc-header p:last-child, .mc-help { font-size: .7rem; line-height: 1.6; }
 .mc-toolbar { display: flex; gap: .35rem; flex-wrap: wrap; }
 .mc-toolbar button { white-space: nowrap; }
-.mc-toolbar button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-bg); }
 .mc-zoom { display: flex; gap: .35rem; }
 .mc-zoom button { min-width: 44px; }
 .mc-plot-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .4rem 1rem; margin: .5rem 0; }

@@ -12,10 +12,9 @@ export class ZoneBands {
   }
   detached() { this.chart = null; this.series = null; this.requestUpdate = null }
   paneViews() { return this.views }
-  setBands(bands, { history = false, drawReferencesOnly = false } = {}) {
+  setBands(bands, { history = false } = {}) {
     this.bands = bands
     this.history = history
-    this.drawReferencesOnly = drawReferencesOnly
     this.requestUpdate?.()
   }
   autoscaleInfo(from, to) {
@@ -34,7 +33,7 @@ export class ZoneBands {
       const labels = []
       for (const band of this.bands) {
         // Keep observed levels in autoscale when separate gold lines draw their boundaries.
-        if (this.drawReferencesOnly && !band.referenceOnly) continue
+        if (this.history && !band.referenceOnly) continue
         const first = scale.logicalToCoordinate(band.start)
         const last = scale.logicalToCoordinate(band.end)
         if (first === null || last === null) continue
@@ -46,10 +45,12 @@ export class ZoneBands {
         if ([a,b,top,bottom].some(value => value === null || !Number.isFinite(value))) continue
         const left = Math.max(0, a), right = Math.min(mediaSize.width, b)
         if (right <= left || bottom < 0 || top > mediaSize.height) continue
-        const color = band.kind === 'support' ? '#249c79' : '#d65e70'
+        const color = band.referenceOnly ? '#84949d' : band.kind === 'support' ? '#249c79' : '#d65e70'
         ctx.save()
-        ctx.fillStyle = color + '24'
-        ctx.fillRect(left, top, right-left, Math.max(1,bottom-top))
+        if (!band.referenceOnly) {
+          ctx.fillStyle = color + '24'
+          ctx.fillRect(left, top, right-left, Math.max(1,bottom-top))
+        }
         ctx.strokeStyle = color
         ctx.lineWidth = 1
         if (band.referenceOnly) ctx.setLineDash([3, 3])

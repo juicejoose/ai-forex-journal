@@ -131,23 +131,11 @@ export default function SetupReview({ record, active, resultRef, disabled, onRec
   const evaluation = snapshot.rule_evaluation
   const averaged = ['session_average', 'session_to_date'].includes(evaluation?.summary?.method)
   const [zoneId, setZoneId] = useState(null)
-  const [zoneView, setZoneView] = useState('single')
   const detailsRef = useRef(null)
   const zones = snapshot.zones
   const selectedZone = zones.find(zone => zone.id === zoneId) ?? zones[0]
-  function selectZone(id) {
-    if (id === 'all') {
-      setZoneView('all')
-      return
-    }
-    setZoneId(id)
-    if (zoneView === 'all') setZoneView('single')
-  }
-  // The chart toggle compares bands while keeping one zone's markers in focus.
   const zoneHistory = {
-    zones, selectedZone, detailsRef, onZoneChange: selectZone,
-    allSelected: zoneView === 'all', showAllZones: zoneView !== 'single',
-    onShowAllZones: enabled => setZoneView(enabled ? 'bands' : 'single'),
+    zones, selectedZone, detailsRef, onZoneChange: setZoneId, allSelected: zoneId === 'all',
   }
   const breakdownRef = useRef(null)
   function showEvidence() {

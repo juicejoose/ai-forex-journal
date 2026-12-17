@@ -132,31 +132,29 @@ test('manual levels without history are reference bands only, with no invented m
   assert.deepEqual(zoneHistoryBands([{ ...level, history:{coverage_start:old.open_time, coverage_end:old.close_time} }],
     buildChartData({candles:[current]})), [])
 })
-test('overlapping history bands both render without stacking their labels', () => {
+test('history draws only neutral reference outlines and leaves colored fills to the editor', () => {
   const renderer = new ZoneBands()
-  const labels = [], colors = [], dashes = []
+  const labels = [], colors = [], dashes = [], fills = []
   const context = {
-    save() {}, restore() {}, fillRect() {},
+    save() {}, restore() {}, fillRect() { fills.push(this.fillStyle) },
     strokeRect() { colors.push(this.strokeStyle) },
     fillText(label) { labels.push(label) },
     setLineDash(pattern) { dashes.push(pattern) },
   }
   renderer.attached({ chart:{timeScale:()=>({logicalToCoordinate:index=>index*10})},
     series:{priceToCoordinate:price=>200-price*100}, requestUpdate() {} })
-  renderer.setBands([
-    { kind:'support', label:'Floor', start:0, end:15, lower:1.11, upper:1.113 },
-    { kind:'resistance', label:'Ceiling', start:0, end:15, lower:1.112, upper:1.114, referenceOnly:true },
-  ], { history:true })
-  renderer.draw({useMediaCoordinateSpace:draw=>draw({context,mediaSize:{width:300,height:200}})})
-  assert.deepEqual(colors, ['#249c79','#d65e70'])
-  assert.deepEqual(labels, ['Floor'])
+  const floor = { kind:'support', label:'Floor', start:0, end:15, lower:1.11, upper:1.113 }
+  const ceiling = { kind:'resistance', label:'Ceiling', start:0, end:15, lower:1.112, upper:1.114 }
+  const target = { useMediaCoordinateSpace:draw=>draw({context,mediaSize:{width:300,height:200}}) }
+  renderer.setBands([floor, { ...ceiling, referenceOnly:true }], { history:true })
+  renderer.draw(target)
+  assert.deepEqual(fills, [])
+  assert.deepEqual(colors, ['#84949d'])
+  assert.deepEqual(labels, ['Ceiling'])
   assert.deepEqual(dashes, [[3,3]])
-  renderer.setBands(renderer.bands, { history:true, drawReferencesOnly:true })
-  renderer.draw({useMediaCoordinateSpace:draw=>draw({context,mediaSize:{width:300,height:200}})})
-  // Observed levels have separate gold lines. The primitive only draws the reference band.
-  assert.deepEqual(colors, ['#249c79','#d65e70','#d65e70'])
-  assert.deepEqual(labels, ['Floor','Ceiling'])
-  assert.deepEqual(dashes, [[3,3],[3,3]])
+  renderer.setBands([floor, ceiling])
+  renderer.draw(target)
+  assert.deepEqual(fills, ['#249c7924','#d65e7024'])
 })
 test('event descriptions distinguish initial states and gaps from a close-position change', () => {
   assert.equal(zoneEventLabel(zone.history.events[0]), 'Visit V1 · boundary group')
