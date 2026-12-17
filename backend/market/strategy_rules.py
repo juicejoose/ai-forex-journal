@@ -436,17 +436,19 @@ def _rsi_with_trend(factor, older, previous, current, older_id, previous_id, cur
     return result
 
 
+def point_direction(bullish, bearish):
+    """Classify complete point totals before rounding or averaging."""
+    if bullish == bearish:
+        return "neutral" if bullish == 0 else "mixed"
+    return "bullish" if bullish > bearish else "bearish"
+
+
 def _score(factors, max_points):
     bullish = sum(f["bullish_points"] for f in factors)
     bearish = sum(f["bearish_points"] for f in factors)
     available = sum(f["outcome"] != "unavailable" for f in factors)
     neutral = sum(f["outcome"] == "neutral" for f in factors)
-    if available < len(factors):
-        direction = "insufficient_data"
-    elif bullish == bearish:
-        direction = "neutral" if bullish == 0 else "mixed"
-    else:
-        direction = "bullish" if bullish > bearish else "bearish"
+    direction = "insufficient_data" if available < len(factors) else point_direction(bullish, bearish)
     extra = {}
     if any("momentum_change" in f or "ema_sma_distance" in f for f in factors):
         extra["reduced_factors"] = sum(f.get("momentum_change", {}).get("pace") == "slowing"

@@ -2,6 +2,8 @@ import { useMemo, useRef, useState } from 'react'
 import MarketReview from './MarketReview.jsx'
 import TradeCandleScoreTable from './TradeCandleScoreTable.jsx'
 import useFullSetupScore from './useFullSetupScore.js'
+import SetupRangeControls from './SetupRangeControls.jsx'
+import { rangeLabel, setupRange } from './setupRange.js'
 import { chartStamp, chartTime } from './marketChartData.js'
 import './TradeScores.css'
 import { ZoneHistoryCard } from './SetupZoneHistory.jsx'
@@ -20,15 +22,44 @@ function EvidenceList({ title, ids, items }) {
   </div>
 }
 
-function Assessment({ attempt, catalog }) {
+function AssessmentScores({ context, priorSession }) {
+  if (!context) return <p className="se-help">Earlier assessment · No custom range was recorded.</p>
+  const { custom } = context
+  const windows = [['Full setup', context.full], ['Custom range', custom],
+    [priorSession ? 'Prior session' : 'Session', context.session], ['Latest H4', context.latest]]
+  return <details className="se-assessment-scores">
+    <summary>Saved range · {rangeLabel(custom.start)} – {rangeLabel(custom.end)} ET · {custom.candle_count} H4</summary>
+    <p>All windows end {chartStamp(chartTime(custom.end))}.</p>
+    <table aria-label="Scores used for this assessment">
+      <thead><tr><th scope="col">Window</th><th scope="col">Start · ET</th><th scope="col">Candles</th><th scope="col">Net</th></tr></thead>
+      <tbody>{windows.map(([name, score]) => <tr key={name}>
+        <th scope="row">{name}</th>
+        {score ? <>
+          <td>{rangeLabel(score.start)}</td><td>{score.candle_count}</td>
+          <td className={score.direction === 'bullish' ? 'se-supported' : score.direction === 'bearish' ? 'se-contradicted' : ''}>
+            {score.complete ? signedScore(score.net_score) : '—'}
+          </td>
+        </> : <td colSpan={3}>Unavailable</td>}
+      </tr>)}</tbody>
+    </table>
+    {context.source === 'reconstructed' && <p>Earlier scores were reconstructed for this assessment.</p>}
+  </details>
+}
+
+function Assessment({ attempt, catalog, priorSession }) {
   const result = attempt.result
+  const facts = [...catalog.facts, ...(attempt.score_context?.facts ?? [])]
   return <article className="se-assessment">
     <div className="se-row"><strong className={`se-verdict se-${result.assessment}`}>{labels[result.assessment]}</strong>
       <span className="se-help">{setupTime(attempt.completed_at)}</span></div>
+    <AssessmentScores context={attempt.score_context} priorSession={priorSession} />
     <p className="se-explanation">{result.explanation}</p>
+    {result.score_comparison && <div className="se-evidence-group">
+      <h4>Score comparison</h4><p>{result.score_comparison}</p>
+    </div>}
     <div className="se-evidence-grid">
-      <EvidenceList title="Supporting evidence" ids={result.supporting_facts} items={catalog.facts} />
-      <EvidenceList title="Conflicting evidence" ids={result.conflicting_facts} items={catalog.facts} />
+      <EvidenceList title="Supporting evidence" ids={result.supporting_facts} items={facts} />
+      <EvidenceList title="Conflicting evidence" ids={result.conflicting_facts} items={facts} />
     </div>
     <EvidenceList title="Price and setup context" ids={result.context_facts} items={catalog.facts} />
     <EvidenceList title="Conditions to monitor" ids={result.watch_conditions} items={catalog.conditions} />
@@ -89,8 +120,7 @@ function SetupOverview({ record, disabled, onRecordTrade, onDelete, onEdit, onOp
   </section>
 }
 
-function SetupScore({ title, score, full, onEvidence }) {
-  const average = Boolean(full)
+function SetupScore({ title, score, full, onEvidence, children }) {
   const available = Number.isFinite(score?.net_score) && score.direction !== 'insufficient_data'
   const tone = score?.direction === 'bullish' ? 'se-supported' : score?.direction === 'bearish' ? 'se-contradicted' : ''
   return <div className="se-score">
@@ -98,32 +128,45 @@ function SetupScore({ title, score, full, onEvidence }) {
       {score && <button type="button" aria-label={`View evidence for ${title}`} onClick={onEvidence}>Evidence <span aria-hidden="true">↓</span></button>}
     </div>
     {available ? <>
-      <strong>{average ? 'Avg. net' : 'Net'} <span className={tone}>{signedScore(score.net_score)}</span></strong>
+      <strong>Avg. net <span className={tone}>{signedScore(score.net_score)}</span></strong>
       <p><span className={tone}>{scoreDirection(score.direction)}</span>
-        {average && <> · {score.candle_count} H4 candles</>}
+        {' · '}{score.candle_count} H4 {score.candle_count === 1 ? 'candle' : 'candles'}
       </p>
       <small>Bull {scoreNumber(score.bullish_points)} · Bear {scoreNumber(score.bearish_points)}</small>
     </> : full && !score && !full.error ? <strong role="status">Loading score…</strong> : <strong>Unavailable</strong>}
     {full?.data && <small>{full.data.history_count} earlier + {score.candle_count - full.data.history_count} in session
       {full.reconstructed && ' · Reconstructed'}</small>}
+    {children}
     {full?.error && <small role="alert">{full.error} {full.retry && <button type="button" onClick={full.retry}>Retry</button>}</small>}
   </div>
 }
 
-function SetupDetails({ snapshot, full, fullRef }) {
+function ScoreEvidence({ title, data, detailsRef, reconstructed, children }) {
+  if (!data) return null
+  const { summary, candles } = data
+  return <details className="se-full-score" ref={detailsRef}>
+    <summary>{title} score evidence · {summary.candle_count} H4 {summary.candle_count === 1 ? 'candle' : 'candles'}</summary>
+    <p>{chartStamp(chartTime(candles[0].open_time))} – {chartStamp(chartTime(candles.at(-1).close_time))}</p>
+    {children}
+    {reconstructed && <p>Reconstructed from saved prices and strategy rules. Older indicator history was loaded separately. The original setup is unchanged.</p>}
+    {!summary.complete && <p className="se-error">Some four-factor checks were unavailable. The average requires every candle in this range.</p>}
+    <TradeCandleScoreTable key={candles[0].open_time} label={`${title} candle scores`} caption="Four-factor points by completed H4 candle"
+      candles={candles} average={summary} averageLabel={`${title} average`} />
+  </details>
+}
+
+function SetupDetails({ snapshot, full, fullRef, range, rangeRef }) {
   const { entry, zones, catalog, trade_plan: plan } = snapshot
   return <div className="se-card se-details">
-    {full.data && <details className="se-full-score" ref={fullRef}>
-      <summary>Full setup score evidence · {full.data.summary.candle_count} H4 candles</summary>
-      <p>{chartStamp(chartTime(full.data.candles[0].open_time))} – {chartStamp(chartTime(full.data.candles.at(-1).close_time))}</p>
-      <p>Each close has equal weight. The first {full.data.history_count} candles precede the {snapshot.prior_session_context ? 'prior' : 'captured'} session.
+    <ScoreEvidence title="Full setup" data={full.data} detailsRef={fullRef} reconstructed={full.reconstructed}>
+      <p>Each close has equal weight. The first {full.data?.history_count} candles precede the {snapshot.prior_session_context ? 'prior' : 'captured'} session.
         {' '}The final {snapshot.rule_evaluation.candles.length} {snapshot.rule_evaluation.candles.length === 1 ? 'row uses' : 'rows use'} its saved scores.
         {' '}Forming and later candles are excluded.</p>
-      {full.reconstructed && <p>Reconstructed from saved prices and strategy rules. Older indicator history was loaded separately. The original setup is unchanged.</p>}
-      {!full.data.summary.complete && <p className="se-error">Some four-factor checks were unavailable. The full average requires every candle.</p>}
-      <TradeCandleScoreTable label="Full setup candle scores" caption="Four-factor points by completed H4 candle"
-        candles={full.data.candles} average={full.data.summary} averageLabel="Full setup average" />
-    </details>}
+    </ScoreEvidence>
+    <ScoreEvidence title="Custom range" data={range} detailsRef={rangeRef}
+      reconstructed={full.reconstructed && range?.candles.length > snapshot.rule_evaluation.candles.length}>
+      <p>Each H4 candle from the selected open through the last captured close has equal weight. Forming and later candles are excluded.</p>
+    </ScoreEvidence>
     {entry.observations && <details className="se-observations"><summary>Saved observations</summary><p>{entry.observations}</p></details>}
     {plan && <details><summary>Trade plan details</summary><SavedTradePlan plan={plan} /></details>}
     {zones.length > 0 && <details><summary>Support &amp; resistance ({zones.length})</summary>
@@ -150,8 +193,41 @@ export default function SetupReview({ record, active, disabled, onRecordTrade, o
   const full = useFullSetupScore(record, active && Boolean(evaluation))
   const chartSnapshot = useMemo(() => setupChartSnapshot(snapshot, false, full.data ?? null), [snapshot, full.data])
   const fullRef = useRef(null)
-  function showFullEvidence() {
-    const details = fullRef.current
+  const rangeRef = useRef(null)
+  const startButton = useRef(null)
+  const preference = `setupRangeStart:${record.id}`
+  const [origin, setOrigin] = useState(() => {
+    try { return localStorage.getItem(preference) } catch { return null }
+  })
+  const [rangeMode, setRangeMode] = useState('closed')
+  const picking = rangeMode === 'pick' || rangeMode === 'invalid'
+  const candles = full.data?.candles ?? evaluation?.candles
+  const summaries = full.data?.range_scores ?? record.range_scores
+  const range = setupRange(candles, summaries, origin)
+  const loadingScores = !full.data && !full.error
+  const lastRange = completed[0]?.score_context?.custom
+  const changedRange = lastRange && range && lastRange.start !== range.start
+  const assessmentProps = { catalog: snapshot.catalog, priorSession: snapshot.prior_session_context }
+  function changeOrigin(time) {
+    setOrigin(time)
+    setRangeMode('edit')
+    try { localStorage.setItem(preference, time) } catch { /* Keep this selection for the current visit. */ }
+  }
+  function pickOrigin(time) {
+    const candle = candles.find(row => chartTime(row.open_time) === time)
+    if (!candle) {
+      setRangeMode('invalid')
+      return false
+    }
+    changeOrigin(candle.open_time)
+    return true
+  }
+  function closeRange() {
+    setRangeMode('closed')
+    startButton.current?.focus({ preventScroll: true })
+  }
+  function showEvidence(ref) {
+    const details = ref.current
     if (!details) return
     details.open = true
     details.querySelector('summary').focus({ preventScroll: true })
@@ -164,38 +240,51 @@ export default function SetupReview({ record, active, disabled, onRecordTrade, o
   const zoneHistory = {
     zones, selectedZone, detailsRef, onZoneChange: setZoneId, allSelected: zoneId === 'all',
   }
-  const breakdownRef = useRef(null)
-  function showEvidence() {
-    breakdownRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    breakdownRef.current?.focus({ preventScroll: true })
-  }
 
   return <>
     <SetupOverview record={record} disabled={disabled} onRecordTrade={onRecordTrade} onDelete={onDelete}
       onEdit={onEdit} onOpenVersion={onOpenVersion} archived={archived} />
     <div className="se-review-grid">
       {evaluation && <div className="se-scores">
-        <SetupScore title="Full setup score" score={full.data?.summary} full={full} onEvidence={showFullEvidence} />
-        <SetupScore title="Latest closed H4" score={evaluation.candles?.at(-1)} onEvidence={showEvidence} />
+        <SetupScore title="Full setup score" score={full.data?.summary} full={full} onEvidence={() => showEvidence(fullRef)} />
+        <SetupScore title="Custom range score" score={range?.summary} onEvidence={() => showEvidence(rangeRef)}>
+          {range && <button type="button" className="se-range-start" ref={startButton}
+            aria-expanded={rangeMode !== 'closed'} onClick={() => rangeMode === 'closed' ? setRangeMode('edit') : closeRange()}>
+            Start · {rangeLabel(range.start)} ET <span aria-hidden="true">{rangeMode === 'closed' ? '▾' : '▴'}</span>
+          </button>}
+        </SetupScore>
       </div>}
       {selectedZone && <ZoneHistoryCard {...zoneHistory} />}
       <section className="se-card se-ai" aria-label="AI setup assessment">
         <div className="se-row"><h3>AI setup assessment</h3>
-          {!archived && <button type="button" className="se-primary" disabled={disabled} onClick={onEvaluate}>{latest ? 'Request another assessment' : 'Generate AI assessment'}</button>}</div>
+          {!archived && <button type="button" className="se-primary" disabled={disabled || loadingScores || !range}
+            onClick={() => onEvaluate(range.start, full.data?.reconstruction_key)}>
+            {latest ? 'Request another assessment' : 'Generate AI assessment'}
+          </button>}</div>
         <p className="se-help">{archived
           ? latest ? 'Assessments for this earlier version.' : 'No assessment was requested for this version.'
-          : 'Uses the saved session scores and setup evidence. The full setup average is separate.'}</p>
+          : loadingScores ? 'Loading score history…'
+          : full.error ? 'Full setup unavailable. Only saved session candles can be assessed.'
+          : 'Reviews the full setup, custom range, session and latest H4 alongside the setup evidence.'}</p>
+        {changedRange && !loadingScores && <p className="se-range-notice" role="status">
+          The latest assessment used a different start · {rangeLabel(lastRange.start)} ET.
+          {summaries[lastRange.start] && <button type="button" onClick={() => changeOrigin(lastRange.start)}>Use saved start</button>}
+        </p>}
         {latest?.status === 'failed' && <p className="se-error" role="alert">{latest.error_message}</p>}
         {latest?.status === 'pending' && <p className="se-notice">An assessment is pending. <button type="button" disabled={disabled} onClick={onCheckStatus}>Check status</button> If interrupted, a new attempt is available after five minutes.</p>}
         {completed.length > 0 && <div className="se-ai-reviews" role="region" aria-label="Saved AI assessments" tabIndex={0}>
-          <Assessment key={completed[0].id} attempt={completed[0]} catalog={snapshot.catalog} />
-          {completed.length > 1 && <details><summary>Earlier assessments ({completed.length - 1})</summary>{completed.slice(1).map(item => <Assessment key={item.id} attempt={item} catalog={snapshot.catalog} />)}</details>}
+          <Assessment key={completed[0].id} attempt={completed[0]} {...assessmentProps} />
+          {completed.length > 1 && <details><summary>Earlier assessments ({completed.length - 1})</summary>{completed.slice(1).map(item => <Assessment key={item.id} attempt={item} {...assessmentProps} />)}</details>}
         </div>}
       </section>
     </div>
+    {range && rangeMode !== 'closed' && <SetupRangeControls range={range} candles={candles} onChange={changeOrigin}
+      onClose={closeRange} picking={picking} onTogglePick={() => setRangeMode(picking ? 'edit' : 'pick')}
+      invalidPick={rangeMode === 'invalid'} />}
     {active && <div className="se-market"><MarketReview includeAfter showPriceSummary={false} snapshot={chartSnapshot}
-      evaluation={evaluation} zoneHistory={zoneHistory} breakdownRef={breakdownRef}>
-      <SetupDetails snapshot={snapshot} full={full} fullRef={fullRef} />
+      evaluation={evaluation} zoneHistory={zoneHistory} onPickRangeStart={picking ? pickOrigin : undefined}
+      rangeStart={range && (rangeMode !== 'closed' || range.candles.length > 1) ? chartTime(range.start) : null}>
+      <SetupDetails snapshot={snapshot} full={full} fullRef={fullRef} range={range} rangeRef={rangeRef} />
     </MarketReview></div>}
   </>
 }

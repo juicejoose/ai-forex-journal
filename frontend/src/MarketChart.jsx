@@ -76,7 +76,7 @@ function SelectedCandle({ row, hasEvaluation, tradeTimeline, entryChart }) {
   </div>
 }
 
-export default function MarketChart({ snapshot, evaluation, guideRuleSet, selectedTime, onSelect, zoneOverlay, allZones, showZoneCloses = false, showZonePatterns = false, frozen = false, draftZones, drawing, onDrawingPoint, tradeTimeline = false, controlsAbovePlot = tradeTimeline, priceLevels, entryPosition, exitPosition, compactMarkers = false, calendar }) {
+export default function MarketChart({ snapshot, evaluation, guideRuleSet, selectedTime, onSelect, rangeStart, zoneOverlay, allZones, showZoneCloses = false, showZonePatterns = false, frozen = false, draftZones, drawing, onDrawingPoint, tradeTimeline = false, controlsAbovePlot = tradeTimeline, priceLevels, entryPosition, exitPosition, compactMarkers = false, calendar }) {
   const id = useId()
   const hostRef = useRef(null)
   const shadeRef = useRef(null)
@@ -279,7 +279,11 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     if (!api || !selected) return
     const first = model.rows[model.startIndex]
     const markers = tradeTimeline ? tradeTimelineMarkers(snapshot, model.rows) : first ? [{ time: first.time, position: 'belowBar', shape: 'circle', color: colors.ma, text: `${period} start` }] : []
-    markers.push({ time: selected.time, position: 'aboveBar', shape: 'arrowDown', color: colors.ma, text: compactMarkers ? '' : selected.score?.candle_id ?? 'Selected' })
+    if (rangeStart != null && rangeStart !== selected.time) {
+      markers.push({ time: rangeStart, position: 'aboveBar', shape: 'arrowDown', color: colors.ema, text: 'Range start' })
+    }
+    markers.push({ time: selected.time, position: 'aboveBar', shape: 'arrowDown', color: colors.ma,
+      text: selected.time === rangeStart ? 'Range start' : compactMarkers ? '' : selected.score?.candle_id ?? 'Selected' })
     if (entryOpen != null) markers.push({ time: entryOpen, position: 'belowBar', shape: 'arrowUp',
       color: colors.ema, text: compactMarkers ? 'Entry' : `Entry ${chartTick(entryAt, 3)}` })
     if (exitOpen != null) markers.push({ time: exitOpen, position: 'aboveBar', shape: 'arrowDown',
@@ -297,7 +301,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       api.chart.timeScale().setVisibleLogicalRange({ from: selectedIndex - span / 2, to: selectedIndex + span / 2 })
     }
     api.lastSelection = selected.time
-  }, [selected, selectedIndex, model, identity, period, zoneOverlay, combined, showZoneCloses, showZonePatterns, tradeTimeline, snapshot, formingRow, entryOpen, entryAt, exitOpen, compactMarkers, calendarMarkers])
+  }, [selected, selectedIndex, rangeStart, model, identity, period, zoneOverlay, combined, showZoneCloses, showZonePatterns, tradeTimeline, snapshot, formingRow, entryOpen, entryAt, exitOpen, compactMarkers, calendarMarkers])
 
   useEffect(() => {
     const api = apiRef.current

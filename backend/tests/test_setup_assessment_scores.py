@@ -1,0 +1,157 @@
+"""Assessment score windows are frozen on reservation and independent of later selections."""
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import sqlite3
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+import database
+from market import data as md
+from setups import ai, scores, storage
+from tests.test_setup_evaluator import ENVIRONMENT, inputs, main, range_payload, snapshot, valid_assessment
+
+
+class AssessmentScoreTests(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(database, 'DB_PATH', Path(directory) / 'test.db'))
+        self.enterContext(patch.dict(os.environ, ENVIRONMENT, clear=True))
+        self.client = self.enterContext(TestClient(main.app))
+        self.provider = self.enterContext(patch.object(main.client.responses, 'create', side_effect=self.respond))
+        with patch.object(md, '_fetch_candles', return_value=range_payload()):
+            response = self.client.post('/setup-snapshots', json=inputs(direction='short'))
+        self.assertEqual(response.status_code, 201)
+        self.record = response.json()
+        self.snap = self.record['snapshot']
+        self.rows = self.snap['full_setup_score']['candles']
+        self.url = '/setup-snapshots/' + self.record['id']
+        self.market = self.enterContext(patch.object(md, '_fetch_candles', side_effect=AssertionError('Unexpected refresh')))
+
+    def respond(self, **kwargs):
+        payload = json.loads(kwargs['input'])
+        answer = valid_assessment(self.snap)
+        for fact in payload['facts']:
+            if 'score_window' in fact['evidence']:
+                key = 'supporting_facts' if fact['role'] == 'supports' else 'conflicting_facts'
+                answer[key].append(fact['id'])
+        return SimpleNamespace(status='completed', model='offline', id='offline', output_text=json.dumps(answer))
+
+    def evaluate(self, body):
+        return self.client.post(self.url + '/evaluate', json=body)
+
+    def test_assessment_uses_server_scores_and_persists_each_selection(self):
+        start = self.rows[-17]['open_time']
+        request = {'request_id': str(uuid4()), 'range_start': start}
+        first = self.evaluate(request).json()
+        self.assertEqual(first['status'], 'completed', first)
+        window = first['score_context']
+        model = json.loads(self.provider.call_args.kwargs['input'])
+        self.assertEqual(model['score_windows'], {k: v for k, v in window.items() if k != 'facts'})
+        self.assertEqual(model['facts'], self.snap['catalog']['facts'] + window['facts'])
+        self.assertEqual(model['conditions'], self.snap['catalog']['conditions'])
+        self.assertEqual(model['observations'], self.snap['entry']['observations'])
+        for name in ('source_candles', 'range_scores', 'full_setup_score', 'market_data'):
+            self.assertNotIn(name, model)
+        self.assertEqual(window['custom']['start'], start)
+        for scope, index in [('full', 0), ('custom', -17), ('session', 160), ('latest', -1)]:
+            actual = window[scope]
+            self.assertEqual(actual['end'], self.snap['data_through'])
+            expected = self.record['range_scores'][self.rows[index]['open_time']]
+            self.assertEqual({k: actual[k] for k in expected}, expected)
+            self.assertEqual(actual['relation'], 'conflicts')  # Short proposal, bullish scores.
+        self.assertIn('score_full', first['result']['conflicting_facts'])
+        self.assertIn('score_custom', first['result']['conflicting_facts'])
+        self.assertEqual(self.evaluate(request).json(), first)
+        self.assertEqual(self.evaluate({**request, 'range_start': self.rows[-1]['open_time']}).status_code, 409)
+        self.provider.assert_called_once()
+        second = self.evaluate({'request_id': str(uuid4()), 'range_start': self.rows[-1]['open_time']}).json()
+        self.assertEqual(second['status'], 'completed')
+        self.assertEqual(second['score_context']['custom'], second['score_context']['latest'])
+        self.assertEqual([f['id'] for f in second['score_context']['facts']], ['score_full'])
+        storage.init_setup_db()
+        reopened = self.client.get(self.url).json()
+        self.assertEqual(reopened['evaluations'], [second, first])
+        self.assertEqual(reopened['snapshot'], self.snap)
+        self.market.assert_not_called()
+
+    def test_invalid_selection_and_browser_supplied_scores_never_reach_ai(self):
+        for entry in [{'range_start': self.snap['data_through']}, {'range_start': '2026-10-23T08:30:00Z'},
+                      {'range_start': '2026-10-23T05:00:00'}, {'range_start': self.snap['score_warmup'][0]['open_time']},
+                      {'range_start': '2099-02-01T01:00:00Z'}, {'score_context': {}}, {'net_score': 5}]:
+            with self.subTest(entry=entry):
+                response = self.evaluate({'request_id':str(uuid4()), **entry})
+                self.assertEqual(response.status_code, 422, response.text)
+        self.provider.assert_not_called()
+        self.assertEqual(storage.list_evaluations(self.record['id']), [])
+
+    def test_duplicate_windows_share_facts_and_bad_comparisons_are_rejected(self):
+        first = self.rows[0]['open_time']
+        context = scores.assessment_context(self.snap, datetime.fromisoformat(first))
+        context['facts'] = ai.score_facts(context)
+        self.assertEqual(context['full'], context['custom'])
+        self.assertEqual(len(context['facts']), 1)
+        merged = ai.assessment_snapshot(self.snap, context)
+        output = json.loads(self.respond(input=json.dumps(ai.ai_input(merged))).output_text)
+        self.assertEqual(ai.parse_assessment(json.dumps(output), merged), output)
+        for change in ({'score_comparison': 'Net rose to +4.'}, {'score_comparison': 'Buy now.'},
+                       {'conflicting_facts': valid_assessment(self.snap)['conflicting_facts']},
+                       {'supporting_facts': ['score_full']}, {'score_comparison': ''}):
+            with self.subTest(change=change), self.assertRaises(ai.InvalidJournalEvidence):
+                ai.parse_assessment(json.dumps({**output, **change}), merged)
+
+    def test_attempt_freezes_range_before_provider_failure(self):
+        start = self.rows[15]['open_time']
+        def inspect(**_):
+            pending = storage.list_evaluations(self.record['id'])[0]
+            self.assertEqual(pending['status'], 'pending')
+            self.assertEqual(pending['score_context']['custom']['start'], start)
+            with self.assertRaises(sqlite3.IntegrityError), database.get_connection(write=True) as con:
+                con.execute("UPDATE setup_evaluations SET score_context_json='{}'")
+            return SimpleNamespace(status='incomplete')
+        self.provider.side_effect = inspect
+        attempt = self.evaluate({'request_id': str(uuid4()), 'range_start': start}).json()
+        self.assertEqual(attempt['status'], 'failed')
+        self.assertIn('evidence checks', attempt['error_message'])
+        self.assertEqual(attempt['score_context']['custom']['start'], start)
+
+    def test_legacy_reconstruction_is_checked_and_retry_reuses_frozen_result(self):
+        self.market.side_effect = None
+        self.market.return_value = range_payload()
+        self.snap = snapshot()
+        original = storage.store_snapshot(uuid4(), {}, self.snap)
+        self.url = '/setup-snapshots/' + original['id']
+        history = self.client.get(self.url + '/full-score').json()
+        body = {'request_id': str(uuid4()), 'range_start': history['candles'][7]['open_time'],
+                'reconstruction_key': history['reconstruction_key']}
+        self.assertEqual(self.evaluate({**body, 'reconstruction_key': '0'*64}).status_code, 409)
+        self.provider.assert_not_called()
+        attempt = self.evaluate(body).json()
+        self.assertEqual(attempt['status'], 'completed', attempt)
+        self.assertEqual(attempt['score_context']['source'], 'reconstructed')
+        self.market.side_effect = AssertionError('Do not reconstruct a retry')
+        self.assertEqual(self.evaluate(body).json(), attempt)
+        self.assertEqual(self.evaluate({**body, 'reconstruction_key': '0'*64}).status_code, 409)
+        self.provider.assert_called_once()
+        self.assertEqual(storage.fetch_snapshot(original['id']), original)
+
+    def test_migration_does_not_assign_today_selection_to_an_old_assessment(self):
+        attempt, _ = storage.begin_evaluation(self.record['id'], uuid4(), 'offline', 'old')
+        old = valid_assessment(self.snap)
+        old.pop('score_comparison')
+        storage.finish_evaluation(attempt['id'], result=old)
+        with database.get_connection(write=True) as con:
+            con.execute('DROP TRIGGER setup_evaluation_scores_fixed')
+            con.execute('ALTER TABLE setup_evaluations DROP COLUMN score_context_json')
+            con.execute('DELETE FROM setup_schema_migrations WHERE version=5')
+        storage.init_setup_db()
+        storage.init_setup_db()
+        prior = self.client.get(self.url).json()['evaluations'][0]
+        self.assertIsNone(prior['score_context'])
+        self.assertEqual(prior['result'], old)

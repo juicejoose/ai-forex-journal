@@ -50,6 +50,38 @@ class SetupScoreTests(unittest.TestCase):
                 with patch.object(md, '_fetch_candles', side_effect=AssertionError('Unexpected OANDA request')):
                     self.assertEqual(scores.calculate(saved)[0], full)
 
+    def test_every_origin_includes_its_own_score_until_the_same_last_close(self):
+        saved = capture(range_payload())
+        full = saved['full_setup_score']
+        rows = full['candles']
+        with patch.object(md, '_fetch_candles', side_effect=AssertionError('Unexpected OANDA request')):
+            ranges = scores.range_scores(rows)
+        self.assertEqual(len(ranges), len(rows))
+        for i, row in enumerate(rows):
+            summary = ranges[row['open_time']]
+            self.assertEqual(summary['candle_count'], len(rows) - i)
+            for metric in ('bullish_points', 'bearish_points', 'net_score'):
+                self.assertAlmostEqual(summary[metric], sum(r[metric] for r in rows[i:]) / (len(rows) - i))
+        for index, expected in [(0, full['summary']), (160, saved['rule_evaluation']['summary']), (-1, rows[-1])]:
+            actual = ranges[rows[index]['open_time']]
+            for field in ('net_score', 'bullish_points', 'bearish_points', 'direction'):
+                self.assertEqual(actual[field], expected[field])
+
+    def test_unavailable_bar_only_blocks_ranges_that_include_it(self):
+        def bar(key, bull, bear, direction):
+            return dict(open_time=key, bullish_points=bull, bearish_points=bear, direction=direction)
+        result = scores.range_scores([
+            bar('A', 5, 0, 'bullish'), bar('B', None, None, 'insufficient_data'),
+            bar('C', 1.5, 0, 'bullish'), bar('D', 0, 1.5, 'bearish'), bar('E', 0, 0, 'neutral'),
+        ])
+        for key in ('A', 'B'):
+            self.assertIsNone(result[key]['net_score'])
+            self.assertFalse(result[key]['complete'])
+        self.assertEqual(result['C']['direction'], 'mixed')
+        self.assertEqual(result['C']['bullish_points'], 0.5)
+        self.assertEqual(result['D']['net_score'], -0.75)
+        self.assertEqual(result['E']['direction'], 'neutral')
+
     def test_future_forming_and_older_unscored_bars_cannot_change_the_result(self):
         raw = range_payload()
         expected = capture(raw)['full_setup_score']
@@ -101,6 +133,8 @@ class SetupScoreApiTests(unittest.TestCase):
         with patch.object(md, '_fetch_candles', side_effect=AssertionError('Unexpected refresh')):
             saved = self.client.post('/setup-snapshots', json=inputs(preview_id=preview['id'])).json()
             self.assertEqual(saved['snapshot']['full_setup_score'], full)
+            self.assertNotIn('range_scores', saved['snapshot'])
+            self.assertEqual(saved['range_scores'], scores.range_scores(full['candles']))
             url = '/setup-snapshots/' + saved['id']
             self.assertEqual(self.client.get(url + '/full-score').json(), full)
             self.assertEqual(self.client.get(url).json()['snapshot']['full_setup_score'], full)
@@ -108,6 +142,7 @@ class SetupScoreApiTests(unittest.TestCase):
             updated = self.client.post(url + '/revisions', json=edit)
             self.assertEqual(updated.status_code, 201, updated.text)
             self.assertEqual(updated.json()['snapshot']['full_setup_score'], full)
+            self.assertEqual(updated.json()['range_scores'], self.client.get(url).json()['range_scores'])
 
     def test_legacy_reconstruction_only_fetches_older_seeds_and_leaves_snapshot_intact(self):
         original = snapshot()
@@ -124,6 +159,8 @@ class SetupScoreApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         data = response.json()
         self.assertEqual(len(data.pop('preceding')), 160)
+        self.assertEqual(data.pop('range_scores'), scores.range_scores(data['candles']))
+        self.assertEqual(data.pop('reconstruction_key'), scores.reconstruction_key(data))
         self.assertEqual(data, capture(range_payload())['full_setup_score'])
         with patch.object(md, '_fetch_candles', side_effect=md.MarketDataError('Offline', 503)):
             self.assertEqual(self.client.get(path).status_code, 503)

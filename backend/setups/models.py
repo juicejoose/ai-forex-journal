@@ -79,3 +79,5 @@ class SetupInput(SetupPreviewInput, SetupEditInput):
 class SetupEvaluateInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     request_id: UUID
+    range_start: AwareDatetime | None = None
+    reconstruction_key: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")

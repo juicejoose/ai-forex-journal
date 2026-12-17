@@ -3,6 +3,7 @@ import { API } from './api.js'
 import { setupRequest, setupEditForm, setupEditRequest, setupTime, setupZoneOrigin, previewRequest, setupPageOffset, clearCopiedEntry } from './setupEvaluation.js'
 import ZoneCard, { ZoneRow } from './ZoneCard.jsx'
 import SetupChartEditor from './SetupChartEditor.jsx'
+import { assessmentRequest } from './setupRange.js'
 import { TradePlanFields } from './SetupTradePlan.jsx'
 import DeleteSetupDialog from './DeleteSetupDialog.jsx'
 import './SetupEvaluator.css'
@@ -257,13 +258,13 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
     } catch (err) { setDeleteError(err.message) }
     finally { setBusy('') }
   }
-  async function evaluate() {
-    if (busy || !record) return
+  async function evaluate(rangeStart, reconstructionKey) {
+    if (busy || !record || !rangeStart) return
     setError('')
     setBusy('Generating an assessment from this saved snapshot…')
-    aiRequest.current ??= crypto.randomUUID()
+    aiRequest.current = assessmentRequest(aiRequest.current, rangeStart, reconstructionKey)
     try {
-      const attempt = await request(`/setup-snapshots/${record.id}/evaluate`, { request_id: aiRequest.current })
+      const attempt = await request(`/setup-snapshots/${record.id}/evaluate`, aiRequest.current)
       setRecord(current => ({ ...current, evaluations: [attempt, ...current.evaluations.filter(item => item.id !== attempt.id)] }))
       // A network retry reuses the request ID. A completed/failed attempt permits a deliberate new review.
       if (attempt.status !== 'pending') aiRequest.current = null

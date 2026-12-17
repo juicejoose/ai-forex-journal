@@ -94,6 +94,24 @@
 .se-score strong { font-size: .95rem; font-variant-numeric: tabular-nums; color: var(--text-h); }
 .se-score p { margin: .2rem 0; font-size: .65rem; }
 .se-score small { font-size: .6rem; }
+.se-score .se-range-start { padding: .18rem .4rem; margin-top: .2rem; color: var(--text-h); }
+.se-range-controls { display: flex; align-items: end; flex-wrap: wrap; gap: .5rem .85rem; font-size: .65rem; }
+.se-range-controls label, .se-range-end { display: grid; gap: .2rem; }
+.se-range-controls select, .se-range-controls button, .se-range-end strong {
+  min-height: 2.15rem; padding: .25rem .55rem; font: inherit; font-size: .7rem; color: var(--text-h);
+}
+.se-range-controls select { background: var(--bg); border: 1px solid var(--border); border-radius: 7px; }
+.se-range-end strong { display: flex; align-items: center; padding-inline: 0; font-weight: 500; }
+.se-range-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-left: auto; }
+.se-range-actions [aria-pressed="true"], .se-range-start[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-bg); }
+.se-range-controls p { flex-basis: 100%; margin: 0; }
+@container setup-review (max-width: 32rem) {
+  .se-range-controls label { flex: 1; }
+  .se-range-actions { margin-left: 0; }
+  .se-range-controls button, .se-range-controls select { min-height: 44px; }
+  .se-range-end { display: flex; align-items: baseline; gap: .35rem; flex-wrap: wrap; }
+  .se-range-end strong { min-height: 0; }
+}
 .se-details { padding: .15rem .85rem; font-size: .72rem; }
 .se-details > details + details { border-top: 1px solid var(--border); }
 .se-details > details > summary { color: var(--text-h); min-height: 44px; padding: .65rem 0; }
@@ -107,6 +125,7 @@
 .se-ai:only-child { grid-column: 1 / -1; }
 .se-ai > .se-row { gap: .35rem; margin-bottom: .2rem; }
 .se-ai-reviews { max-height: 11rem; overflow-y: auto; padding-right: .5rem; margin-top: .35rem; border-top: 1px solid var(--border); }
+.se-ai-reviews:has(.se-assessment-scores[open]) { max-height: min(15rem, 55vh); }
 .se-ai-reviews:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .se-market { min-width: 0; }
 .se-market .market-chart { margin-top: 0; }
@@ -116,6 +135,15 @@
 .se-observations p { white-space: pre-wrap; margin-top: .65rem; }
 .setup-evaluator summary { cursor: pointer; min-height: 32px; padding: .3rem 0; }
 .se-assessment { padding: .4rem 0; }
+.se-assessment-scores, .se-range-notice { font-size: .65rem; margin: .3rem 0; }
+.se-range-notice { color: var(--text-h); }
+.se-range-notice button { font-size: inherit; margin-left: .4rem; min-height: 32px; padding: .15rem .4rem; }
+.se-assessment-scores summary { color: var(--text-h); font-weight: 500; }
+.se-assessment-scores p, .se-assessment .se-evidence-group p { margin: .25rem 0; }
+.se-assessment-scores table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.se-assessment-scores :is(td, th) { padding: .25rem .15rem; text-align: left; border-bottom: 1px solid var(--border); }
+.se-assessment-scores :is(td, th):last-child { text-align: right; white-space: nowrap; }
+.se-assessment-scores th { font-weight: 500; color: var(--text-h); }
 .se-verdict { color: var(--text-h); border: 1px solid var(--border); background: var(--social-bg); border-radius: 6px; padding: .25rem .65rem; font-size: .8rem; }
 .se-supported, .se-full-score .trade-positive { color: #18714d; }
 .se-contradicted, .se-full-score .trade-negative { color: #ae3447; }
@@ -171,6 +199,7 @@
   .se-score { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); column-gap: .6rem; }
   .se-score .se-row { grid-row: 1 / span 3; flex-direction: column; align-items: flex-start; justify-content: center; margin: 0; }
   .se-score > :not(.se-row) { grid-column: 2; margin-block: 0; }
+  .se-score > .se-range-start { grid-column: 1 / -1; margin-top: .35rem; }
 }
 @media (max-width: 1100px) {
   .se-results { scroll-margin-top: 4.5rem; }
