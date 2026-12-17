@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {eventsByCandle,validCalendar} from '../src/tradeEvents.js'
+import {eventsByCandle,setupCalendar,validCalendar} from '../src/tradeEvents.js'
 const event = {at:'2026-12-09T19:00:00Z',currency:'USD',title:'FOMC rate decision',url:'https://www.federalreserve.gov/calendar'}
 const conference = {...event,title:'FOMC press conference',at:'2026-12-09T19:30:00Z'}
 const data = {as_of:'2026-12-09T18:50:00Z',until:'2026-12-16T18:50:00Z',upcoming:[event,conference],recent:[],
@@ -23,4 +23,33 @@ test('events share their actual H4 candle including the forming candle and never
   const events=eventsByCandle({...data,upcoming:[event,conference,outside]},[row])
   assert.deepEqual([...events],[[time,[event,conference]]])
   assert.equal(eventsByCandle(null,[row]).size,0)
+})
+
+test('setups use frozen coverage first and archived data only for records without a saved calendar', () => {
+  const snapshot = {cutoff_at:data.as_of}
+  const legacy = {snapshot,archived_calendar:data}
+  assert.deepEqual(setupCalendar(legacy), {cutoff:Date.parse(data.as_of)/1000,archived:true,data})
+  assert.equal(setupCalendar({snapshot}).data, null)
+  assert.equal(setupCalendar({...legacy,snapshot:{...snapshot,economic_calendar:null}}).data, null)
+  const frozen = setupCalendar({snapshot:{...snapshot,economic_calendar:data}})
+  assert.equal(frozen.archived,false)
+  assert.equal(frozen.data,data)
+  const time = Date.parse('2026-12-09T18:00Z')/1000
+  assert.deepEqual(eventsByCandle(frozen.data,[{time,candle:{close_time:'2026-12-09T22:00Z'}}]).get(time),
+    [event,conference])
+})
+
+test('setup charts reject a mismatched cutoff, new observations, unsafe links and later results', () => {
+  const view = overrides => setupCalendar({snapshot:{cutoff_at:data.as_of,economic_calendar:{...data,...overrides}}})
+  const earlier = '2026-12-09T16:00:00Z'
+  const reported = {...event,at:earlier,release:{...event,at:earlier,observed_at:data.as_of}}
+  assert.equal(view({recent:[reported]}).data.recent[0],reported)
+  for (const invalid of [
+    {as_of:event.at},
+    {sources:[{...data.sources[0],checked_at:event.at}]},
+    {recent:[{...reported,release:{...reported.release,observed_at:event.at}}]},
+    {recent:[{...reported,release:{...reported.release,at:event.at}}]},
+    {upcoming:[{...event,url:'https://example.org/'}]},
+    {upcoming:[{...event,release:event}]},
+  ]) assert.equal(view(invalid).data,null)
 })

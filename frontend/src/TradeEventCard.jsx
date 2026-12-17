@@ -8,16 +8,21 @@ function EventTable({events}) {
 }
 
 export default function TradeEventCard({calendar}) {
-  const {data,error} = calendar
+  const {data,error,cutoff,archived} = calendar
   const sources = data?.sources.filter(s=>s.scope === 'schedule' && s.in_window) ?? []
   const allAvailable = sources.length > 0 && sources.every(s=>s.status === 'current')
   const checks = sources.map(s=>chartTime(s.checked_at)).filter(Number.isFinite)
   const gaps = sources.filter(s=>s.status !== 'current')
   const events = data?.upcoming ?? []
   return <section className="trade-event-card" aria-label="Upcoming economic events">
-    <h4>Upcoming events</h4><p className="trade-help">Next 7 days · Fed, ECB &amp; BLS</p>
+    <h4>Upcoming events{cutoff != null && <span>Fed · ECB · BLS</span>}</h4>
+    {cutoff != null
+      ? <p className="trade-help">7 days from {chartStamp(cutoff)}{archived && data && ' · Archived schedule'}</p>
+      : <p className="trade-help">Next 7 days · Fed, ECB &amp; BLS</p>}
     {error && <p role="status">{error} {data && 'Showing the last calendar received.'}</p>}
-    {!data && !error && <p role="status">Loading calendar…</p>}
+    {!data && !error && <p role="status">{cutoff != null
+      ? 'No calendar records were available at this cutoff. Upcoming events are unknown.'
+      : 'Loading calendar…'}</p>}
     {events.length > 0 && <EventTable events={events} />}
     {data && !events.length && <p>{allAvailable && !error ? 'No events scheduled in the next 7 days.' : 'No upcoming events in the available data.'}</p>}
     {data?.recent?.length > 0 && <details><summary>Past 7 days · scheduled events ({data.recent.length})</summary>

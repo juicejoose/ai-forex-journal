@@ -9,7 +9,7 @@ from market.zone_history import history_summary, history_description
 from market.zone_patterns import pattern_summary, pattern_description
 from setups.trade_plan import trade_plan_description
 
-PROMPT_VERSION = "setup_review_v6_score_windows"
+PROMPT_VERSION = "setup_review_v7_economic_calendar"
 
 
 class SetupAssessment(StrictModel):
@@ -120,7 +120,17 @@ and from the user's actual execution price. Do not substitute one for another.
 watch_conditions and invalidation_conditions may select only existing IDs of
 the matching kind. These are possible future checks, never events already seen,
 mandatory trading rules or instructions to enter/exit. No invented levels.
-No news, lower-timeframe events, volume claims, future candles or outcomes.
+Use the economic_calendar fact only as timing context. Include its ID in
+context_facts when supplied. Mention relevant upcoming event risk briefly in
+the explanation, separately from technical support or conflict. Never use
+events to determine the verdict, points, direction or invalidation conditions.
+The calendar is relative to cutoff_at, even on later reviews. Scheduled times
+do not establish that an event occurred. Only a supplied release can establish
+publication or a supplied result. CPI is schedule only. Never infer a forecast,
+surprise, market reaction, causation or later outcome. An archived calendar
+uses records available by the cutoff. Missing or stale coverage limits claims.
+If the fact is absent, timing is unknown. Never invent news or infer a clear
+calendar. No external news, lower-timeframe events, volume claims or future candles.
 Historical mode is a reconstruction using zones entered afterward; never call
 it a contemporaneous pre-trade record or proof of what the user knew then.
 
@@ -249,6 +259,21 @@ def score_facts(context):
     return facts
 
 
+def calendar_fact(calendar, *, archived):
+    """Reserve the exact event evidence with the assessment, including older reconstructions."""
+    label = "Archived calendar" if archived else "Saved calendar"
+    upcoming = calendar["upcoming"]
+    if upcoming:
+        detail = "The next seven days include " + ", ".join(event["title"] for event in upcoming) + "."
+    else:
+        detail = "No upcoming events listed in the available seven-day schedule."
+    if any(s["scope"] == "schedule" and s["in_window"] and s["status"] != "current"
+           for s in calendar["sources"]):
+        detail += " Schedule coverage is limited."
+    return {"id": "setup_calendar", "role": "context", "text": f"{label} at cutoff. {detail}",
+            "evidence": {"economic_calendar": calendar, "archived": archived}}
+
+
 def assessment_snapshot(snapshot, context):
     """Use the same attempt-specific catalog for the prompt and response checks."""
     catalog = snapshot["catalog"]
@@ -293,9 +318,10 @@ def parse_assessment(raw, snapshot):
         window_ids = {f["id"] for f in facts.values() if "score_window" in f["evidence"]}
         if not window_ids.issubset(parsed.supporting_facts + parsed.conflicting_facts):
             raise ValueError("Directional score evidence must be acknowledged")
-        required_context = {f["id"] for f in facts.values() if any(key in f["evidence"] for key in ("zone", "reference", "trade_plan"))}
+        required_context = {f["id"] for f in facts.values()
+                            if any(key in f["evidence"] for key in ("zone", "reference", "trade_plan", "economic_calendar"))}
         if not required_context.issubset(parsed.context_facts):
-            raise ValueError("Price, supplied zones and any trade plan must be acknowledged")
+            raise ValueError("Price, supplied zones, trade plan and calendar must be acknowledged")
         if parsed.assessment in ("supported", "mixed") and not parsed.supporting_facts:
             raise ValueError("Support needs evidence")
         if parsed.assessment in ("contradicted", "mixed") and not parsed.conflicting_facts:

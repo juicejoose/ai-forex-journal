@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import MarketReview from './MarketReview.jsx'
+import TradeEventCard from './TradeEventCard.jsx'
+import { setupCalendar } from './tradeEvents.js'
 import TradeCandleScoreTable from './TradeCandleScoreTable.jsx'
 import useFullSetupScore from './useFullSetupScore.js'
 import SetupRangeControls from './SetupRangeControls.jsx'
@@ -61,7 +63,7 @@ function Assessment({ attempt, catalog, priorSession }) {
       <EvidenceList title="Supporting evidence" ids={result.supporting_facts} items={facts} />
       <EvidenceList title="Conflicting evidence" ids={result.conflicting_facts} items={facts} />
     </div>
-    <EvidenceList title="Price and setup context" ids={result.context_facts} items={catalog.facts} />
+    <EvidenceList title="Price and setup context" ids={result.context_facts} items={facts} />
     <EvidenceList title="Conditions to monitor" ids={result.watch_conditions} items={catalog.conditions} />
     <EvidenceList title="Possible invalidation scenarios" ids={result.invalidation_conditions} items={catalog.conditions} />
     <details className="se-help"><summary>Assessment record</summary>
@@ -186,6 +188,7 @@ function SetupDetails({ snapshot, full, fullRef, range, rangeRef }) {
 
 export default function SetupReview({ record, active, disabled, onRecordTrade, onDelete, onEvaluate, onCheckStatus, onEdit, onOpenVersion }) {
   const { snapshot, evaluations } = record
+  const calendar = setupCalendar(record)
   const archived = Boolean(record.versions && record.versions[0].id !== record.id)
   const latest = evaluations?.[0]
   const completed = evaluations?.filter(item => item.status === 'completed') ?? []
@@ -255,6 +258,7 @@ export default function SetupReview({ record, active, disabled, onRecordTrade, o
         </SetupScore>
       </div>}
       {selectedZone && <ZoneHistoryCard {...zoneHistory} />}
+      <TradeEventCard calendar={calendar} />
       <section className="se-card se-ai" aria-label="AI setup assessment">
         <div className="se-row"><h3>AI setup assessment</h3>
           {!archived && <button type="button" className="se-primary" disabled={disabled || loadingScores || !range}
@@ -265,7 +269,7 @@ export default function SetupReview({ record, active, disabled, onRecordTrade, o
           ? latest ? 'Assessments for this earlier version.' : 'No assessment was requested for this version.'
           : loadingScores ? 'Loading score history…'
           : full.error ? 'Full setup unavailable. Only saved session candles can be assessed.'
-          : 'Reviews the full setup, custom range, session and latest H4 alongside the setup evidence.'}</p>
+          : 'Reviews all four score windows, setup evidence and available events at the cutoff.'}</p>
         {changedRange && !loadingScores && <p className="se-range-notice" role="status">
           The latest assessment used a different start · {rangeLabel(lastRange.start)} ET.
           {summaries[lastRange.start] && <button type="button" onClick={() => changeOrigin(lastRange.start)}>Use saved start</button>}
@@ -281,7 +285,7 @@ export default function SetupReview({ record, active, disabled, onRecordTrade, o
     {range && rangeMode !== 'closed' && <SetupRangeControls range={range} candles={candles} onChange={changeOrigin}
       onClose={closeRange} picking={picking} onTogglePick={() => setRangeMode(picking ? 'edit' : 'pick')}
       invalidPick={rangeMode === 'invalid'} />}
-    {active && <div className="se-market"><MarketReview includeAfter showPriceSummary={false} snapshot={chartSnapshot}
+    {active && <div className="se-market"><MarketReview includeAfter showPriceSummary={false} snapshot={chartSnapshot} calendar={calendar.data}
       evaluation={evaluation} zoneHistory={zoneHistory} onPickRangeStart={picking ? pickOrigin : undefined}
       rangeStart={range && (rangeMode !== 'closed' || range.candles.length > 1) ? chartTime(range.start) : null}>
       <SetupDetails snapshot={snapshot} full={full} fullRef={fullRef} range={range} rangeRef={rangeRef} />

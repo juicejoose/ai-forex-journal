@@ -3,6 +3,8 @@ import { API } from './api.js'
 import { setupRequest, setupEditForm, setupEditRequest, setupTime, setupZoneOrigin, previewRequest, setupPageOffset, clearCopiedEntry } from './setupEvaluation.js'
 import ZoneCard, { ZoneRow } from './ZoneCard.jsx'
 import SetupChartEditor from './SetupChartEditor.jsx'
+import TradeEventCard from './TradeEventCard.jsx'
+import { setupCalendar } from './tradeEvents.js'
 import { assessmentRequest } from './setupRange.js'
 import { TradePlanFields } from './SetupTradePlan.jsx'
 import DeleteSetupDialog from './DeleteSetupDialog.jsx'
@@ -274,6 +276,7 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
 
   const fieldsDisabled = Boolean(busy)
   const chart = editing ? record : preview
+  const calendar = chart && setupCalendar(chart)
 
   return <section id="setup-panel" className="setup-evaluator" aria-label="Evaluate setup" hidden={!active} tabIndex={-1}>
     <header className="page-heading">
@@ -336,6 +339,10 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
               </div>
               <TradePlanFields value={form.tradePlan} direction={form.direction} assessmentMode={form.assessmentMode}
                 snapshot={chart?.snapshot} editing={editing} loading={loadingChart} onChange={edit} />
+              {calendar && <details className="se-draft-events">
+                <summary>Economic events · {calendar.data ? `${calendar.data.upcoming.length} listed in the next 7 days` : 'Calendar unavailable'}</summary>
+                <TradeEventCard calendar={calendar} />
+              </details>}
             </div>
             {(chart || loadingChart || chartError) && <div className="se-preview" ref={previewRef} aria-busy={loadingChart}>
               {loadingChart && !chart && <p role="status">Loading EUR/USD chart…</p>}
@@ -343,7 +350,7 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
                 <p className="se-error" role="alert">{chartError}{chart && ' Showing the previous chart.'}</p>
                 {!chart && <button type="button" onClick={refreshChart}>Retry chart</button>}
               </div>}
-              {chart && active && <SetupChartEditor key={chart.id} preview={chart} editing={editing} zones={form.zones} onZonesChange={zones => edit({ zones })}
+              {chart && active && <SetupChartEditor key={chart.id} preview={chart} calendar={calendar.data} editing={editing} zones={form.zones} onZonesChange={zones => edit({ zones })}
                 drawing={drawing} onDrawingChange={setDrawing} disabled={fieldsDisabled || loadingChart}
                 onRefresh={refreshChart} refreshing={loadingChart} />}
             </div>}

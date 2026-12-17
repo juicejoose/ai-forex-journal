@@ -55,7 +55,7 @@ def valid_assessment(snap):
         "score_comparison": "The session and latest close broadly agree, while the wider context remains uncertain.",
         "explanation": "The proposed direction has support, but opposing momentum and unconfirmed price action call for caution.",
         "supporting_facts": support, "conflicting_facts": conflicts,
-        "context_facts": [f["id"] for f in facts if any(key in f["evidence"] for key in ("zone", "reference", "trade_plan"))],
+        "context_facts": [f["id"] for f in facts if any(key in f["evidence"] for key in ("zone", "reference", "trade_plan", "economic_calendar"))],
         "watch_conditions": [c["id"] for c in snap["catalog"]["conditions"] if c["kind"] == "watch"][:2],
         "invalidation_conditions": [c["id"] for c in snap["catalog"]["conditions"] if c["kind"] == "invalidation"][:1]}
 
@@ -293,7 +293,7 @@ class SetupPersistenceAndAPITests(unittest.TestCase):
         first = self.client.post(url, json=body).json()
         self.assertEqual(first["status"], "completed")
         self.assertEqual(first["provider_model"], "test-model")
-        self.assertEqual(first["prompt_version"], "setup_review_v6_score_windows")
+        self.assertEqual(first["prompt_version"], "setup_review_v7_economic_calendar")
         self.assertEqual(self.client.post(url, json=body).json(), first)
         self.provider.assert_called_once()
         args = self.provider.call_args.kwargs

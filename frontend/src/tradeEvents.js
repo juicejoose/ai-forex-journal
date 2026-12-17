@@ -11,6 +11,22 @@ export function validCalendar(value) {
     [value.recent,value.upcoming].every(list => Array.isArray(list) && list.every(validEvent))
 }
 
+// A setup always uses its original cutoff, even when the chart shows later prices.
+export function setupCalendar(record) {
+  const snapshot = record.snapshot
+  const cutoff = chartTime(snapshot.cutoff_at)
+  const archived = !Object.hasOwn(snapshot, 'economic_calendar')
+  const data = archived ? record.archived_calendar : snapshot.economic_calendar
+  const known = value => chartTime(value) !== null && chartTime(value) <= cutoff
+  const knownAtCutoff = validCalendar(data) && chartTime(data.as_of) === cutoff &&
+    data.sources.every(source => !source.checked_at || known(source.checked_at)) &&
+    data.upcoming.every(event => !event.release && chartTime(event.at) >= cutoff) &&
+    data.recent.every(event => event.release
+      ? known(event.release.at) && known(event.release.observed_at)
+      : chartTime(event.at) < cutoff)
+  return { data: knownAtCutoff ? data : null, cutoff, archived }
+}
+
 export function eventsByCandle(calendar, rows) {
   const result = new Map()
   if (!calendar || !rows.length) return result

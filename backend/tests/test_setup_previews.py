@@ -79,6 +79,7 @@ class SetupPreviewTests(unittest.TestCase):
         self.assertEqual(self.client.post('/setup-previews', json=changed).status_code, 409)
 
     def test_live_capture_keeps_preview_quote_and_cutoff_as_annotations_are_added(self):
+        self.enterContext(patch('events.economic_calendar.refresh_calendar'))
         self.snap.update(mode='live', observation_provenance='user_input_at_capture')
         self.snap['quote'] = {'status': 'available', 'source': 'OANDA practice',
             'time': self.snap['cutoff_at'], 'bid': 1.126, 'ask': 1.1262, 'midpoint': 1.1261}

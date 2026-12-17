@@ -6,7 +6,7 @@ import useChartContext from './useChartContext.js'
 import ChartContextStatus from './ChartContextStatus.jsx'
 const MarketChart = lazy(() => import('./MarketChart.jsx'))
 
-export default function SetupChartEditor({ preview, editing = false, zones, onZonesChange, drawing, onDrawingChange, disabled, onRefresh, refreshing }) {
+export default function SetupChartEditor({ preview, calendar, editing = false, zones, onZonesChange, drawing, onDrawingChange, disabled, onRefresh, refreshing }) {
   const [selectedTime, setSelectedTime] = useState(null)
   const market = useMemo(() => setupChartSnapshot(preview.snapshot, true), [preview.snapshot])
   const visibleZones = useMemo(() => setupChartZones(zones, preview.snapshot.cutoff_at), [zones, preview.snapshot.cutoff_at])
@@ -53,7 +53,7 @@ export default function SetupChartEditor({ preview, editing = false, zones, onZo
       <button type="button" onClick={extra.refresh}>Retry indicators</button>
     </div>}
     <Suspense fallback={<p role="status">Loading chart…</p>}>
-      <MarketChart snapshot={extra.chart} evaluation={preview.snapshot.rule_evaluation} selectedTime={selectedTime} onSelect={setSelectedTime}
+      <MarketChart snapshot={extra.chart} calendar={calendar} evaluation={preview.snapshot.rule_evaluation} selectedTime={selectedTime} onSelect={setSelectedTime}
         frozen controlsAbovePlot draftZones={visibleZones} drawing={disabled ? null : drawing} onDrawingPoint={point} />
     </Suspense>
     {!editing && <ChartContextStatus {...extra} onRefresh={extra.refresh} />}

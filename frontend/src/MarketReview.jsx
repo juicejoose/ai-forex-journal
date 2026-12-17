@@ -14,7 +14,7 @@ export default function MarketReview({ snapshot, includeAfter = false, ...props 
     contextStatus={<ChartContextStatus {...extra} includeAfter={includeAfter} onRefresh={extra.refresh} />} />
 }
 
-export function MarketReviewContent({ snapshot, chart, contextStatus, evaluation, guideRuleSet, zoneHistory, breakdownRef, rangeStart, onPickRangeStart, showCandleDetails, showPriceSummary, children }) {
+export function MarketReviewContent({ snapshot, chart, contextStatus, calendar, evaluation, guideRuleSet, zoneHistory, breakdownRef, rangeStart, onPickRangeStart, showCandleDetails, showPriceSummary, children }) {
   const [chosenTime, setChosenTime] = useState(null)
   const [showCloses, setShowCloses] = useState(false)
   const [showPatterns, setShowPatterns] = useState(true)
@@ -32,7 +32,7 @@ export function MarketReviewContent({ snapshot, chart, contextStatus, evaluation
       {!isSetup && contextStatus}
       {selectionNotice && <p role="status" className="mc-help">{selectionNotice}</p>}
       <Suspense fallback={<p className="ss-help" role="status">Loading market chart…</p>}>
-        <MarketChart snapshot={chart} evaluation={evaluation} guideRuleSet={guideRuleSet} selectedTime={selectedTime}
+        <MarketChart snapshot={chart} calendar={calendar} evaluation={evaluation} guideRuleSet={guideRuleSet} selectedTime={selectedTime}
           rangeStart={rangeStart} onSelect={time => {
             if (!onPickRangeStart || onPickRangeStart(time)) setChosenTime(time)
           }}
