@@ -36,7 +36,7 @@ export function MarketReviewContent({ snapshot, chart, contextStatus, evaluation
           zoneOverlay={zoneHistory?.allSelected ? undefined : zoneHistory?.selectedZone}
           allZones={zoneHistory?.showAllZones ? zoneHistory.zones : undefined}
           onShowAllZones={zoneHistory?.zones.length > 1 ? zoneHistory.onShowAllZones : undefined}
-          showZoneCloses={showCloses} showZonePatterns={showPatterns} frozen={isSetup} />
+          showZoneCloses={showCloses} showZonePatterns={showPatterns} frozen={isSetup} controlsAbovePlot={isSetup} />
       </Suspense>
     </div>
     {children}

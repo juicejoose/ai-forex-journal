@@ -76,7 +76,7 @@ function SelectedCandle({ row, hasEvaluation, tradeTimeline, entryChart }) {
   </div>
 }
 
-export default function MarketChart({ snapshot, evaluation, guideRuleSet, selectedTime, onSelect, zoneOverlay, allZones, onShowAllZones, showZoneCloses = false, showZonePatterns = false, frozen = false, draftZones, drawing, onDrawingPoint, tradeTimeline = false, priceLevels, entryPosition, exitPosition, compactMarkers = false, calendar }) {
+export default function MarketChart({ snapshot, evaluation, guideRuleSet, selectedTime, onSelect, zoneOverlay, allZones, onShowAllZones, showZoneCloses = false, showZonePatterns = false, frozen = false, draftZones, drawing, onDrawingPoint, tradeTimeline = false, controlsAbovePlot = tradeTimeline, priceLevels, entryPosition, exitPosition, compactMarkers = false, calendar }) {
   const id = useId()
   const hostRef = useRef(null)
   const shadeRef = useRef(null)
@@ -376,7 +376,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   return <section className={`market-chart${drawing ? ' mc-drawing' : ''}`} aria-labelledby={`${id}-heading`}>
     <header className="mc-header"><div><h3 id={`${id}-heading`}>{tradeTimeline ? 'Trade market chart' : 'Market chart'}</h3>
       <p>EUR/USD · H4 · New York time</p></div>
-      {!tradeTimeline && chartControls}
+      {!controlsAbovePlot && chartControls}
     </header>
     <div className="mc-legend"><span style={{ '--series-color': colors.ema }}>EMA20</span><span style={{ '--series-color': colors.sma }}>SMA190</span>
       {model.hasRsiMa && <span style={{ '--series-color': colors.ma }}>RSI MA · SMA14</span>}
@@ -389,9 +389,9 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       {combined && <span style={{ '--series-color': '#d8a64b' }}>Markers · All zones</span>}
       {zoneOverlay?.history?.coverage_start && <span style={{ '--series-color': '#d8a64b' }}>{allZones ? 'Markers' : 'User zone'} · {zoneOverlay.label}</span>}</div>
     {referenceZones.length > 0 && <p className="mc-help">Dashed bands show reference levels only · {referenceZones.map(band => band.label).join(', ')}</p>}
-    {tradeTimeline ? (
-      <div className="mc-trade-bar">
-        <div className="mc-trade-info">{candleDetails}</div>
+    {controlsAbovePlot ? (
+      <div className="mc-plot-bar">
+        <div className="mc-plot-info">{candleDetails}</div>
         {chartControls}
       </div>
     ) : candleDetails}

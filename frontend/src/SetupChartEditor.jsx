@@ -50,7 +50,7 @@ export default function SetupChartEditor({ preview, editing = false, zones, onZo
     </div>}
     <Suspense fallback={<p role="status">Loading chart…</p>}>
       <MarketChart snapshot={extra.chart} evaluation={preview.snapshot.rule_evaluation} selectedTime={selectedTime} onSelect={setSelectedTime}
-        frozen draftZones={zones} drawing={disabled ? null : drawing} onDrawingPoint={point} />
+        frozen controlsAbovePlot draftZones={zones} drawing={disabled ? null : drawing} onDrawingPoint={point} />
     </Suspense>
     {!editing && <ChartContextStatus {...extra} onRefresh={extra.refresh} />}
   </section>
