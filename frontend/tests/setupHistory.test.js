@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { allZoneMarkers, setupChartSnapshot, zoneBoundaryLines, zoneChartMarkers, zoneHistoryBands, zoneLineData, zoneEventLabel } from '../src/setupHistory.js'
+import { allZoneMarkers, setupChartSnapshot, zoneBoundaryLines, zoneChartMarkers, zoneHistoryBands, zoneLineData, zoneEventLabel, zonePriceFacts } from '../src/setupHistory.js'
 import { ZoneBands } from '../src/ZoneBands.js'
 import { buildChartData, chartTime } from '../src/marketChartData.js'
 import { setupRequest } from '../src/setupEvaluation.js'
@@ -14,6 +14,30 @@ const zone = { id: 'Z1', lower: '1.10000', upper: '1.10100',
     { id: 'Z1-C2', kind: 'close_position', position: 'above', previous_position: 'inside', ...recent },
     { id: 'Z1-C4', kind: 'close_position', position: 'below', ...future },
   ] } }
+
+test('zone summary keeps practice midpoint distance separate from the last H4 close and range', () => {
+  const saved = {price_position:'below', distance_pips:4.34, last_close_position:'above', last_candle_overlaps:true}
+  assert.deepEqual(zonePriceFacts(saved, {basis:'quote_midpoint', value:1.09956}, 1.1012), [
+    ['Practice midpoint · 1.09956', '4.3 pips below'],
+    ['Last H4 close · 1.10120', 'Above zone'],
+    ['Last H4 range', 'Overlapped zone'],
+  ])
+})
+
+test('a close-based reference appears once and an inside price is not presented as distance from an edge', () => {
+  const saved = {price_position:'inside', distance_pips:0, last_close_position:'inside', last_candle_overlaps:true}
+  assert.deepEqual(zonePriceFacts(saved, {basis:'last_completed_close', value:1.1005}, 1.1005), [
+    ['Last H4 close · 1.10050', 'Inside zone'],
+    ['Last H4 range', 'Overlapped zone'],
+  ])
+})
+
+test('zones without a saved origin retain price facts and missing evidence stays unknown', () => {
+  const reference = {basis:'last_completed_close', value:1.1023}
+  const saved = {last_close_position:'above', distance_pips:13, last_candle_overlaps:false}
+  assert.deepEqual(zonePriceFacts(saved, reference, 1.1023).map(([, value])=>value), ['13.0 pips above', 'No overlap'])
+  assert.deepEqual(zonePriceFacts({}, reference, 1.1023).map(([, value])=>value), ['Unavailable', 'Unavailable'])
+})
 
 test('setup charts extend only from saved past candles and preserve recent indicators and scoring scope', () => {
   const market = { candles: [current], chart_context: { candles: [recent] } }

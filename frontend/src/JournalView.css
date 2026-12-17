@@ -1,4 +1,4 @@
-.journal-view, .today-page {
+.journal-view, .today-page, .se-details {
   --jv-surface: #faf9fc; --jv-up: #116343; --jv-down: #a12c3d; --jv-up-bg: #eaf6ef; --jv-down-bg: #fdf0f1;
 }
 .journal-view {
@@ -53,8 +53,8 @@
 .journal-view summary::marker { color: var(--text); }
 .jv-market .jv-candles > summary { box-sizing: border-box; min-height: 44px; padding: .6rem 0; cursor: pointer; color: var(--text-h); font-size: .72rem; }
 .jv-market summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.jv-market .jv-summary-hint { display: inline; margin-left: .5rem; }
-.jv-market .jv-table-scroll { margin: .65rem 0 0; max-width: 100%; }
+.jv-candles .jv-summary-hint { display: inline; margin-left: .5rem; }
+.jv-candles .jv-table-scroll { margin: .65rem 0 0; max-width: 100%; }
 .jv-summary-hint { display: inline-block; font-size: 0.65rem; font-weight: 400; color: var(--text); margin-left: 0.7rem; }
 .jv-table-scroll { overflow-x: auto; margin: 0 -1.25rem; max-width: calc(100% + 2.5rem); }
 .jv-table-scroll table { width: 100%; border-spacing: 0; border-collapse: separate; font-size: 0.71rem; font-variant-numeric: tabular-nums; }
@@ -113,7 +113,7 @@
 .jv-legacy p { font-size: 0.75rem; margin-top: 0.5rem; }
 .jv-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 @media (prefers-color-scheme: dark) {
-  .journal-view, .today-page { --jv-surface: #1b1c24; --jv-up: #73d5a5; --jv-down: #f09aa5; --jv-up-bg: #1b3029; --jv-down-bg: #35242a; }
+  .journal-view, .today-page, .se-details { --jv-surface: #1b1c24; --jv-up: #73d5a5; --jv-down: #f09aa5; --jv-up-bg: #1b3029; --jv-down-bg: #35242a; }
 }
 @media (max-width: 900px) {
   .jv-reading-layout { grid-template-columns: minmax(0, 1fr); }

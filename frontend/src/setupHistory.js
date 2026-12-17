@@ -1,4 +1,4 @@
-import { chartTime } from './marketChartData.js'
+import { chartNumber, chartTime } from './marketChartData.js'
 import { patternMarkers } from './setupPatterns.js'
 
 export function setupChartSnapshot(snapshot, extend = false, fullScore = snapshot?.full_setup_score) {
@@ -17,6 +17,29 @@ export function setupChartSnapshot(snapshot, extend = false, fullScore = snapsho
     return closed !== null && closed <= first && closed <= cutoff
   }).map(candle => detailed.get(candle.open_time) ?? candle)
   return { ...market, chart_context: { purpose: 'display_only', candles: history, extended_zone_history: true } }
+}
+
+// Python measures distance to the zone. Inside the bounds the distance is zero,
+// even if the price is several pips away from either edge.
+export function zonePriceFacts(zone, reference, lastClose) {
+  const position = (side, distance) => {
+    if (side === 'inside') return 'Inside zone'
+    if (side !== 'above' && side !== 'below') return 'Unavailable'
+    return Number.isFinite(distance)
+      ? `${distance.toFixed(1)} pips ${side}`
+      : side === 'above' ? 'Above zone' : 'Below zone'
+  }
+  const facts = []
+  const usesClose = reference?.basis === 'last_completed_close'
+  if (!usesClose) {
+    const basis = reference?.basis === 'quote_midpoint' ? 'Practice midpoint' : 'Reference'
+    facts.push([`${basis} · ${chartNumber(reference?.value)}`, position(zone.price_position, zone.distance_pips)])
+  }
+  facts.push([`Last H4 close · ${chartNumber(lastClose)}`,
+    position(zone.last_close_position, usesClose ? zone.distance_pips : null)])
+  const overlap = zone.last_candle_overlaps
+  facts.push(['Last H4 range', typeof overlap === 'boolean' ? overlap ? 'Overlapped zone' : 'No overlap' : 'Unavailable'])
+  return facts
 }
 
 export function zoneChartMarkers(zone, rows, showCloses = false, showPatterns = false) {

@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { chartStamp, chartTime } from './marketChartData.js'
-import { zoneEventLabel } from './setupHistory.js'
+import { zoneEventLabel, zonePriceFacts } from './setupHistory.js'
 import './SetupZoneHistory.css'
 
 const SetupZonePatterns = lazy(() => import('./SetupZonePatterns.jsx'))
@@ -15,7 +15,7 @@ const zoneLabel = zone => zone.label.toLowerCase() === zone.kind ? zone.label : 
 function ZonePicker({ zones, zone, allSelected, onZoneChange, ...props }) {
   return <select {...props} value={allSelected ? 'all' : zone.id} onChange={event => onZoneChange(event.target.value)}>
     {zones.length > 1 && <option value="all">All zones</option>}
-    {zones.map(item => <option key={item.id} value={item.id}>{zoneLabel(item)}</option>)}
+    {zones.map(item => <option key={item.id} value={item.id}>{item.id} · {zoneLabel(item)}</option>)}
   </select>
 }
 
@@ -77,13 +77,28 @@ function ZoneSummary({ zone }) {
   </>
 }
 
-export default function SetupZoneHistory({ zones, selectedZone: zone, allSelected, onZoneChange, detailsRef, onSelect, showCloses, onShowCloses, showPatterns, onShowPatterns }) {
+function ZoneLevels({ zones, reference, lastClose }) {
+  return <div className="zh-levels">
+    {zones.map(zone => <dl key={zone.id}>
+      <div className={`zh-${zone.kind}`}>
+        <dt>{zone.id} · {zoneLabel(zone)} · {zone.timeframe}</dt>
+        <dd>{zone.lower === zone.upper ? zone.lower : `${zone.lower}–${zone.upper}`}</dd>
+      </div>
+      {zonePriceFacts(zone, reference, lastClose).map(([label, value]) =>
+        <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+    </dl>)}
+  </div>
+}
+
+export default function SetupZoneHistory({ zones, selectedZone: zone, allSelected, onZoneChange, detailsRef, reference, lastClose, onSelect, showCloses, onShowCloses, showPatterns, onShowPatterns }) {
   const shown = allSelected ? zones : [zone]
   return <details className="zone-history" ref={detailsRef}>
-    <summary>Zone history · {allSelected ? 'All zones' : zone.label}</summary>
+    <summary>Support &amp; resistance · Zone history ({zones.length})</summary>
+    <h4>Zones at capture</h4>
+    <ZoneLevels zones={zones} reference={reference} lastClose={lastClose} />
     <div className="zh-heading">
-      <p>Completed H4 observations · New York time · separate from strategy points</p>
-      <label>Selected zone<ZonePicker zones={zones} zone={zone} allSelected={allSelected} onZoneChange={onZoneChange} /></label>
+      <div><h4>Zone history</h4><p>Completed H4 candles · New York time · No effect on strategy points</p></div>
+      {zones.length > 1 && <label>History and chart<ZonePicker zones={zones} zone={zone} allSelected={allSelected} onZoneChange={onZoneChange} /></label>}
     </div>
     <div className="zh-controls">
       {shown.some(item => item.history?.coverage_start) && <label className="zh-toggle"><input type="checkbox" checked={showCloses}
@@ -94,18 +109,17 @@ export default function SetupZoneHistory({ zones, selectedZone: zone, allSelecte
     {allSelected ? zones.map(item => <details className="zh-zone" key={item.id}>
       <summary>{item.id} · {zoneLabel(item)} · {item.lower}–{item.upper}</summary>
       <ZoneDetails zone={item} onSelect={onSelect} />
-    </details>) : <ZoneDetails zone={zone} onSelect={onSelect} />}
+    </details>) : <ZoneDetails key={zone.id} zone={zone} onSelect={onSelect} />}
   </details>
 }
 
 function ZoneDetails({ zone, onSelect }) {
   const history = zone.history
   return <>
-    {!history ? <p className="zh-notice">This older snapshot has no saved zone-history analysis. Capture a new setup with an origin time to include it.</p> : <>
-      <div className="zh-scope"><strong>{statuses[history.status] ?? 'Unavailable'}</strong>
-        <span>Zone {zone.lower}–{zone.upper} · {zone.timeframe} annotation; analyzed with H4 candles</span>
-        {history.origin_at && <span>Origin supplied: {stamp(history.origin_at)}</span>}</div>
-      {history.status === 'not_requested' && <p className="zh-notice">No origin time was supplied. Historical interactions are unknown for this zone. Capture a new setup with an origin to analyze them.</p>}
+    {!history ? <p className="zh-notice">This older setup has no saved zone history.</p> : <>
+      <div className="zh-scope"><strong>{zone.id} · {statuses[history.status] ?? 'Unavailable'}</strong>
+        {history.origin_at && <span>Origin · {stamp(history.origin_at)}</span>}</div>
+      {history.status === 'not_requested' && <p className="zh-notice">Add an origin in Edit setup and save a new version to check past visits and price-action rules.</p>}
       {history.status === 'no_completed_candles' && <p className="zh-notice">No whole H4 candle opening at or after the origin has completed within the saved history and cutoff.</p>}
       {history.coverage_start && <>
         <p className="zh-coverage">Observed window: {stamp(history.coverage_start)} – {stamp(history.coverage_end)} · {history.candle_count} completed candles</p>
@@ -141,8 +155,8 @@ function ZoneDetails({ zone, onSelect }) {
         </details>
       </>}
     </>}
-    <Suspense fallback={<p className="zh-help" role="status">Loading price-action details…</p>}>
-      <SetupZonePatterns patterns={zone.patterns} onSelect={onSelect} />
-    </Suspense>
+    {(history || zone.patterns) && <Suspense fallback={<p className="zh-help" role="status">Loading price-action details…</p>}>
+      <SetupZonePatterns patterns={zone.patterns} historyStatus={history?.status} onSelect={onSelect} />
+    </Suspense>}
   </>
 }

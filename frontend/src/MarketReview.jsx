@@ -17,7 +17,7 @@ export default function MarketReview({ snapshot, includeAfter = false, ...props 
     contextStatus={<ChartContextStatus {...extra} includeAfter={includeAfter && !hidden} onRefresh={extra.refresh} />} />
 }
 
-export function MarketReviewContent({ snapshot, chart, contextStatus, calendar, futureCandles, evaluation, guideRuleSet, zoneHistory, breakdownRef, rangeStart, onPickRangeStart, showCandleDetails, showPriceSummary, children }) {
+export function MarketReviewContent({ snapshot, chart, contextStatus, calendar, futureCandles, evaluation, guideRuleSet, zoneHistory, breakdownRef, rangeStart, onPickRangeStart, showCandleDetails, showPriceSummary, renderSetupDetails }) {
   const [chosenTime, setChosenTime] = useState(null)
   const [showCloses, setShowCloses] = useState(false)
   const [showPatterns, setShowPatterns] = useState(true)
@@ -27,10 +27,18 @@ export function MarketReviewContent({ snapshot, chart, contextStatus, calendar, 
   const selectedTime = available.some(candle => chartTime(candle.open_time) === chosenTime)
     ? chosenTime : chartTime(snapshot?.candles?.at(-1)?.open_time)
   const isSetup = Boolean(zoneHistory)
-  const evidence = snapshot?.candles?.length !== 0 && <MarketEvidence snapshot={snapshot}
-    showCandleDetails={showCandleDetails} showPriceSummary={showPriceSummary} />
+  function selectZoneCandle(time) {
+    if (!available.some(candle => chartTime(candle.open_time) === time)) {
+      setSelectionNotice('That saved zone event is outside this chart’s 160-candle context window. Its details remain in the zone evidence.')
+      return
+    }
+    setSelectionNotice('')
+    setChosenTime(time)
+    requestAnimationFrame(() => chartRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+  }
   return <>
-    {!isSetup && evidence}
+    {!isSetup && snapshot?.candles?.length !== 0 && <MarketEvidence snapshot={snapshot}
+      showCandleDetails={showCandleDetails} showPriceSummary={showPriceSummary} />}
     <div ref={chartRef} style={{ scrollMarginTop: '4rem' }}>
       {!isSetup && contextStatus}
       {selectionNotice && <p role="status" className="mc-help">{selectionNotice}</p>}
@@ -44,16 +52,10 @@ export function MarketReviewContent({ snapshot, chart, contextStatus, calendar, 
           showZoneCloses={showCloses} showZonePatterns={showPatterns} frozen={isSetup} controlsAbovePlot={isSetup} />
       </Suspense>
     </div>
-    {children}
-    {isSetup && contextStatus}
-    {isSetup && evidence}
-    {zoneHistory?.selectedZone && <SetupZoneHistory {...zoneHistory}
+    {renderSetupDetails?.(zoneHistory?.selectedZone && <SetupZoneHistory {...zoneHistory}
       showPatterns={showPatterns} onShowPatterns={setShowPatterns}
-      showCloses={showCloses} onShowCloses={setShowCloses} onSelect={time => {
-        if (!available.some(candle => chartTime(candle.open_time) === time)) { setSelectionNotice('That saved zone event is outside this chart’s 160-candle context window. Its details remain in the zone evidence.'); return }
-        setSelectionNotice(''); setChosenTime(time)
-        requestAnimationFrame(() => chartRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
-      }} />}
+      showCloses={showCloses} onShowCloses={setShowCloses} onSelect={selectZoneCandle} />)}
+    {isSetup && contextStatus}
     <StrategyScores evaluation={evaluation} snapshot={snapshot} selectedTime={selectedTime} onSelectCandle={setChosenTime} breakdownRef={breakdownRef} />
   </>
 }

@@ -9,6 +9,7 @@ import { rangeLabel, setupRange } from './setupRange.js'
 import { chartStamp, chartTime } from './marketChartData.js'
 import './TradeScores.css'
 import { ZoneHistoryCard } from './SetupZoneHistory.jsx'
+import { MarketCandleDetails } from './MarketEvidence.jsx'
 import SavedTradePlan from './SetupTradePlan.jsx'
 import { referencedItems, setupTime } from './setupEvaluation.js'
 import { setupChartSnapshot } from './setupHistory.js'
@@ -157,8 +158,8 @@ function ScoreEvidence({ title, data, detailsRef, reconstructed, children }) {
   </details>
 }
 
-function SetupDetails({ snapshot, full, fullRef, range, rangeRef }) {
-  const { entry, zones, catalog, trade_plan: plan } = snapshot
+function SetupDetails({ snapshot, full, fullRef, range, rangeRef, zoneDetails }) {
+  const { entry, market_data: market, catalog, trade_plan: plan } = snapshot
   return <div className="se-card se-details">
     <ScoreEvidence title="Full setup" data={full.data} detailsRef={fullRef} reconstructed={full.reconstructed}>
       <p>Each close has equal weight. The first {full.data?.history_count} candles precede the {snapshot.prior_session_context ? 'prior' : 'captured'} session.
@@ -171,12 +172,8 @@ function SetupDetails({ snapshot, full, fullRef, range, rangeRef }) {
     </ScoreEvidence>
     {entry.observations && <details className="se-observations"><summary>Saved observations</summary><p>{entry.observations}</p></details>}
     {plan && <details><summary>Trade plan details</summary><SavedTradePlan plan={plan} /></details>}
-    {zones.length > 0 && <details><summary>Support &amp; resistance ({zones.length})</summary>
-      <div className="se-zone-results">{zones.map(zone => <div key={zone.id}>
-        <strong>{zone.label} <span className="se-help">· {zone.kind} · {zone.timeframe}</span></strong>
-        <p>{zone.lower}–{zone.upper}</p><p className="se-help">Reference is {zone.price_position} · {zone.distance_pips.toFixed(1)} pips from edge. Last completed close is {zone.last_close_position}.</p>
-      </div>)}</div>
-    </details>}
+    {zoneDetails}
+    {market.candles.length > 0 && <MarketCandleDetails snapshot={market} setup />}
     <details><summary>Missing confirmation &amp; limits ({catalog.limitations.length})</summary>
       <ul>{catalog.limitations.map(text => <li key={text}>{text}</li>)}</ul>
     </details>
@@ -250,6 +247,7 @@ export default function SetupReview({ record, active, disabled, onRecordTrade, o
   const selectedZone = zones.find(zone => zone.id === zoneId) ?? zones[0]
   const zoneHistory = {
     zones, selectedZone, detailsRef, onZoneChange: setZoneId, allSelected: zoneId === 'all',
+    reference: snapshot.reference_price, lastClose: snapshot.market_data.candles.at(-1)?.close,
   }
 
   return <>
@@ -293,11 +291,11 @@ export default function SetupReview({ record, active, disabled, onRecordTrade, o
     {range && rangeMode !== 'closed' && <SetupRangeControls range={range} candles={candles} onChange={changeOrigin}
       onClose={closeRange} picking={picking} onTogglePick={() => setRangeMode(picking ? 'edit' : 'pick')}
       invalidPick={rangeMode === 'invalid'} />}
-    {active && <div className="se-market"><MarketReview includeAfter showPriceSummary={false} snapshot={chartSnapshot} calendar={calendar.data}
+    {active && <div className="se-market"><MarketReview includeAfter snapshot={chartSnapshot} calendar={calendar.data}
       futureCandles={{ shown: showFuture, toggle: toggleFuture }}
       evaluation={evaluation} zoneHistory={zoneHistory} onPickRangeStart={picking ? pickOrigin : undefined}
-      rangeStart={range && (rangeMode !== 'closed' || range.candles.length > 1) ? chartTime(range.start) : null}>
-      <SetupDetails snapshot={snapshot} full={full} fullRef={fullRef} range={range} rangeRef={rangeRef} />
-    </MarketReview></div>}
+      rangeStart={range && (rangeMode !== 'closed' || range.candles.length > 1) ? chartTime(range.start) : null}
+      renderSetupDetails={zoneDetails => <SetupDetails snapshot={snapshot} full={full} fullRef={fullRef}
+        range={range} rangeRef={rangeRef} zoneDetails={zoneDetails} />} /></div>}
   </>
 }

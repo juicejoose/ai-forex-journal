@@ -140,9 +140,6 @@
 .se-ai-reviews:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .se-market { min-width: 0; }
 .se-market .market-chart { margin-top: 0; }
-.se-zone-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .5rem; }
-.se-zone-results > div { border: 1px solid var(--border); border-radius: 8px; padding: .75rem; }
-.se-zone-results strong { color: var(--text-h); font-size: .76rem; }
 .se-observations p { white-space: pre-wrap; margin-top: .65rem; }
 .setup-evaluator summary { cursor: pointer; min-height: 32px; padding: .3rem 0; }
 .se-assessment { padding: .4rem 0; }

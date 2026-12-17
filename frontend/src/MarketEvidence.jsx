@@ -32,9 +32,7 @@ function change(open, close) {
 export default function MarketEvidence({ snapshot, showCandleDetails = true, showPriceSummary = true }) {
   if (!snapshot) return <div className="jv-legacy"><h3>Market evidence</h3><p>No market snapshot was stored with this older journal. Its text is available below.</p></div>
 
-  const { session = {}, summary = {}, indicator_settings: settings = {} } = snapshot
-  const candles = Array.isArray(snapshot.candles) ? snapshot.candles : []
-  const hasRsiMa = Boolean(settings.rsi_ma) || candles.some((candle) => Object.hasOwn(candle.indicators ?? {}, 'rsi14_sma14'))
+  const { session = {}, summary = {} } = snapshot
   const customRange = snapshot.analysis_kind === 'custom_range'
   const partial = snapshot.analysis_kind === 'intraday' && !session.complete
   const sessionChange = change(summary.open, summary.close)
@@ -53,7 +51,18 @@ export default function MarketEvidence({ snapshot, showCandleDetails = true, sho
         <dd>{formatSessionRangePips(summary.high, summary.low)}</dd>
       </div>}
     </dl>}
-    {showCandleDetails && <details className="jv-candles">
+    {showCandleDetails && <MarketCandleDetails snapshot={snapshot} />}
+  </section>
+}
+
+export function MarketCandleDetails({ snapshot, setup = false }) {
+  const { session = {}, indicator_settings: settings = {} } = snapshot
+  const candles = Array.isArray(snapshot.candles) ? snapshot.candles : []
+  const hasRsiMa = Boolean(settings.rsi_ma) || candles.some((candle) => Object.hasOwn(candle.indicators ?? {}, 'rsi14_sma14'))
+  const customRange = snapshot.analysis_kind === 'custom_range'
+  const partial = snapshot.analysis_kind === 'intraday' && !session.complete
+  return (
+    <details className="jv-candles">
       <summary><span>Market details & candles</span><span className="jv-summary-hint">{session.candle_count ?? candles.length} completed</span></summary>
       <header className="jv-market-header">
         <h3>Market evidence</h3>
@@ -61,7 +70,7 @@ export default function MarketEvidence({ snapshot, showCandleDetails = true, sho
       </header>
       <p className="jv-session-window">{timestamp(session.start)} <span aria-hidden="true">→</span><span className="jv-sr-only"> through </span> {timestamp(session.end)}</p>
       {customRange && <p className="jv-range-coverage">{snapshot.range.trading_day_count} trading sessions · {candles.length} completed H4 candles · Weekend sessions excluded</p>}
-      {partial && <p className="jv-range-coverage">Session in progress · {candles.length} of 6 completed · Data through {timestamp(snapshot.data_through)}. Prices and indicators exclude the forming candle.</p>}
+      {partial && <p className="jv-range-coverage">{setup ? 'At capture' : 'Session in progress'} · {candles.length} of 6 completed · Data through {timestamp(snapshot.data_through)}. Prices and indicators exclude the forming candle.</p>}
       <div className="jv-table-scroll" role="region" aria-label="Candle prices and indicators" tabIndex={0}>
         <table>
           <caption>New York time · Indicators at candle close · Change compares each candle’s open and close.</caption>
@@ -87,8 +96,10 @@ export default function MarketEvidence({ snapshot, showCandleDetails = true, sho
         <p>Closing-price indicators: EMA {settings.ema?.period ?? '—'} · SMA {settings.sma?.period ?? '—'} · Wilder RSI {settings.rsi?.period ?? '—'}. LazyBear Squeeze: BB {settings.squeeze?.bb_period ?? '—'} × {settings.squeeze?.bb_multiplier ?? '—'}, KC {settings.squeeze?.kc_period ?? '—'} × {settings.squeeze?.kc_multiplier ?? '—'}. True range: {typeof settings.squeeze?.use_true_range === 'boolean' ? settings.squeeze.use_true_range ? 'on' : 'off' : 'unavailable'}.</p>
         {hasRsiMa && <p>RSI-based MA is the SMA of the latest 14 RSI14 readings. Strategies v6 and later use this smoothed value for thresholds and trend; raw RSI14 remains separate context.</p>}
         <p>Squeeze ON means compression. A green histogram has positive momentum that is not increasing; it does not by itself indicate a release.</p>
-        <p>Retrieved {timestamp(snapshot.retrieved_at)}. Saving keeps these exact values with the journal; reopening it does not fetch new market data.</p>
+        <p>Retrieved {timestamp(snapshot.retrieved_at)}. {setup
+          ? 'These are the saved session candles. Later chart data is excluded.'
+          : 'Saving keeps these exact values with the journal. Reopening it does not fetch new market data.'}</p>
       </div>
-    </details>}
-  </section>
+    </details>
+  )
 }

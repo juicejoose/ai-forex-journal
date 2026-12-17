@@ -8,11 +8,13 @@ const statusText = {
   insufficient_data: 'At least two consecutive completed candles are needed to establish the approach and the pattern.',
 }
 
-export default function SetupZonePatterns({ patterns, onSelect }) {
+export default function SetupZonePatterns({ patterns, historyStatus, onSelect }) {
   if (!patterns) return <p className="zh-notice">This older snapshot has no saved rejection, breakout or retest analysis. Capture a new setup to use the current rules.</p>
   const latest = patterns.breakouts?.at(-1)
   const recent = patterns.events?.at(-1)
   const unknown = statusText[patterns.status]
+  // The zone section already explains a missing origin or unavailable candles.
+  if (unknown && historyStatus === patterns.status) return <PatternRules patterns={patterns} />
   return <section className="zp-panel" aria-label="Price-action rules">
     <div className="zp-heading"><h4>Price-action rules</h4><span>{patterns.version.replaceAll('_', ' ')}</span></div>
     <p className="zh-help">Completed H4 candles · exact zone edges · separate from four-factor points</p>
@@ -50,13 +52,17 @@ export default function SetupZonePatterns({ patterns, onSelect }) {
         </li>)}</ul>
       </details>}
     </>}
-    <details className="zh-definitions"><summary>Exact pattern rules</summary>
-      <p><strong>Rejection:</strong> {patterns.rules.rejection}</p>
-      <p><strong>Breakout:</strong> {patterns.rules.breakout}</p>
-      <p><strong>Retest:</strong> {patterns.rules.retest}</p>
-      <p><strong>Attempt invalidation:</strong> {patterns.rules.invalidation}</p>
-      <p>{patterns.rules.boundaries}</p>
-      <p>Inside closes keep the attempt open. Returning outside from an inside close does not itself count as a held retest or restart the six-candle window. Expiry means the window ended without a hold; it is not a trade loss. Normal market weekends do not consume candles.</p>
-    </details>
+    <PatternRules patterns={patterns} />
   </section>
+}
+
+function PatternRules({ patterns }) {
+  return <details className="zh-definitions"><summary>Exact pattern rules</summary>
+    <p><strong>Rejection:</strong> {patterns.rules.rejection}</p>
+    <p><strong>Breakout:</strong> {patterns.rules.breakout}</p>
+    <p><strong>Retest:</strong> {patterns.rules.retest}</p>
+    <p><strong>Attempt invalidation:</strong> {patterns.rules.invalidation}</p>
+    <p>{patterns.rules.boundaries}</p>
+    <p>Inside closes keep the attempt open. Returning outside from an inside close does not itself count as a held retest or restart the six-candle window. Expiry means the window ended without a hold; it is not a trade loss. Normal market weekends do not consume candles.</p>
+  </details>
 }
