@@ -363,12 +363,12 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
               <label className="se-notes">Your chart observations <span className="se-help">(optional)</span>
                 <textarea rows={3} maxLength={5000} value={form.observations} onChange={e => edit({ observations: e.target.value })} placeholder="What are you watching? Keep observations separate from a confirmed signal." />
               </label>
+              <div className="se-submit">
+                <button className="se-primary" type="submit" disabled={loadingChart || (editing && !dirty)}>{editing ? 'Save changes' : 'Capture setup'}</button>
+                <p className="se-help">{editing ? 'Saves a new version. You can request a fresh AI assessment after saving.' :
+                  <>Saves a fixed record of your inputs and market evidence.<br />AI review is a separate next step.</>}</p>
+              </div>
             </div>
-          </div>
-          <div className="se-row se-submit">
-            <p className="se-help">{editing ? 'Saves a new version. You can request a fresh AI assessment after saving.' :
-              <>Saves a fixed record of your inputs and market evidence.<br />AI review is a separate next step.</>}</p>
-            <button className="se-primary" type="submit" disabled={loadingChart || (editing && !dirty)}>{editing ? 'Save changes' : 'Capture setup'}</button>
           </div>
         </fieldset>
       </form>}
