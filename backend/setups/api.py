@@ -108,9 +108,10 @@ def setup_router(get_client):
             raise HTTPException(409, "The saved market evidence could not be validated.") from None
 
     @router.get("/setup-snapshots")
-    def list_snapshots(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):
+    def list_snapshots(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
+                       include_zones: bool = False):
         try:
-            return db.list_snapshots(limit, offset)
+            return db.list_snapshots(limit, offset, include_zones=include_zones)
         except db.SetupConflict as exc:
             raise HTTPException(409, str(exc)) from None
 

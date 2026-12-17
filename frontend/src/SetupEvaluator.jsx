@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { API } from './api.js'
 import SetupReview from './SetupReview.jsx'
 import { setupRequest, setupEditForm, setupEditRequest, setupTime, setupZoneOrigin, previewRequest, setupPageOffset, clearCopiedEntry } from './setupEvaluation.js'
@@ -7,6 +7,8 @@ import SetupChartEditor from './SetupChartEditor.jsx'
 import { TradePlanFields } from './SetupTradePlan.jsx'
 import DeleteSetupDialog from './DeleteSetupDialog.jsx'
 import './SetupEvaluator.css'
+
+const SetupZonePicker = lazy(() => import('./SetupZonePicker.jsx'))
 
 const freshForm = () => ({ title: '', direction: 'long', mode: 'live', asOf: '', includeQuote: true, zones: [], observations: '',
   assessmentMode: 'market_setup', tradePlan: { entryPrice: '', stopLoss: '', takeProfit: '' } })
@@ -24,6 +26,10 @@ async function request(path, body, signal, method = body === undefined ? 'GET' :
   }
   if (!data) throw new Error('The server returned an empty response.')
   return data
+}
+
+function loadZoneSources(offset, signal) {
+  return request(`/setup-snapshots?include_zones=true&limit=25&offset=${offset}`, undefined, signal)
 }
 
 export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, onRecordTrade }) {
@@ -44,6 +50,7 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
   const historyRevision = useRef(0)
   const [{preview = null, error: chartError = '', refreshing = false}, setChartState] = useState({})
   const [drawing, setDrawing] = useState(null)
+  const [reusingZones, setReusingZones] = useState(false)
   const previewRetry = useRef(null)
   const previewRef = useRef(null)
   const [history, setHistory] = useState({ items: [], total: 0 })
@@ -340,8 +347,8 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
                 onRefresh={refreshChart} refreshing={loadingChart} />}
             </div>}
             <div className="se-annotations">
-              <ZoneCard count={form.zones.length} onAdd={addZone}>
-                {form.zones.map((zone, index) => <ZoneRow key={zone.key} zone={zone} source={`Zone ${index + 1}`}
+              <ZoneCard count={form.zones.length} onAdd={addZone} onReuse={() => setReusingZones(true)}>
+                {form.zones.map((zone, index) => <ZoneRow key={zone.key} zone={zone} source={zone.copiedFromCutoff ? 'Copied' : `Zone ${index + 1}`}
                   origin={setupZoneOrigin(zone)} startOpen={!zone.saved}>
                   <div className="se-fields se-zone-fields">
                     <label>Name<input required autoFocus={!zone.saved && !zone.label} maxLength={80} value={zone.label} onChange={e => editZone(index, { label: e.target.value })} placeholder="e.g. Prior swing low" /></label>
@@ -376,6 +383,11 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
         disabled={fieldsDisabled} onRecordTrade={onRecordTrade} onDelete={askDelete} onEdit={editSetup} onOpenVersion={openRecord} onEvaluate={evaluate}
         onCheckStatus={() => openRecord(record.id, { keepHistoryOpen: true })} />}
     </div>
+    {creating && reusingZones && <Suspense fallback={<p role="status">Loading zone picker…</p>}>
+      <SetupZonePicker existing={form.zones} editingId={editing ? record.id : null}
+        cutoffAt={chart?.snapshot.cutoff_at ?? (mode === 'historical' ? asOf : null)} loadPage={loadZoneSources}
+        onCancel={() => setReusingZones(false)} onApply={zones => { edit({ zones }); setReusingZones(false) }} />
+    </Suspense>}
     {deleteTarget && <DeleteSetupDialog setup={deleteTarget} pending={Boolean(busy)} error={deleteError}
       onCancel={cancelDelete} onConfirm={confirmDelete} />}
   </section>

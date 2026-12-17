@@ -191,7 +191,14 @@ def fetch_snapshot(identifier):
         return result
 
 
-def list_snapshots(limit=20, offset=0):
+def _zone_inputs(snapshot):
+    """Project only user inputs, including for older snapshots with enriched zones."""
+    fields = ("label", "kind", "lower", "upper", "timeframe", "origin_at", "observed_at")
+    zones = snapshot["entry"].get("zones", snapshot.get("zones", []))
+    return [{key: zone[key] for key in fields if key in zone} for zone in zones]
+
+
+def list_snapshots(limit=20, offset=0, *, include_zones=False):
     with db.get_connection() as connection:
         current = """FROM setup_snapshots s LEFT JOIN setup_versions v ON s.id=v.snapshot_id
             WHERE v.snapshot_id IS NULL OR NOT EXISTS (SELECT 1 FROM setup_versions newer
@@ -203,6 +210,8 @@ def list_snapshots(limit=20, offset=0):
     for row in rows:
         stored = _snapshot(row)
         snap = stored.pop("snapshot")
+        if include_zones:
+            stored["zones"] = _zone_inputs(snap)
         items.append({**stored, "version": row["version"] or 1, "title": snap["entry"]["title"], "direction": snap["entry"]["direction"],
                       "mode": snap["mode"], "cutoff_at": snap["cutoff_at"]})
     return {"items": items, "total": count, "limit": limit, "offset": offset}

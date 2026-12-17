@@ -49,6 +49,44 @@ class SetupRevisionTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201, response.text)
         return response.json()
 
+    def test_zone_picker_returns_only_inputs_from_latest_versions_on_request(self):
+        latest = self.save()
+        self.assertNotIn("zones", self.client.get("/setup-snapshots").json()["items"][0])
+        response = self.client.get("/setup-snapshots?include_zones=true&limit=1")
+        self.assertEqual(response.status_code, 200, response.text)
+        page = response.json()
+        self.assertEqual(page["total"], 1)
+        item = page["items"][0]
+        self.assertEqual(item["id"], latest["id"])
+        self.assertEqual(item["zones"], latest["snapshot"]["entry"]["zones"])
+        self.assertNotIn("snapshot", item)
+        self.assertNotIn("observations", item)
+        self.assertNotIn("history", item["zones"][0])
+        self.assertEqual(self.client.get("/setup-snapshots?include_zones=true&offset=1").json()["items"], [])
+        self.assertEqual(self.client.get(self.url).json()["snapshot"], self.snap)
+
+    def test_older_zone_sources_never_return_calculated_evidence(self):
+        old = snapshot()
+        del old["entry"]["zones"]
+        stored = sd.store_snapshot(uuid4(), {}, old)
+        page = self.client.get("/setup-snapshots?include_zones=true").json()
+        item = next(row for row in page["items"] if row["id"] == stored["id"])
+        self.assertEqual(item["zones"], self.snap["entry"]["zones"])
+
+    def test_reused_levels_rebuild_history_at_the_destination_cutoff(self):
+        earlier = datetime.fromisoformat(self.snap["cutoff_at"]) - timedelta(hours=4)
+        source = snapshot(as_of=earlier.isoformat(), zones=self.changes()["zones"])
+        saved = sd.store_snapshot(uuid4(), {}, source)
+        page = self.client.get("/setup-snapshots?include_zones=true").json()
+        inputs = next(item["zones"] for item in page["items"] if item["id"] == saved["id"])
+        revised = self.save(self.changes(zones=inputs))["snapshot"]
+        self.assertEqual(revised["entry"]["zones"], source["entry"]["zones"])
+        self.assertEqual(revised["zones"][0]["patterns"]["cutoff_at"], self.snap["cutoff_at"])
+        self.assertGreater(revised["zones"][0]["history"]["candle_count"],
+                           source["zones"][0]["history"]["candle_count"])
+        self.assertEqual(revised["rule_evaluation"], self.snap["rule_evaluation"])
+        self.assertEqual(sd.fetch_snapshot(saved["id"])["snapshot"], source)
+
     def test_frozen_evidence_separate_assessments_and_trade_copy(self):
         response = self.client.post("/trades", json=trade(setup_id=self.original["id"]))
         self.assertEqual(response.status_code, 201, response.text)

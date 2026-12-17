@@ -3,7 +3,7 @@ import { CandlestickSeries, LineSeries, HistogramSeries, LineStyle, CrosshairMod
 import { buildChartData, candleLabel, chartNumber, chartStamp, chartTick, chartTime, indicatorSeries } from './marketChartData.js'
 import { factorDescription } from './strategyDescriptions.js'
 import { formatChange, changeTone } from './journalCalendar.js'
-import { allZoneMarkers, zoneChartMarkers, zoneHistoryBands, zoneLineData } from './setupHistory.js'
+import { allZoneMarkers, zoneBoundaryLines, zoneChartMarkers, zoneHistoryBands, zoneLineData } from './setupHistory.js'
 import { ZoneBands } from './ZoneBands.js'
 import { draftBands, drawingPoint } from './setupDrawing.js'
 import { eventsByCandle } from './tradeEvents.js'
@@ -94,6 +94,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     return zoneHistoryBands(levels, model)
   }, [allZones, markerZones, model])
   const referenceZones = historyBands.filter(band => band.referenceOnly)
+  const coloredBands = combined ? referenceZones : historyBands
   const calendarMarkers = useMemo(() => eventsByCandle(calendar, model.rows), [calendar, model])
   const hasRows = model.rows.length > 0
   const formingRow = model.rows.find(row => row.candle.complete === false)
@@ -145,8 +146,6 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     const sma = chart.addSeries(LineSeries, { ...lineOptions, color: colors.sma, lineWidth: 2 })
     const zoneOptions = { ...lineOptions, color: '#d8a64b', lineWidth: 1, lineStyle: LineStyle.Dashed,
       crosshairMarkerVisible: false, autoscaleInfoProvider: () => null }
-    const zoneLower = chart.addSeries(LineSeries, zoneOptions)
-    const zoneUpper = chart.addSeries(LineSeries, zoneOptions)
     const rsiMa = chart.addSeries(LineSeries, { ...lineOptions, color: colors.ma, lineWidth: 2,
       priceFormat: { type: 'price', precision: 2, minMove: 0.01 } }, 1)
     const rsi = chart.addSeries(LineSeries, { ...lineOptions, color: colors.raw, lineWidth: 1,
@@ -162,7 +161,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     const markers = createSeriesMarkers(candles, [])
     const zoneBands = new ZoneBands()
     candles.attachPrimitive(zoneBands)
-    const state = { chart, candles, ema, sma, zoneLower, zoneUpper, rsiMa, rsi, momentum, markers, zoneBands, rows: [], guides: [], levels: [], initialized: false }
+    const state = { chart, candles, ema, sma, zoneOptions, zoneLines: [], rsiMa, rsi, momentum, markers, zoneBands, rows: [], guides: [], levels: [], initialized: false }
     function shade() {
       const overlay = shadeRef.current
       const analyzed = state.rows.filter(row => row.analyzed)
@@ -260,9 +259,13 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   useEffect(() => {
     const api = apiRef.current
     if (!api) return
-    api.zoneLower.setData(zoneLineData(zoneOverlay, model.rows, 'lower'))
-    api.zoneUpper.setData(zoneLineData(zoneOverlay, model.rows, 'upper'))
-  }, [zoneOverlay, model, identity])
+    const lines = zoneBoundaryLines(zoneOverlay ? [zoneOverlay] : markerZones, model)
+    while (api.zoneLines.length > lines.length) api.chart.removeSeries(api.zoneLines.pop())
+    lines.forEach((data, index) => {
+      api.zoneLines[index] ??= api.chart.addSeries(LineSeries, api.zoneOptions)
+      api.zoneLines[index].setData(data)
+    })
+  }, [zoneOverlay, markerZones, model, identity])
 
   useEffect(() => {
     const api = apiRef.current
@@ -277,7 +280,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     const api = apiRef.current
     if (!api || !selected) return
     const first = model.rows[model.startIndex]
-    const markers = tradeTimeline ? tradeTimelineMarkers(snapshot, model.rows) : first ? [{ time: first.time, position: 'belowBar', shape: 'circle', color: colors.ma, text: combined ? '' : `${period} start` }] : []
+    const markers = tradeTimeline ? tradeTimelineMarkers(snapshot, model.rows) : first ? [{ time: first.time, position: 'belowBar', shape: 'circle', color: colors.ma, text: `${period} start` }] : []
     markers.push({ time: selected.time, position: 'aboveBar', shape: 'arrowDown', color: colors.ma, text: compactMarkers ? '' : selected.score?.candle_id ?? 'Selected' })
     if (entryOpen != null) markers.push({ time: entryOpen, position: 'belowBar', shape: 'arrowUp',
       color: colors.ema, text: compactMarkers ? 'Entry' : `Entry ${chartTick(entryAt, 3)}` })
@@ -287,14 +290,8 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     for (const time of calendarMarkers.keys()) {
       markers.push({time, position:'belowBar', shape:'circle', color:colors.event, size:0.7})
     }
-    if (combined) {
-      // Adjacent H4 events share very little horizontal space in the full-history view.
-      for (const marker of combined.markers) {
-        markers.push(marker.time === selected.time ? marker : { ...marker, text: '', size: 0.65 })
-      }
-    } else {
-      markers.push(...zoneChartMarkers(zoneOverlay, model.rows, showZoneCloses, showZonePatterns))
-    }
+    const zoneMarkers = combined?.markers ?? zoneChartMarkers(zoneOverlay, model.rows, showZoneCloses, showZonePatterns)
+    markers.push(...zoneMarkers)
     api.markers.setMarkers(markers.sort((a, b) => a.time - b.time))
     const range = api.chart.timeScale().getVisibleLogicalRange()
     if (api.lastSelection !== selected.time && range && (selectedIndex < range.from || selectedIndex > range.to)) {
@@ -308,7 +305,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     const api = apiRef.current
     if (!api) return
     if (allZones) {
-      api.zoneBands.setBands(historyBands, { history: true })
+      api.zoneBands.setBands(historyBands, { history: true, drawReferencesOnly: Boolean(markerZones) })
       return
     }
     const bands = draftBands(draftZones ?? [], model.rows)
@@ -316,7 +313,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       lower: drawing.first, upper: drawing.first, start: 0, end: model.rows.length-1, kind: drawing.kind, label: 'First boundary',
     })
     api.zoneBands.setBands(bands)
-  }, [allZones, historyBands, draftZones, drawing, model, identity])
+  }, [allZones, markerZones, historyBands, draftZones, drawing, model, identity])
 
   useEffect(() => {
     const api = apiRef.current
@@ -384,9 +381,10 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       {entryOpen != null && <span style={{ '--series-color': colors.ema }}>Entry · {chartStamp(entryAt)}</span>}
       {exitOpen != null && <span style={{ '--series-color': '#d89a37' }}>Exit · {chartStamp(exitAt)}</span>}
       {!entryChart && <span className="mc-period-key">{tradeTimeline ? 'candles during trade' : `${period.toLowerCase()} under review`}</span>}
-      {historyBands.some(band => band.kind === 'support') && <span style={{ '--series-color': colors.up }}>Support</span>}
-      {historyBands.some(band => band.kind === 'resistance') && <span style={{ '--series-color': colors.down }}>Resistance</span>}
-      {combined && <span style={{ '--series-color': '#d8a64b' }}>Markers · All zones</span>}
+      {coloredBands.some(band => band.kind === 'support') && <span style={{ '--series-color': colors.up }}>Support</span>}
+      {coloredBands.some(band => band.kind === 'resistance') && <span style={{ '--series-color': colors.down }}>Resistance</span>}
+      {combined && historyBands.filter(band => !band.referenceOnly).map(band =>
+        <span key={band.label} style={{ '--series-color': '#d8a64b' }}>{band.label}</span>)}
       {zoneOverlay?.history?.coverage_start && <span style={{ '--series-color': '#d8a64b' }}>{allZones ? 'Markers' : 'User zone'} · {zoneOverlay.label}</span>}</div>
     {referenceZones.length > 0 && <p className="mc-help">Dashed bands show reference levels only · {referenceZones.map(band => band.label).join(', ')}</p>}
     {controlsAbovePlot ? (

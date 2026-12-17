@@ -59,6 +59,14 @@ export function setupRequest(form, requestId, preview = null) {
   return { ...setupEditRequest(form, requestId, cutoff), ...selection, ...(preview ? { preview_id: preview.id } : {}) }
 }
 
+export function savedZoneForm(zone, key) {
+  return {
+    key, saved: true, label: zone.label, kind: zone.kind, timeframe: zone.timeframe ?? 'H4',
+    lower: String(zone.lower), upper: String(zone.upper), observedAt: zone.observed_at,
+    originalOrigin: zone.origin_at, originAt: zone.origin_at ? localInputTime(zone.origin_at) : '',
+  }
+}
+
 export function setupEditForm(snapshot) {
   const { entry } = snapshot
   const plan = entry.trade_plan ?? snapshot.trade_plan
@@ -66,11 +74,7 @@ export function setupEditForm(snapshot) {
     assessmentMode: plan ? 'planned_trade' : 'market_setup',
     title: entry.title ?? '', direction: entry.direction, observations: entry.observations ?? '',
     tradePlan: { entryPrice: plan?.entry_price ?? '', stopLoss: plan?.stop_loss ?? '', takeProfit: plan?.take_profit ?? '' },
-    zones: (entry.zones ?? snapshot.zones ?? []).map((zone, index) => ({
-      key: `saved-${index}`, saved: true, label: zone.label, kind: zone.kind, timeframe: zone.timeframe,
-      lower: zone.lower, upper: zone.upper, observedAt: zone.observed_at,
-      originalOrigin: zone.origin_at, originAt: zone.origin_at ? localInputTime(zone.origin_at) : '',
-    })),
+    zones: (entry.zones ?? snapshot.zones ?? []).map((zone, index) => savedZoneForm(zone, `saved-${index}`)),
   }
 }
 
@@ -79,10 +83,23 @@ export function setupZoneOrigin(zone) {
   return zone.originalOrigin && zone.originAt === localInputTime(zone.originalOrigin) ? zone.originalOrigin : zone.originAt
 }
 
+export function setupChartZones(zones, cutoffAt) {
+  // A user can change the historical cutoff after copying a level.
+  const cutoff = Date.parse(cutoffAt)
+  return zones.filter(zone => !zone.copiedFromCutoff || Date.parse(zone.copiedFromCutoff) <= cutoff)
+    .map(zone => ({ ...zone, originAt: setupZoneOrigin(zone) }))
+}
+
 export function setupEditRequest(form, requestId, cutoffAt) {
   const cutoff = cutoffAt ? Date.parse(cutoffAt) : Date.now()
   const labels = new Set()
   const zones = form.zones.map(zone => {
+    if (zone.copiedFromCutoff && !(Date.parse(zone.copiedFromCutoff) <= cutoff)) {
+      throw new Error(`“${zone.label}” was copied from a later setup. Remove the zone or choose a later cutoff.`)
+    }
+    if (zone.observedAt && !(Date.parse(zone.observedAt) <= cutoff)) {
+      throw new Error('Each zone observation must be at or before the evaluation cutoff.')
+    }
     const label = zone.label.trim()
     const lower = zone.lower.trim(), upper = zone.upper.trim()
     if (!label || labels.has(label.toLowerCase())) throw new Error('Give each zone a distinct name.')

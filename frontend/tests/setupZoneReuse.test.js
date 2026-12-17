@@ -1,0 +1,74 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { setupChartZones, setupEditForm, setupEditRequest, setupRequest } from '../src/setupEvaluation.js'
+import { copySetupZones, zoneCopyOptions, zoneSources } from '../src/setupZoneReuse.js'
+
+const cutoff = '2026-11-03T22:00:00Z'
+const source = {
+  id: 'other', cutoff_at: '2026-11-02T15:00:00-05:00',
+  zones: [
+    { label: 'Low', kind: 'support', timeframe: 'W1', lower: '1.12500', upper: '1.12550',
+      origin_at: '2026-11-01T06:30:24.123456Z', observed_at: '2026-11-02T09:00:00Z' },
+    { label: 'High', kind: 'resistance', timeframe: 'D1', lower: '1.13000', upper: '1.13000' },
+  ],
+}
+const draft = () => setupEditForm({ entry: { direction: 'long', title: 'Independent setup', zones: [] } })
+
+test('reuse shows only other setups with zones at or before the current cutoff', () => {
+  const items = [source, { ...source, id: 'editing' }, { ...source, id: 'future', cutoff_at: cutoff },
+    { ...source, id: 'empty', zones: [] }, { ...source, id: 'bad', cutoff_at: 'invalid' }]
+  assert.deepEqual(zoneSources(items, '2026-11-02T20:00:00Z', 'editing'), [source])
+  assert.deepEqual(zoneSources(items, '', null), [])
+})
+
+test('selected levels append as independent editable copies without scores, patterns or history', () => {
+  const form = draft()
+  const enriched = structuredClone(source)
+  Object.assign(enriched.zones[0], { id: 'Z9', history: { events: ['unknown'] }, patterns: {}, price_position: 'above' })
+  const high = copySetupZones(source, [], [1])
+  form.zones = copySetupZones(enriched, high, [0])
+  assert.equal(form.zones.length, 2)
+  assert.notEqual(form.zones[0].key, form.zones[1].key)
+  assert.deepEqual(setupEditRequest(form, 'test', cutoff).zones, [source.zones[1], source.zones[0]])
+  assert.equal('history' in form.zones[1], false)
+  assert.equal(setupChartZones(form.zones, cutoff)[1].originAt, source.zones[0].origin_at)
+  form.zones[1].label = 'My correction'
+  form.zones[1].lower = '1.12400'
+  const captured = setupRequest({ ...form, mode: 'live', includeQuote: false }, 'new', {
+    id: 'preview', selection: { mode: 'live', as_of: null, include_quote: false }, snapshot: { cutoff_at: cutoff },
+  })
+  assert.equal(captured.title, 'Independent setup')
+  assert.equal(captured.zones[1].lower, '1.12400')
+  assert.equal(enriched.zones[0].lower, '1.12500')
+  assert.equal(enriched.zones[0].label, 'Low')
+  assert.equal(high.length, 1)
+})
+
+test('duplicate prices with the same type, timeframe and origin are skipped and names stay distinct', () => {
+  const existing = [{ ...source.zones[1], label: 'Another name', lower: '1.13', upper: '1.130' },
+    { ...source.zones[1], label: 'LOW', lower: '1.11', upper: '1.12' }]
+  const options = zoneCopyOptions(source, existing)
+  assert.equal(options[1].duplicate, true)
+  assert.equal(options[0].label, 'Low (2)')
+  const copied = copySetupZones(source, existing, [0, 1])
+  assert.equal(copied.length, 3)
+  assert.equal(copied[2].label, 'Low (2)')
+  assert.deepEqual(copySetupZones(source, copied, [0, 1]), copied)
+})
+
+test('copying respects the eight-zone maximum without silently replacing other zones', () => {
+  const existing = Array.from({ length: 7 }, (_, i) => ({ label: 'Band ' + i, lower: '1', upper: '2' }))
+  assert.throws(() => copySetupZones(source, existing, [0, 1]), /eight/)
+  assert.equal(existing.length, 7)
+  assert.equal(copySetupZones(source, existing, [1]).length, 8)
+})
+
+test('moving a cutoff earlier prevents a copied zone from leaking into an earlier evaluation', () => {
+  const form = draft()
+  form.zones = copySetupZones(source, [], [1])
+  assert.equal(setupChartZones(form.zones, '2026-11-02T19:59:59Z').length, 0)
+  assert.equal(setupChartZones(form.zones, '2026-11-02T20:00:00Z').length, 1)
+  assert.throws(() => setupEditRequest(form, 'test', '2026-11-02T19:59:59Z'), /later setup/)
+  form.zones[0].observedAt = '2026-11-04T00:00:00Z'
+  assert.throws(() => setupEditRequest(form, 'test', cutoff), /observation/)
+})

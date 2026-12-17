@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { allZoneMarkers, setupChartSnapshot, zoneChartMarkers, zoneHistoryBands, zoneLineData, zoneEventLabel } from '../src/setupHistory.js'
+import { allZoneMarkers, setupChartSnapshot, zoneBoundaryLines, zoneChartMarkers, zoneHistoryBands, zoneLineData, zoneEventLabel } from '../src/setupHistory.js'
 import { ZoneBands } from '../src/ZoneBands.js'
 import { buildChartData, chartTime } from '../src/marketChartData.js'
 import { setupRequest } from '../src/setupEvaluation.js'
@@ -75,6 +75,26 @@ test('crowded zone markers retain every event in the candle readout', () => {
   assert.equal(byTime.get(chartTime(old.open_time)).length, 8)
   assert.ok(byTime.get(chartTime(old.open_time)).includes('Z4 · Level 4 · V1*'))
 })
+test('All zones keeps the full single-zone markers when different events share a candle', () => {
+  const model = buildChartData({ candles:[old, recent, current] })
+  const level = { ...zone, label:'Floor',
+    history:{ ...zone.history, events:[zone.history.events[0], { kind:'close_position', position:'above', ...old }] },
+    patterns:{events:[{ kind:'rejection', direction:'bullish', ...old }]},
+  }
+  const single = zoneChartMarkers(level, model.rows, true, true)
+  const {markers} = allZoneMarkers([level], model, true, true)
+  assert.equal(single.length, 4)
+  assert.deepEqual(markers, single.map(marker => ({ ...marker, text:marker.text === 'Zone history' ? 'Z1 start' : 'Z1 ' + marker.text })))
+})
+test('zone boundaries use the same lines alone and together, including single-price levels', () => {
+  const model = buildChartData({ candles:[current], chart_context:{ candles:[old,recent] }, chart_followup:{ candles:[future] } })
+  const point = {lower:'1.12000', upper:'1.12000', history:{coverage_start:recent.open_time, coverage_end:future.close_time}}
+  const lines = zoneBoundaryLines([zone], model)
+  assert.deepEqual(lines, ['lower','upper'].map(side => zoneLineData(zone, model.rows, side)))
+  const combined = zoneBoundaryLines([zone,point,{...zone,history:{}}], model)
+  assert.deepEqual(combined, [...lines, [{time:chartTime(recent.open_time),value:1.12}, {time:chartTime(current.open_time),value:1.12}]])
+  assert.deepEqual(zoneBoundaryLines(undefined, model), [])
+})
 test('all zones use individual observed windows and stop before later review candles', () => {
   const model = buildChartData({ candles:[current], chart_context:{ candles:[old,recent] }, chart_followup:{ candles:[future] } })
   const levels = [
@@ -131,6 +151,12 @@ test('overlapping history bands both render without stacking their labels', () =
   assert.deepEqual(colors, ['#249c79','#d65e70'])
   assert.deepEqual(labels, ['Floor'])
   assert.deepEqual(dashes, [[3,3]])
+  renderer.setBands(renderer.bands, { history:true, drawReferencesOnly:true })
+  renderer.draw({useMediaCoordinateSpace:draw=>draw({context,mediaSize:{width:300,height:200}})})
+  // Observed levels have separate gold lines. The primitive only draws the reference band.
+  assert.deepEqual(colors, ['#249c79','#d65e70','#d65e70'])
+  assert.deepEqual(labels, ['Floor','Ceiling'])
+  assert.deepEqual(dashes, [[3,3],[3,3]])
 })
 test('event descriptions distinguish initial states and gaps from a close-position change', () => {
   assert.equal(zoneEventLabel(zone.history.events[0]), 'Visit V1 · boundary group')

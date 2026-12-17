@@ -12,9 +12,10 @@ export class ZoneBands {
   }
   detached() { this.chart = null; this.series = null; this.requestUpdate = null }
   paneViews() { return this.views }
-  setBands(bands, { history = false } = {}) {
+  setBands(bands, { history = false, drawReferencesOnly = false } = {}) {
     this.bands = bands
     this.history = history
+    this.drawReferencesOnly = drawReferencesOnly
     this.requestUpdate?.()
   }
   autoscaleInfo(from, to) {
@@ -32,6 +33,8 @@ export class ZoneBands {
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const labels = []
       for (const band of this.bands) {
+        // Keep observed levels in autoscale when separate gold lines draw their boundaries.
+        if (this.drawReferencesOnly && !band.referenceOnly) continue
         const first = scale.logicalToCoordinate(band.start)
         const last = scale.logicalToCoordinate(band.end)
         if (first === null || last === null) continue
