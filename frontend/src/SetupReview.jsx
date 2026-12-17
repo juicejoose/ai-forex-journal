@@ -202,6 +202,14 @@ export default function SetupReview({ record, active, disabled, onRecordTrade, o
   const [origin, setOrigin] = useState(() => {
     try { return localStorage.getItem(preference) } catch { return null }
   })
+  const candlePreference = `setupFutureCandles:${record.id}`
+  const [showFuture, setShowFuture] = useState(() => {
+    try { return localStorage.getItem(candlePreference) !== 'hidden' } catch { return true }
+  })
+  function toggleFuture() {
+    setShowFuture(!showFuture)
+    try { localStorage.setItem(candlePreference, showFuture ? 'hidden' : 'shown') } catch { /* Keep this view until the setup closes. */ }
+  }
   const [rangeMode, setRangeMode] = useState('closed')
   const picking = rangeMode === 'pick' || rangeMode === 'invalid'
   const candles = full.data?.candles ?? evaluation?.candles
@@ -286,6 +294,7 @@ export default function SetupReview({ record, active, disabled, onRecordTrade, o
       onClose={closeRange} picking={picking} onTogglePick={() => setRangeMode(picking ? 'edit' : 'pick')}
       invalidPick={rangeMode === 'invalid'} />}
     {active && <div className="se-market"><MarketReview includeAfter showPriceSummary={false} snapshot={chartSnapshot} calendar={calendar.data}
+      futureCandles={{ shown: showFuture, toggle: toggleFuture }}
       evaluation={evaluation} zoneHistory={zoneHistory} onPickRangeStart={picking ? pickOrigin : undefined}
       rangeStart={range && (rangeMode !== 'closed' || range.candles.length > 1) ? chartTime(range.start) : null}>
       <SetupDetails snapshot={snapshot} full={full} fullRef={fullRef} range={range} rangeRef={rangeRef} />

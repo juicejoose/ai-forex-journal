@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {chartBoundaries,validChartContext,withChartContext} from '../src/chartContext.js'
+import {eventsByCandle} from '../src/tradeEvents.js'
+import {chartAtCutoff,chartBoundaries,validChartContext,withChartContext} from '../src/chartContext.js'
 import {setupChartSnapshot} from '../src/setupHistory.js'
 import {buildChartData,indicatorSeries} from '../src/marketChartData.js'
 
@@ -78,6 +79,41 @@ test('all 160 earlier/later indicators plot, with scores only in original review
   assert.equal(data.rows[161].score.candle_id,'C2')
   assert.ok(data.rows.slice(162).every(row=>row.score === null && !row.analyzed && row.candle.timeline_phase === 'after_review'))
   assert.ok(indicatorSeries(data.rows,values=>values.sma190).every(row=>Number.isFinite(row.value)))
+})
+
+test('setup cutoff view hides later H4 prices, indicators and event markers without changing the full chart',()=>{
+  const extra = context()
+  const saved = snapshot()
+  saved.chart_context.candles = extra.preceding
+  saved.setupScores = [...extra.preceding, ...saved.candles].map((row,i)=>({...row,net_score:i}))
+  const evaluation = {candles:saved.setupScores.slice(-2)}
+  const chart = withChartContext(saved,extra)
+  const original = structuredClone(chart)
+  const full = buildChartData(chart,evaluation)
+  const hidden = buildChartData(chartAtCutoff(chart),evaluation)
+  assert.deepEqual(hidden.rows,full.rows.slice(0,162))
+  assert.equal(hidden.followingCount,0)
+  assert.equal(hidden.rows.at(-1).candle.close_time,extra.after_at)
+  assert.equal(hidden.rows.at(-1).score.net_score,161)
+  for (const read of [i=>i.ema20,i=>i.sma190,i=>i.rsi14,i=>i.rsi14_sma14,i=>i.squeeze.momentum]) {
+    assert.deepEqual(indicatorSeries(hidden.rows,read),indicatorSeries(full.rows,read).slice(0,162))
+  }
+  const calendar = {recent:[{at:candle(0).open_time}],upcoming:[{at:candle(2).open_time}]}
+  assert.equal(eventsByCandle(calendar,hidden.rows).size,1)
+  assert.equal(eventsByCandle(calendar,full.rows).size,2)
+  assert.deepEqual(chart,original)
+  assert.equal(buildChartData(chart,evaluation).followingCount,160)
+})
+
+test('hidden setup views stay at the saved close before context loads and when a later candle is forming',()=>{
+  const forming = {...candle(2),complete:false}
+  for (const extra of [null, {...context(),following:[forming]}, {...context(),following:[],forming_candle:forming}]) {
+    const chart = withChartContext(snapshot(),extra)
+    const hidden = buildChartData(chartAtCutoff(chart))
+    assert.equal(hidden.rows.at(-1).candle.close_time,candle(1).close_time)
+    assert.equal(hidden.rows.some(row=>row.candle.complete === false),false)
+    if (extra) assert.equal(buildChartData(chart).rows.at(-1).candle.complete,false)
+  }
 })
 
 test('mismatched boundaries, overlapping bars, missing times and future complete bars are rejected',()=>{

@@ -76,7 +76,7 @@ function SelectedCandle({ row, hasEvaluation, tradeTimeline, entryChart }) {
   </div>
 }
 
-export default function MarketChart({ snapshot, evaluation, guideRuleSet, selectedTime, onSelect, rangeStart, zoneOverlay, allZones, showZoneCloses = false, showZonePatterns = false, frozen = false, draftZones, drawing, onDrawingPoint, tradeTimeline = false, controlsAbovePlot = tradeTimeline, priceLevels, entryPosition, exitPosition, compactMarkers = false, calendar }) {
+export default function MarketChart({ snapshot, evaluation, guideRuleSet, selectedTime, onSelect, rangeStart, zoneOverlay, allZones, showZoneCloses = false, showZonePatterns = false, frozen = false, draftZones, drawing, onDrawingPoint, tradeTimeline = false, controlsAbovePlot = tradeTimeline, priceLevels, entryPosition, exitPosition, compactMarkers = false, calendar, futureCandles }) {
   const id = useId()
   const hostRef = useRef(null)
   const shadeRef = useRef(null)
@@ -85,6 +85,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   const drawingRef = useRef(null)
   const [rawRsi, setRawRsi] = useState(true)
   const [hovered, setHovered] = useState(null)
+  const showFuture = futureCandles?.shown
   const model = useMemo(() => buildChartData(snapshot, evaluation, guideRuleSet), [snapshot, evaluation, guideRuleSet])
   const combined = useMemo(() => allZones && allZoneMarkers(allZones, model, showZoneCloses, showZonePatterns),
     [allZones, model, showZoneCloses, showZonePatterns])
@@ -242,15 +243,16 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       price: guide.value, color: guide.proximity ? '#94808b' : '#78659b', lineWidth: 1,
       lineStyle: guide.proximity ? LineStyle.Dotted : LineStyle.Dashed, axisLabelVisible: true,
     }) }))
-    if (!api.initialized || (expandedContext && !api.contextExpanded)) {
+    if (!api.initialized || (expandedContext && !api.contextExpanded) || api.showFuture !== showFuture) {
       // Match All history followed by one Zoom out, without waiting for fitContent's deferred redraw.
       const fullHistory = { from: 0, to: rows.length - 1 + rightOffset }
       api.chart.timeScale().setVisibleLogicalRange(zoomedRange(fullHistory, zoomOutStep))
       api.initialized = true
     } else if (range) api.chart.timeScale().setVisibleLogicalRange({from:range.from+shiftedBy,to:range.to+shiftedBy})
+    api.showFuture = showFuture
     api.contextExpanded = expandedContext
     api.shade()
-  }, [model, identity, snapshot?.chart_context?.reconstructed_context])
+  }, [model, identity, showFuture, snapshot?.chart_context?.reconstructed_context])
 
   useEffect(() => { apiRef.current?.rsi.applyOptions({ visible: showRaw }) }, [showRaw, identity])
 
@@ -354,6 +356,10 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     <div className="mc-toolbar" role="group" aria-label="Chart view">
       {!entryChart && <button type="button" onClick={focusPeriod} disabled={model.startIndex >= model.rows.length}>{tradeTimeline ? 'Focus trade' : `${period} only`}</button>}
       {(zoneOverlay?.history?.coverage_start || historyBands.length > 0) && <button type="button" onClick={focusZone}>Zone window</button>}
+      {futureCandles && <button type="button" onClick={() => {
+        setHovered(null)
+        futureCandles.toggle()
+      }}>{showFuture ? 'Hide future candles' : 'Show future candles'}</button>}
       <button type="button" onClick={() => apiRef.current?.chart.timeScale().fitContent()}>All history</button>
       <span className="mc-zoom">
         <button type="button" aria-label="Zoom in" onClick={() => zoom(0.7)}>+</button>
@@ -406,6 +412,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     </div>
     {!entryChart && <><p className="mc-help">Click or tap a candle to select it. Drag sideways to explore; pinch or use + / − to zoom. The purple band marks {tradeTimeline ? 'candles overlapping the trade' : snapshot.setupScores ? 'the captured session' : 'the reviewed candles'}.</p>
     <p className="mc-help">{model.historyCount} earlier candles {snapshot.setupScores ? 'in the full setup score' : 'for context'} · {model.reviewedCount} {tradeTimeline ? 'trade candles' : 'reviewed candles'}.{model.followingCount > 0 && ` ${model.followingCount} candles after ${tradeTimeline ? 'exit' : 'review'}.`}
+      {showFuture === false && ' Future candles hidden. The chart ends at the last completed H4 at capture.'}
       {partial && (frozen ? ` ${6 - model.reviewedCount} pending at capture; this saved snapshot stays fixed.`
         : ` ${6 - model.reviewedCount} pending; the chart updates after completed-candle refreshes.`)}
       {!snapshot.chart_context && ' This older snapshot has limited saved history.'}</p></>}
