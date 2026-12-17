@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { API } from './api.js'
-import SetupReview from './SetupReview.jsx'
 import { setupRequest, setupEditForm, setupEditRequest, setupTime, setupZoneOrigin, previewRequest, setupPageOffset, clearCopiedEntry } from './setupEvaluation.js'
 import ZoneCard, { ZoneRow } from './ZoneCard.jsx'
 import SetupChartEditor from './SetupChartEditor.jsx'
@@ -8,6 +7,7 @@ import { TradePlanFields } from './SetupTradePlan.jsx'
 import DeleteSetupDialog from './DeleteSetupDialog.jsx'
 import './SetupEvaluator.css'
 
+const SetupReview = lazy(() => import('./SetupReview.jsx'))
 const SetupZonePicker = lazy(() => import('./SetupZonePicker.jsx'))
 
 const freshForm = () => ({ title: '', direction: 'long', mode: 'live', asOf: '', includeQuote: true, zones: [], observations: '',
@@ -379,9 +379,13 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
           </div>
         </fieldset>
       </form>}
-      {!creating && record && <SetupReview key={record.id} record={record} active={active} resultRef={resultRef}
-        disabled={fieldsDisabled} onRecordTrade={onRecordTrade} onDelete={askDelete} onEdit={editSetup} onOpenVersion={openRecord} onEvaluate={evaluate}
-        onCheckStatus={() => openRecord(record.id, { keepHistoryOpen: true })} />}
+      {!creating && record && <div key={record.id} className="se-results" ref={resultRef} tabIndex={-1}>
+        <Suspense fallback={<p role="status">Loading setup review…</p>}>
+          <SetupReview record={record} active={active} disabled={fieldsDisabled} onRecordTrade={onRecordTrade}
+            onDelete={askDelete} onEdit={editSetup} onOpenVersion={openRecord} onEvaluate={evaluate}
+            onCheckStatus={() => openRecord(record.id, { keepHistoryOpen: true })} />
+        </Suspense>
+      </div>}
     </div>
     {creating && reusingZones && <Suspense fallback={<p role="status">Loading zone picker…</p>}>
       <SetupZonePicker existing={form.zones} editingId={editing ? record.id : null}

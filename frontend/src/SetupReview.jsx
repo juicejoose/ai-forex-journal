@@ -1,5 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
 import MarketReview from './MarketReview.jsx'
+import TradeCandleScoreTable from './TradeCandleScoreTable.jsx'
+import useFullSetupScore from './useFullSetupScore.js'
+import { chartStamp, chartTime } from './marketChartData.js'
+import './TradeScores.css'
 import { ZoneHistoryCard } from './SetupZoneHistory.jsx'
 import SavedTradePlan from './SetupTradePlan.jsx'
 import { referencedItems, setupTime } from './setupEvaluation.js'
@@ -85,26 +89,41 @@ function SetupOverview({ record, disabled, onRecordTrade, onDelete, onEdit, onOp
   </section>
 }
 
-function SetupScore({ title, score, average, onEvidence }) {
+function SetupScore({ title, score, full, onEvidence }) {
+  const average = Boolean(full)
   const available = Number.isFinite(score?.net_score) && score.direction !== 'insufficient_data'
   const tone = score?.direction === 'bullish' ? 'se-supported' : score?.direction === 'bearish' ? 'se-contradicted' : ''
   return <div className="se-score">
     <div className="se-row"><h4>{title}</h4>
-      <button type="button" aria-label={`View evidence for ${title}`} onClick={onEvidence}>Evidence <span aria-hidden="true">↓</span></button>
+      {score && <button type="button" aria-label={`View evidence for ${title}`} onClick={onEvidence}>Evidence <span aria-hidden="true">↓</span></button>}
     </div>
     {available ? <>
       <strong>{average ? 'Avg. net' : 'Net'} <span className={tone}>{signedScore(score.net_score)}</span></strong>
       <p><span className={tone}>{scoreDirection(score.direction)}</span>
-        {average && <> · {score.candle_count} completed {score.candle_count === 1 ? 'candle' : 'candles'}</>}
+        {average && <> · {score.candle_count} H4 candles</>}
       </p>
       <small>Bull {scoreNumber(score.bullish_points)} · Bear {scoreNumber(score.bearish_points)}</small>
-    </> : <strong>Unavailable</strong>}
+    </> : full && !score && !full.error ? <strong role="status">Loading score…</strong> : <strong>Unavailable</strong>}
+    {full?.data && <small>{full.data.history_count} earlier + {score.candle_count - full.data.history_count} in session
+      {full.reconstructed && ' · Reconstructed'}</small>}
+    {full?.error && <small role="alert">{full.error} {full.retry && <button type="button" onClick={full.retry}>Retry</button>}</small>}
   </div>
 }
 
-function SetupDetails({ snapshot }) {
+function SetupDetails({ snapshot, full, fullRef }) {
   const { entry, zones, catalog, trade_plan: plan } = snapshot
   return <div className="se-card se-details">
+    {full.data && <details className="se-full-score" ref={fullRef}>
+      <summary>Full setup score evidence · {full.data.summary.candle_count} H4 candles</summary>
+      <p>{chartStamp(chartTime(full.data.candles[0].open_time))} – {chartStamp(chartTime(full.data.candles.at(-1).close_time))}</p>
+      <p>Each close has equal weight. The first {full.data.history_count} candles precede the {snapshot.prior_session_context ? 'prior' : 'captured'} session.
+        {' '}The final {snapshot.rule_evaluation.candles.length} {snapshot.rule_evaluation.candles.length === 1 ? 'row uses' : 'rows use'} its saved scores.
+        {' '}Forming and later candles are excluded.</p>
+      {full.reconstructed && <p>Reconstructed from saved prices and strategy rules. Older indicator history was loaded separately. The original setup is unchanged.</p>}
+      {!full.data.summary.complete && <p className="se-error">Some four-factor checks were unavailable. The full average requires every candle.</p>}
+      <TradeCandleScoreTable label="Full setup candle scores" caption="Four-factor points by completed H4 candle"
+        candles={full.data.candles} average={full.data.summary} averageLabel="Full setup average" />
+    </details>}
     {entry.observations && <details className="se-observations"><summary>Saved observations</summary><p>{entry.observations}</p></details>}
     {plan && <details><summary>Trade plan details</summary><SavedTradePlan plan={plan} /></details>}
     {zones.length > 0 && <details><summary>Support &amp; resistance ({zones.length})</summary>
@@ -122,14 +141,22 @@ function SetupDetails({ snapshot }) {
   </div>
 }
 
-export default function SetupReview({ record, active, resultRef, disabled, onRecordTrade, onDelete, onEvaluate, onCheckStatus, onEdit, onOpenVersion }) {
+export default function SetupReview({ record, active, disabled, onRecordTrade, onDelete, onEvaluate, onCheckStatus, onEdit, onOpenVersion }) {
   const { snapshot, evaluations } = record
   const archived = Boolean(record.versions && record.versions[0].id !== record.id)
-  const chartSnapshot = useMemo(() => setupChartSnapshot(snapshot), [snapshot])
   const latest = evaluations?.[0]
   const completed = evaluations?.filter(item => item.status === 'completed') ?? []
   const evaluation = snapshot.rule_evaluation
-  const averaged = ['session_average', 'session_to_date'].includes(evaluation?.summary?.method)
+  const full = useFullSetupScore(record, active && Boolean(evaluation))
+  const chartSnapshot = useMemo(() => setupChartSnapshot(snapshot, false, full.data ?? null), [snapshot, full.data])
+  const fullRef = useRef(null)
+  function showFullEvidence() {
+    const details = fullRef.current
+    if (!details) return
+    details.open = true
+    details.querySelector('summary').focus({ preventScroll: true })
+    details.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
   const [zoneId, setZoneId] = useState(null)
   const detailsRef = useRef(null)
   const zones = snapshot.zones
@@ -143,13 +170,12 @@ export default function SetupReview({ record, active, resultRef, disabled, onRec
     breakdownRef.current?.focus({ preventScroll: true })
   }
 
-  return <div className="se-results" ref={resultRef} tabIndex={-1}>
+  return <>
     <SetupOverview record={record} disabled={disabled} onRecordTrade={onRecordTrade} onDelete={onDelete}
       onEdit={onEdit} onOpenVersion={onOpenVersion} archived={archived} />
     <div className="se-review-grid">
       {evaluation && <div className="se-scores">
-        {averaged && <SetupScore title={snapshot.prior_session_context ? 'Prior session' : 'Session score'}
-          score={evaluation.summary} average onEvidence={showEvidence} />}
+        <SetupScore title="Full setup score" score={full.data?.summary} full={full} onEvidence={showFullEvidence} />
         <SetupScore title="Latest closed H4" score={evaluation.candles?.at(-1)} onEvidence={showEvidence} />
       </div>}
       {selectedZone && <ZoneHistoryCard {...zoneHistory} />}
@@ -158,7 +184,7 @@ export default function SetupReview({ record, active, resultRef, disabled, onRec
           {!archived && <button type="button" className="se-primary" disabled={disabled} onClick={onEvaluate}>{latest ? 'Request another assessment' : 'Generate AI assessment'}</button>}</div>
         <p className="se-help">{archived
           ? latest ? 'Assessments for this earlier version.' : 'No assessment was requested for this version.'
-          : 'Uses this saved evidence. Capture another setup for newer data.'}</p>
+          : 'Uses the saved session scores and setup evidence. The full setup average is separate.'}</p>
         {latest?.status === 'failed' && <p className="se-error" role="alert">{latest.error_message}</p>}
         {latest?.status === 'pending' && <p className="se-notice">An assessment is pending. <button type="button" disabled={disabled} onClick={onCheckStatus}>Check status</button> If interrupted, a new attempt is available after five minutes.</p>}
         {completed.length > 0 && <div className="se-ai-reviews" role="region" aria-label="Saved AI assessments" tabIndex={0}>
@@ -169,7 +195,7 @@ export default function SetupReview({ record, active, resultRef, disabled, onRec
     </div>
     {active && <div className="se-market"><MarketReview includeAfter showPriceSummary={false} snapshot={chartSnapshot}
       evaluation={evaluation} zoneHistory={zoneHistory} breakdownRef={breakdownRef}>
-      <SetupDetails snapshot={snapshot} />
+      <SetupDetails snapshot={snapshot} full={full} fullRef={fullRef} />
     </MarketReview></div>}
-  </div>
+  </>
 }

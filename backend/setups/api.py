@@ -12,7 +12,7 @@ from market.data import MarketDataError
 from setups.models import SetupInput, SetupEvaluateInput, SetupPreviewInput, SetupEditInput
 from setups.evidence import build_setup_snapshot, capture_preview, revise_snapshot
 from setups import storage as db
-from setups import ai
+from setups import ai, scores
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,7 @@ def setup_router(get_client):
             existing = db.find_preview_request(entry.request_id, request)
             if existing:
                 return existing
-            snapshot = build_setup_snapshot(SetupInput(**entry.model_dump(), direction="long"))
+            snapshot = build_setup_snapshot(SetupInput(**entry.model_dump(), direction="long"), include_full_score=True)
             return db.store_preview(entry.request_id, request, snapshot)
         except db.SetupConflict as exc:
             raise HTTPException(409, str(exc)) from None
@@ -54,6 +54,18 @@ def setup_router(get_client):
     @router.get("/setup-snapshots/{snapshot_id}")
     def get_snapshot(snapshot_id: UUID):
         return {**read(snapshot_id), "evaluations": db.list_evaluations(snapshot_id)}
+
+    @router.get("/setup-snapshots/{snapshot_id}/full-score")
+    def get_full_score(snapshot_id: UUID):
+        """Read frozen results or reconstruct an older setup without changing it."""
+        snapshot = read(snapshot_id)["snapshot"]
+        if "full_setup_score" in snapshot:
+            return snapshot["full_setup_score"]
+        try:
+            result, preceding = scores.calculate(snapshot)
+            return {**result, "preceding": preceding}
+        except MarketDataError as exc:
+            raise HTTPException(exc.status_code, str(exc)) from None
 
     @router.get("/setup-snapshots/{snapshot_id}/chart-context")
     def get_edit_context(snapshot_id: UUID):
@@ -77,7 +89,10 @@ def setup_router(get_client):
             existing = db.find_snapshot_request(entry.request_id, request)
             if existing:
                 return get_snapshot(existing["id"])
-            snapshot = capture_preview(entry, db.fetch_preview(entry.preview_id)) if entry.preview_id else build_setup_snapshot(entry)
+            if entry.preview_id:
+                snapshot = capture_preview(entry, db.fetch_preview(entry.preview_id))
+            else:
+                snapshot = build_setup_snapshot(entry, include_full_score=True)
             snapshot["catalog"] = ai.build_catalog(snapshot)
             return {**db.store_snapshot(entry.request_id, request, snapshot), "evaluations": []}
         except db.SetupConflict as exc:

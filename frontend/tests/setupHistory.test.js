@@ -169,3 +169,38 @@ test('origin timestamps are explicit and cannot be after the historical cutoff',
   assert.throws(() => setupRequest({ ...form, zones: [{ ...form.zones[0], originAt: '2020-10-20T11:00' }] }, 'id'), /origin/)
   assert.throws(() => setupRequest({ ...form, zones: [{ ...form.zones[0], originAt: 'bad' }] }, 'id'), /origin/)
 })
+
+test('the full setup includes 160 earlier scores and only saved session closes, even after chart refresh', async () => {
+  const { validFullSetupScore } = await import('../src/setupEvaluation.js')
+  const { withChartContext } = await import('../src/chartContext.js')
+  const stamp = index => new Date(Date.UTC(2026, 0, 1, index * 4)).toISOString()
+  const prices = Array.from({ length: 164 }, (_, i) => ({
+    ...current, open_time: stamp(i), close_time: stamp(i + 1), complete: true,
+  }))
+  const rows = prices.slice(0, 163).map(({ open_time, close_time }) => ({
+    open_time, close_time, bullish_points: 1, bearish_points: 2, net_score: -1, direction: 'bearish',
+  }))
+  const session = rows.slice(160).map((row, i) => ({ ...row, candle_id: 'C' + (i+1) }))
+  const score = { candles: rows, history_count: 160, summary: { method: 'full_setup_average', candle_count: 163 } }
+  const setup = {
+    market_data: { candles: prices.slice(160, 163), chart_context: { candles: prices.slice(0, 160) } },
+    rule_evaluation: { candles: session }, full_setup_score: score, data_through: stamp(163), cutoff_at: stamp(163),
+  }
+  assert.ok(validFullSetupScore(score, setup))
+  assert.equal(validFullSetupScore({ ...score, candles: rows.slice(1) }, setup), false)
+  assert.equal(validFullSetupScore(score, { ...setup, cutoff_at: stamp(162) }), false)
+  assert.equal(validFullSetupScore({ ...score, candles: [...rows.slice(0, -1), { ...rows.at(-1), net_score: 3 }] }, setup), false)
+  assert.equal(validFullSetupScore({ ...score, candles: [rows[1], ...rows.slice(1)] }, setup), false)
+  const chart = withChartContext(setupChartSnapshot(setup), {
+    preceding: [{ ...prices[0], close: 1.09 }], following: [prices[163]],
+  })
+  const model = buildChartData(chart, setup.rule_evaluation)
+  assert.equal(model.historyCount, 160)
+  assert.equal(model.reviewedCount, 3)
+  assert.equal(model.rows[0].candle.close, prices[0].close)
+  assert.equal(model.rows[0].score, rows[0])
+  assert.equal(model.rows[159].score, rows[159])
+  assert.equal(model.rows[160].score.candle_id, 'C1')
+  assert.equal(model.rows[162].score.candle_id, 'C3')
+  assert.equal(model.rows[163].score, null)
+})

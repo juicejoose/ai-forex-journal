@@ -12,8 +12,8 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from market import data as md
-from market import indicators, strategy_rules, today, zone_history, zone_patterns
-from setups import trade_plan
+from market import chart_context, indicators, strategy_rules, today, zone_history, zone_patterns
+from setups import scores, trade_plan
 
 
 def fetch_quote():
@@ -54,6 +54,7 @@ def _version_hash():
     sources = (
         indicators.__file__, md.__file__, strategy_rules.__file__, today.__file__,
         __file__, zone_history.__file__, zone_patterns.__file__, trade_plan.__file__,
+        scores.__file__, chart_context.__file__,
     )
     return hashlib.sha256(b"".join(Path(source).read_bytes() for source in sources)).hexdigest()
 
@@ -85,7 +86,7 @@ def _analyze_zones(entry, reference, last, source, cutoff):
     return zones
 
 
-def build_setup_snapshot(entry):
+def build_setup_snapshot(entry, *, include_full_score=False):
     received = datetime.now(md.UTC)
     if entry.mode == "historical" and (entry.as_of > received or entry.as_of.year < 2000):
         raise md.MarketDataError("Choose a historical cutoff from 2000 through the present, including its timezone.", 422)
@@ -103,20 +104,25 @@ def build_setup_snapshot(entry):
         raise md.MarketDataError("A zone's origin cannot be after the evaluation cutoff.", 422)
     quote_data = (validated_quote(raw_quote, cutoff) if raw_quote is not None else
                   {"status": "unavailable", "reason": quote_error} if quote_error else {"status": "not_requested"})
-    view = today.build_today_view(cutoff, include_source=True)
+    # Trade entry reconstructions still use only the original 300 warmup bars.
+    history = chart_context.DISPLAY_WARMUP if include_full_score else md.WARMUP_COUNT
+    view = today.build_today_view(cutoff, include_source=True, source_history=history)
     prior_session = view["market_data"] is None
     if prior_session:
         # Before this session's first close, show the previous completed session explicitly.
         previous_date = datetime.fromisoformat(view["session"]["start"]).astimezone(md.NY).date()
         while previous_date.weekday() >= 5:
             previous_date -= timedelta(days=1)
-        market = md.get_market_data(previous_date, include_source=True)
+        market = md.get_market_data(previous_date, include_source=True, source_history=history)
         evaluation = strategy_rules.evaluate_strategy(market)
     else:
         market, evaluation = view["market_data"], view["rule_evaluation"]
     source = market.pop("calculation_inputs")
     if any(datetime.fromisoformat(row["close_time"]) > cutoff for row in source):
         raise md.MarketDataError("The source history contains data after the cutoff.", 502)
+    # Extra seeds must never expand the zone-history window.
+    split = len(source) - md.WARMUP_COUNT - len(market["candles"])
+    seeds, source = source[:split], source[split:]
     last = market["candles"][-1]
     reference = ({"basis": "quote_midpoint", "value": quote_data["midpoint"], "time": quote_data["time"]}
                  if quote_data["status"] == "available" else
@@ -133,6 +139,11 @@ def build_setup_snapshot(entry):
         "source_candles": source, "market_data": market, "rule_evaluation": evaluation,
         "quote": quote_data, "reference_price": reference,
         "zones": zones, "trade_plan": trade_plan.calculate_trade_plan(entry.trade_plan, entry.direction, zones)}
+    if include_full_score and len(seeds) == chart_context.CONTEXT_CANDLES:
+        snapshot["score_warmup"] = seeds
+        full_score, preceding = scores.calculate(snapshot)
+        snapshot["full_setup_score"] = full_score
+        market["chart_context"]["candles"] = preceding
     return snapshot
 
 

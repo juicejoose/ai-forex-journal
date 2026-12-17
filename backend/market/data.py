@@ -155,7 +155,7 @@ def _parse_candles(data: dict, cutoff: datetime, *, include_forming=False) -> li
         raise MarketDataError("OANDA returned malformed, duplicate, or misaligned candle data.") from None
 
 
-def get_market_data(journal_date: date, *, include_source=False) -> dict:
+def get_market_data(journal_date: date, *, include_source=False, source_history=WARMUP_COUNT) -> dict:
     """Fetch history and calculate indicators; return the requested session only."""
     start, end = session_bounds(journal_date)
     if end > datetime.now(UTC):
@@ -167,7 +167,7 @@ def get_market_data(journal_date: date, *, include_source=False) -> dict:
             "This weekend date has no full EUR/USD session ending at 5 p.m. New York time. Choose a weekday.", 422
         )
 
-    raw = _fetch_candles(end)
+    raw = _fetch_candles(end, count=source_history + 50)
     retrieved_at = datetime.now(UTC)
     candles = _parse_candles(raw, end)
     session = [candle for candle in candles if start <= candle.open_time < end]
@@ -178,7 +178,7 @@ def get_market_data(journal_date: date, *, include_source=False) -> dict:
         raise MarketDataError(
             "This session does not have all six completed H4 candles. Data may be missing or trading may have closed early.", 422
         )
-    warmup = [candle for candle in candles if candle.close_time <= start][-WARMUP_COUNT:]
+    warmup = [candle for candle in candles if candle.close_time <= start][-source_history:]
     if len(warmup) < WARMUP_COUNT:
         raise MarketDataError("Not enough earlier candles are available to initialize the indicators.", 422)
 
@@ -232,6 +232,10 @@ def _indicator_rows(series, start_index):
 
 def _build_snapshot(journal_date, start, end, session, warmup, retrieved_at, *, include_source=False):
     """Calculate indicators once over the complete history and requested candles."""
+    # A setup can retain more source bars for its separate long-window score.
+    # Never let that change the existing session indicators or their seed.
+    inputs = warmup + session if include_source else None
+    warmup = warmup[-WARMUP_COUNT:]
     history_count = min(CHART_HISTORY_COUNT, len(warmup))
     series = warmup + session
     rows = _indicator_rows(series, len(warmup) - history_count)
@@ -239,7 +243,7 @@ def _build_snapshot(journal_date, start, end, session, warmup, retrieved_at, *, 
     return {
         **({"calculation_inputs": [{"open_time": c.open_time.isoformat(), "close_time": c.close_time.isoformat(),
             "open": c.open, "high": c.high, "low": c.low, "close": c.close,
-            "price_updates": c.price_updates} for c in series]} if include_source else {}),
+            "price_updates": c.price_updates} for c in inputs]} if include_source else {}),
         "schema_version": 4,
         "source": "OANDA",
         "environment": "practice",

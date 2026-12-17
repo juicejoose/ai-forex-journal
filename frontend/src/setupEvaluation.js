@@ -1,4 +1,21 @@
 import { localInputTime } from './setupDrawing.js'
+import { CONTEXT_CANDLES } from './chartContext.js'
+
+export function validFullSetupScore(data, snapshot) {
+  const session = snapshot.rule_evaluation?.candles
+  const rows = data?.candles
+  if (data?.summary?.method !== 'full_setup_average' || data.history_count !== CONTEXT_CANDLES ||
+      !session?.length || !Array.isArray(rows) || rows.length !== CONTEXT_CANDLES + session.length ||
+      rows.length !== data.summary.candle_count || rows.at(-1)?.close_time !== snapshot.data_through) return false
+  return rows.every((row, index) => {
+    const open = Date.parse(row?.open_time), close = Date.parse(row?.close_time)
+    const captured = session[index - CONTEXT_CANDLES]
+    return close - open === 14400000 && close <= Date.parse(snapshot.cutoff_at) &&
+      (!index || open >= Date.parse(rows[index-1].close_time)) &&
+      (!captured || ['open_time', 'close_time', 'bullish_points', 'bearish_points', 'net_score', 'direction']
+        .every(key => row[key] === captured[key]))
+  })
+}
 
 const validPrice = value => /^\d+(\.\d{1,5})?$/.test(value) && Number(value) > 0 && Number(value) <= 100
 

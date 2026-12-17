@@ -1,4 +1,4 @@
-"""Extra chart context only: never persisted as or supplied to AI/strategy evidence."""
+"""Chart display endpoints and reconstruction of server-owned setup history."""
 from datetime import datetime
 from fastapi import APIRouter, HTTPException
 from pydantic import AwareDatetime
@@ -20,8 +20,8 @@ def preceding_candles(before):
     return rows
 
 
-def setup_edit_context(snapshot):
-    """Rebuild missing display indicators without replacing any captured prices."""
+def setup_indicator_history(snapshot, *, lookback=0):
+    """Initialize saved H4 prices, fetching only older seeds missing in legacy setups."""
     reviewed = snapshot['market_data'].get('candles')
     if not reviewed or not snapshot.get('source_candles'):
         raise md.MarketDataError('This setup lacks the saved candles needed for editing.', 409)
@@ -30,7 +30,7 @@ def setup_edit_context(snapshot):
     if any(datetime.fromisoformat(row['close_time']) > cutoff for row in reviewed):
         raise md.MarketDataError('The stored setup includes evidence after its cutoff.', 409)
     history = []
-    for row in snapshot['source_candles']:
+    for row in [*snapshot.get('score_warmup', []), *snapshot['source_candles']]:
         closed = datetime.fromisoformat(row['close_time'])
         if closed > cutoff:
             raise md.MarketDataError('The stored setup includes evidence after its cutoff.', 409)
@@ -55,9 +55,14 @@ def setup_edit_context(snapshot):
         raw = md._fetch_candles(boundary, count=missing + 20)
         warmup = md._parse_candles(raw, boundary)[-missing:]
         if len(warmup) < missing:
-            raise md.MarketDataError('Not enough older candles to initialize the setup chart indicators.', 422)
+            raise md.MarketDataError('Not enough older candles to initialize the setup indicators.', 422)
         history = warmup + history
-    rows = md._indicator_rows(history[-length:], md.WARMUP_COUNT)
+    return md._indicator_rows(history[-length:], md.WARMUP_COUNT - lookback)
+
+
+def setup_edit_context(snapshot):
+    rows = setup_indicator_history(snapshot)
+    before = datetime.fromisoformat(snapshot['market_data']['candles'][0]['open_time'])
     for row in rows:
         row['complete'] = True
     return {
