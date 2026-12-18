@@ -10,7 +10,7 @@ import { eventsByCandle } from './tradeEvents.js'
 import { tradeTimelineMarkers, timelineCandleState } from './tradeTimeline.js'
 import './MarketChart.css'
 
-const colors = { up: '#249c79', down: '#d65e70', ema: '#598cec', sma: '#249c79', ma: '#ab78e5', raw: '#84949d', event: '#c28b34' }
+const colors = { up: '#249c79', down: '#d65e70', ema: '#598cec', sma: '#249c79', ma: '#ab78e5', raw: '#84949d', event: '#ff4500' }
 const momentumColors = { lime: '#2bbf91', green: '#217e68', red: '#e36578', maroon: '#9e4a63' }
 const directions = { bullish: 'Bullish lean', bearish: 'Bearish lean', mixed: 'Mixed', neutral: 'Neutral', insufficient_data: 'Insufficient data' }
 const points = value => Number.isFinite(value) ? String(value) : '—'
