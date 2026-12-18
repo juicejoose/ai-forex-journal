@@ -57,7 +57,7 @@ export function zoneChartMarkers(zone, rows, showCloses = false, showPatterns = 
   }))
   const start = chartTime(zone?.history?.coverage_start)
   if (start !== null && candles.has(start)) markers.push({
-    time: start, position: 'aboveBar', shape: 'square', color: '#d8a64b', text: 'Zone history',
+    time: start, position: 'paneBottom', shape: 'square', color: '#d8a64b', text: 'Zone history',
   })
   if (showPatterns) markers.push(...patternMarkers(zone?.patterns, rows))
   return markers.sort((a, b) => a.time - b.time)

@@ -32,17 +32,21 @@ export function formingMarker(time) {
 // labels are rendered in the price pane, even if several events share a bar.
 export function chartMarkerDisplay(markers) {
   const labels = new Map()
-  const symbols = markers.map(({ text, ...symbol }) => {
+  const symbols = []
+  const bottom = []
+  for (const { text, ...symbol } of markers) {
     if (text) {
       if (!labels.has(symbol.time)) labels.set(symbol.time, [])
       labels.get(symbol.time).push({ color: symbol.color, text })
     }
     // Lightweight Charts only fills circles. A text-only ring uses its native
     // stacking and stays centered above the wick as the chart pans and zooms.
-    if (symbol.shape === 'ring') return { ...symbol, shape: 'circle', size: 0, text: '○' }
-    return symbol
-  })
-  return { symbols: symbols.sort((a, b) => a.time - b.time), labels }
+    if (symbol.position === 'paneBottom') bottom.push(symbol)
+    else if (symbol.shape === 'ring') symbols.push({ ...symbol, shape: 'circle', size: 0, text: '○' })
+    else symbols.push(symbol)
+  }
+  const byTime = (a, b) => a.time - b.time
+  return { symbols: symbols.sort(byTime), bottom: bottom.sort(byTime), labels }
 }
 
 export function validCandle(candle) {

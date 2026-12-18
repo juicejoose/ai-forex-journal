@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { allZoneMarkers, setupChartSnapshot, zoneBoundaryLines, zoneChartMarkers, zoneHistoryBands, zoneLineData, zoneEventLabel, zonePriceFacts } from '../src/setupHistory.js'
 import { ZoneBands } from '../src/ZoneBands.js'
-import { buildChartData, chartTime } from '../src/marketChartData.js'
+import { buildChartData, chartMarkerDisplay, chartTime } from '../src/marketChartData.js'
 import { setupRequest } from '../src/setupEvaluation.js'
 
 const candle = hour => ({ open_time: `2020-10-20T${String(hour).padStart(2,'0')}:00:00Z`,
@@ -110,6 +110,25 @@ test('All zones keeps the full single-zone markers when different events share a
   assert.equal(single.length, 4)
   assert.deepEqual(markers, single.map(marker => ({ ...marker, text:marker.text === 'Zone history' ? 'Z1 start' : 'Z1 ' + marker.text })))
 })
+test('only the history start belongs on the bottom in both single and all-zone views', () => {
+  const model = buildChartData({ candles: [old, recent, current] })
+  const level = { ...zone, label: 'Floor', patterns: { events: [
+    { kind: 'rejection', direction: 'bullish', ...old },
+    { kind: 'breakout', direction: 'bearish', ...recent },
+    { kind: 'retest_held', direction: 'bearish', ...current },
+  ] } }
+  const single = zoneChartMarkers(level, model.rows, true, true)
+  const all = allZoneMarkers([level], model, true, true).markers.map(marker => ({ ...marker, text: '' }))
+  for (const markers of [single, all]) {
+    const { symbols, bottom } = chartMarkerDisplay(markers)
+    assert.deepEqual(bottom.map(marker => [marker.time, marker.shape]), [[chartTime(old.open_time), 'square']])
+    assert.deepEqual(symbols.map(marker => [marker.shape, marker.position]), [
+      ['circle', 'belowBar'], ['arrowUp', 'belowBar'], ['square', 'belowBar'],
+      ['arrowDown', 'aboveBar'], ['arrowDown', 'aboveBar'],
+    ])
+  }
+})
+
 test('zone boundaries use the same lines alone and together, including single-price levels', () => {
   const model = buildChartData({ candles:[current], chart_context:{ candles:[old,recent] }, chart_followup:{ candles:[future] } })
   const point = {lower:'1.12000', upper:'1.12000', history:{coverage_start:recent.open_time, coverage_end:future.close_time}}

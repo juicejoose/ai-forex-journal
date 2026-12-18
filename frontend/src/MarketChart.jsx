@@ -4,6 +4,7 @@ import { buildChartData, candleLabel, chartMarkerDisplay, chartNumber, chartStam
 import { factorDescription } from './strategyDescriptions.js'
 import { formatChange, changeTone } from './journalCalendar.js'
 import { allZoneMarkers, zoneBoundaryLines, zoneChartMarkers, zoneHistoryBands, zoneLineData } from './setupHistory.js'
+import { ChartMarkerRows } from './ChartMarkerRows.js'
 import { ZoneBands } from './ZoneBands.js'
 import { draftBands, drawingPoint } from './setupDrawing.js'
 import { eventsByCandle } from './tradeEvents.js'
@@ -141,7 +142,9 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     })
     const priceFormat = { type: 'price', precision: 5, minMove: 0.00001 }
     const lineOptions = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: true, priceFormat }
+    const markerRows = new ChartMarkerRows()
     const candles = chart.addSeries(CandlestickSeries, { upColor: colors.up, downColor: colors.down,
+      autoscaleInfoProvider: original => markerRows.fit(original()),
       wickUpColor: colors.up, wickDownColor: colors.down, borderVisible: false, priceFormat,
       priceLineVisible: true, priceLineStyle: LineStyle.Dotted })
     const ema = chart.addSeries(LineSeries, { ...lineOptions, color: colors.ema, lineWidth: 2 })
@@ -163,7 +166,8 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     const markers = createSeriesMarkers(candles, [])
     const zoneBands = new ZoneBands()
     candles.attachPrimitive(zoneBands)
-    const state = { chart, candles, ema, sma, zoneOptions, zoneLines: [], rsiMa, rsi, momentum, markers, zoneBands, rows: [], guides: [], levels: [], initialized: false }
+    candles.attachPrimitive(markerRows)
+    const state = { chart, candles, ema, sma, zoneOptions, zoneLines: [], rsiMa, rsi, momentum, markers, markerRows, zoneBands, rows: [], guides: [], levels: [], initialized: false }
     function shade() {
       const overlay = shadeRef.current
       const analyzed = state.rows.filter(row => row.analyzed)
@@ -282,7 +286,10 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   const markerDisplay = useMemo(() => {
     if (!selected) return chartMarkerDisplay([])
     const first = model.rows[model.startIndex]
-    const markers = tradeTimeline ? tradeTimelineMarkers(snapshot, model.rows) : first ? [{ time: first.time, position: 'belowBar', shape: 'circle', color: colors.ma, text: `${period} start` }] : []
+    const markers = tradeTimeline ? tradeTimelineMarkers(snapshot, model.rows) : []
+    if (period === 'Range' && first) {
+      markers.push({ time: first.time, position: 'belowBar', shape: 'circle', color: colors.ma, text: 'Range start' })
+    }
     if (rangeStart != null && rangeStart !== selected.time) {
       markers.push({ time: rangeStart, position: 'aboveBar', shape: 'arrowDown', color: colors.ema, text: 'Range start' })
     }
@@ -293,16 +300,15 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     if (exitOpen != null) markers.push({ time: exitOpen, position: 'aboveBar', shape: 'arrowDown',
       color: '#d89a37', text: 'Exit' })
     if (!tradeTimeline && formingRow) markers.push(formingMarker(formingRow.time))
-    for (const [time, events] of calendarMarkers) {
-      markers.push({ time, position: 'belowBar', shape: 'circle', color: colors.event, size: 0.7,
-        text: events.map(event => `${event.currency} · ${event.title}`).join(' / ') })
-    }
+    const eventMarkers = Array.from(calendarMarkers, ([time, events]) => ({
+      time, position: 'paneBottom', shape: 'circle', color: colors.event,
+      text: events.map(event => `${event.currency} · ${event.title}`).join(' / '),
+    }))
     // All zones already lists every event and zone name in the scrollable readout.
     const zoneMarkers = combined
       ? combined.markers.map(marker => ({ ...marker, text: '' }))
       : zoneChartMarkers(zoneOverlay, model.rows, showZoneCloses, showZonePatterns)
-    markers.push(...zoneMarkers)
-    return chartMarkerDisplay(markers)
+    return chartMarkerDisplay([...markers, ...eventMarkers, ...zoneMarkers])
   }, [selected, rangeStart, model, period, zoneOverlay, combined, showZoneCloses, showZonePatterns, tradeTimeline, snapshot, formingRow, entryOpen, entryAt, exitOpen, compactMarkers, calendarMarkers])
   const activeLabels = markerDisplay.labels.get(markerTime)
 
@@ -310,6 +316,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     const api = apiRef.current
     if (!api || !selected) return
     api.markers.setMarkers(markerDisplay.symbols)
+    api.markerRows.setMarkers(markerDisplay.bottom)
     const range = api.chart.timeScale().getVisibleLogicalRange()
     if (api.lastSelection !== selected.time && range && (selectedIndex < range.from || selectedIndex > range.to)) {
       const span = range.to - range.from

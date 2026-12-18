@@ -8,18 +8,20 @@ const candle = (hour, indicators = {}) => ({
   open: 1.1, high: 1.12, low: 1.09, close: 1.11, indicators,
 })
 
-test('labels share a candle without displacing any chart symbols or changing the original events', () => {
+test('shared bottom markers and candle markers keep their labels without duplicating symbols', () => {
   const visit = { time: 10, position: 'belowBar', shape: 'circle', color: '#d8a64b' }
-  const economic = { ...visit, size: 0.7, color: '#ff4500' }
+  const economic = { time: 10, position: 'paneBottom', shape: 'circle', color: '#ff4500' }
+  const start = { time: 10, position: 'paneBottom', shape: 'square', color: '#d8a64b' }
   const arrow = { time: 20, position: 'aboveBar', shape: 'arrowDown', color: '#ab78e5' }
-  const events = [{ ...arrow, text: '' }, { ...visit, text: 'Z1 V1' }, { ...economic, text: 'USD · CPI' }]
-  const { symbols, labels } = chartMarkerDisplay(events)
-  assert.deepEqual(symbols, [visit, economic, arrow])
-  assert.deepEqual(labels.get(10), [
-    { color: visit.color, text: 'Z1 V1' }, { color: economic.color, text: 'USD · CPI' },
+  const markers = [{ ...arrow, text: '' }, { ...economic, text: 'USD · CPI' }, { ...visit, text: 'V1' }, { ...start, text: 'Zone history' }]
+  const display = chartMarkerDisplay(markers)
+  assert.deepEqual(display.symbols, [visit, arrow])
+  assert.deepEqual(display.bottom, [economic, start])
+  assert.deepEqual(display.labels.get(10), [
+    { color: economic.color, text: 'USD · CPI' }, { color: visit.color, text: 'V1' }, { color: start.color, text: 'Zone history' },
   ])
-  assert.equal(labels.has(20), false)
-  assert.equal(events[1].text, 'Z1 V1')
+  assert.equal(display.labels.has(20), false)
+  assert.equal(markers[2].text, 'V1')
 })
 
 test('the forming symbol stays hollow and gray independently of its label', () => {
