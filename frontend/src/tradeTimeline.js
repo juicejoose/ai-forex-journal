@@ -1,4 +1,4 @@
-import { chartTime } from './marketChartData.js'
+import { chartTime, formingMarker } from './marketChartData.js'
 
 export function validTradeTimeline(view, id, exitAt, revision = 0) {
   return view?.schema_version === 1 && view.analysis_kind === 'trade_timeline' && view.trade_id === id && (view.trade_revision ?? 0) === revision &&
@@ -19,7 +19,7 @@ export function tradeTimelineMarkers(view, rows) {
     text: `${event.kind === 'entry' ? 'Entry' : 'Exit'} ${Number(event.price).toFixed(5)}`,
   }))
   const forming = rows.find(row => row.candle.complete === false)
-  if (forming) markers.push({ time: forming.time, position: 'aboveBar', shape: 'circle', color: '#84949d', text: 'Forming' })
+  if (forming) markers.push(formingMarker(forming.time))
   return markers.sort((a, b) => a.time - b.time)
 }
 

@@ -45,7 +45,7 @@ export function MarketReviewContent({ snapshot, chart, contextStatus, headerActi
       {!isSetup && contextStatus}
       {selectionNotice && <p role="status" className="mc-help">{selectionNotice}</p>}
       <Suspense fallback={<p className="ss-help" role="status">Loading market chart…</p>}>
-        <MarketChart snapshot={chart} headerAction={headerAction} calendar={calendar} evaluation={evaluation} guideRuleSet={guideRuleSet} selectedTime={selectedTime}
+        <MarketChart snapshot={chart} headerAction={headerAction} calendar={calendar} evaluation={evaluation} guideRuleSet={guideRuleSet} selectedTime={chosenTime} defaultTime={selectedTime}
           futureCandles={futureCandles} rangeStart={rangeStart} onSelect={time => {
             if (!onPickRangeStart || onPickRangeStart(time)) setChosenTime(time)
           }}

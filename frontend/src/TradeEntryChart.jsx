@@ -27,7 +27,8 @@ export default function TradeEntryChart({active, guideRuleSet, form, onEdit, cut
   const fillTime = editing && entryAt === localInputTime(cutoff) ? cutoff : entryAt
   const entry = entryChartPosition(chart?.candles ?? [], fillTime)
   const exit = exitChartPosition(chart?.candles ?? [], exitAt, fillTime)
-  const selected = selection && selection.entryAt === entryAt ? selection.time : entry?.time ?? loaded?.selected
+  const chosenTime = selection?.entryAt === entryAt ? selection?.time : null
+  const selected = chosenTime ?? entry?.time ?? loaded?.selected
   const candle = chart?.candles.find(row=>chartTime(row.open_time)===selected)
   const setSelected = time => setSelection({time,entryAt})
   const loadEntry = entry?.outside && request.entryAt !== entryAt && Boolean(chart || error)
@@ -147,7 +148,7 @@ export default function TradeEntryChart({active, guideRuleSet, form, onEdit, cut
       </>}
       <p className="trade-pick-feedback" role="status">{feedback}</p>
       {chart && active && <Suspense fallback={<p role="status">Opening chart…</p>}>
-        <MarketChart snapshot={chart} guideRuleSet={guideRuleSet} selectedTime={selected} onSelect={setSelected} entryPosition={entry} exitPosition={exit} compactMarkers={editing} priceLevels={levels} draftZones={allZones}
+        <MarketChart snapshot={chart} guideRuleSet={guideRuleSet} selectedTime={chosenTime} defaultTime={selected} onSelect={setSelected} entryPosition={entry} exitPosition={exit} compactMarkers={editing} priceLevels={levels} draftZones={allZones}
           drawing={tool && !disabled ? {kind:tool,first:zoneBoundary} : null} onDrawingPoint={applyPoint} />
         {tool && candle && <div className="trade-pick-tools" role="group" aria-label="Use selected candle">
           {originKey ? <button type="button" disabled={disabled} onClick={()=>applyPoint({candle})}>Use selected candle as origin</button>

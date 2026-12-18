@@ -1,11 +1,31 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildChartData, chartTime, chartStamp, chartTick, indicatorSeries } from '../src/marketChartData.js'
+import { buildChartData, chartMarkerDisplay, chartTime, chartStamp, chartTick, formingMarker, indicatorSeries } from '../src/marketChartData.js'
 
 const candle = (hour, indicators = {}) => ({
   open_time: `2026-10-20T${String(hour).padStart(2, '0')}:00:00+00:00`,
   close_time: `2026-10-20T${String(hour + 4).padStart(2, '0')}:00:00+00:00`,
   open: 1.1, high: 1.12, low: 1.09, close: 1.11, indicators,
+})
+
+test('labels share a candle without displacing any chart symbols or changing the original events', () => {
+  const visit = { time: 10, position: 'belowBar', shape: 'circle', color: '#d8a64b' }
+  const economic = { ...visit, size: 0.7, color: '#ff4500' }
+  const arrow = { time: 20, position: 'aboveBar', shape: 'arrowDown', color: '#ab78e5' }
+  const events = [{ ...arrow, text: '' }, { ...visit, text: 'Z1 V1' }, { ...economic, text: 'USD · CPI' }]
+  const { symbols, labels } = chartMarkerDisplay(events)
+  assert.deepEqual(symbols, [visit, economic, arrow])
+  assert.deepEqual(labels.get(10), [
+    { color: visit.color, text: 'Z1 V1' }, { color: economic.color, text: 'USD · CPI' },
+  ])
+  assert.equal(labels.has(20), false)
+  assert.equal(events[1].text, 'Z1 V1')
+})
+
+test('the forming symbol stays hollow and gray independently of its label', () => {
+  const { symbols, labels } = chartMarkerDisplay([formingMarker(10)])
+  assert.deepEqual(symbols, [{ time: 10, position: 'aboveBar', shape: 'circle', size: 0, color: '#84949d', text: '○' }])
+  assert.deepEqual(labels.get(10), [{ color: '#84949d', text: 'Forming' }])
 })
 
 test('chart history is bounded to the period before review and never earns scores', () => {

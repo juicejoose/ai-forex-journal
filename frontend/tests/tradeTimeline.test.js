@@ -37,6 +37,8 @@ test('entry, exit and forming markers anchor only to the supplied containing can
   assert.equal(markers[1].time,chartTime(second.open_time))
   assert.equal(markers[0].shape,'arrowUp')
   assert.equal(markers[1].shape,'arrowDown')
+  assert.equal(markers[2].shape,'ring')
+  assert.equal(markers[2].color,'#84949d')
 })
 
 test('same-candle round trip keeps both markers and absent events are not moved to another bar', () => {
