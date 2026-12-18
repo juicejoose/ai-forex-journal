@@ -1,8 +1,24 @@
-.today-page { padding: .9rem 1rem; text-align: left; line-height: 1.4; }
+.today-page { container: today / inline-size; padding: .9rem 1rem; text-align: left; line-height: 1.4; }
 .today-page .market-chart { margin-top: 0; }
-.today-page .jv-market:has(+ div > .market-chart) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-.today-page .jv-market + div > .market-chart { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
 .today-page :is(.ss-table-scroll, .today-empty h3, .jv-error) { scroll-margin-block-start: 4.5rem; }
+.today-overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-bottom: .75rem; }
+.today-session, .today-overview > .trade-event-card { border: 1px solid var(--border); border-radius: 12px; padding: .75rem .85rem; background: var(--bg); }
+.today-session { container: today-session / inline-size; padding-bottom: .2rem; }
+.today-session .jv-market { padding: 0; margin: .7rem 0; border: 0; }
+.today-overview .trade-event-card > p:not(.trade-help) { margin-block: .5rem; }
+.today-overview .trade-event-card h4 { display: flex; align-items: center; gap: .4rem; color: var(--text-h); font-weight: 600; }
+.today-overview .trade-event-card h4::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #ff4500; }
+.today-overview .trade-event-card .trade-help { margin: .15rem 0 .3rem; }
+.today-overview .trade-event-card :is(th, td) { padding: .32rem .15rem; }
+.today-overview .trade-event-card th { white-space: nowrap; }
+.today-overview .trade-event-card td { overflow-wrap: anywhere; }
+.today-overview .trade-event-card time { display: block; text-wrap: balance; }
+.today-overview .trade-event-card summary { font-size: .68rem; padding: .5rem 0; cursor: pointer; }
+.today-overview .trade-event-card small { margin-top: .1rem; font-size: .63rem; }
+@container today (min-width: 47rem) {
+  .today-overview { grid-template-columns: minmax(0, 1.4fr) minmax(19rem, 1fr); }
+  .today-overview > .trade-event-card { contain: size; min-height: 12rem; }
+}
 .today-window, .today-ai-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .today-ai p { color: var(--text); line-height: 1.65; }
 .today-refresh { font-size: .82rem; color: var(--text); line-height: 1.7; }
@@ -17,7 +33,7 @@
 .today-completed > span { color: var(--jv-up); }
 .today-forming { border-color: #9b83d7; background: var(--accent-bg); }
 .today-notice { padding: .6rem .75rem; margin-top: .6rem; border: 1px solid #9b83d7; border-radius: 8px; font-size: .75rem; line-height: 1.65; }
-.today-details { margin-bottom: .5rem; font-size: .72rem; }
+.today-details { border-top: 1px solid var(--border); font-size: .72rem; }
 .today-details summary { min-height: 44px; box-sizing: border-box; padding: .6rem 0; cursor: pointer; color: var(--text-h); }
 .today-details summary > span { float: right; color: var(--text); font-size: .65rem; }
 .today-details summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -26,19 +42,9 @@
 .today-details p + p { margin-top: .4rem; }
 .today-slot-times { list-style: none; margin: .6rem 0; padding: 0; }
 .today-slot-times li { display: grid; grid-template-columns: 2rem 1fr 1fr; gap: .5rem; padding: .35rem 0; border-bottom: 1px solid var(--border); }
-.today-calendar { margin-bottom: .65rem; border: 1px solid var(--border); border-radius: 8px; background: var(--social-bg); font-size: .72rem; }
-.today-calendar > summary { padding: .65rem .8rem; min-height: 44px; box-sizing: border-box; cursor: pointer; color: var(--text-h); }
-.today-calendar > summary strong { font-weight: 550; margin-right: .8rem; }
-.today-calendar > summary span { color: var(--text); font-size: .68rem; }
-.today-calendar > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.today-next-event b { display: inline-flex; gap: .35rem; align-items: center; color: var(--text-h); }
-.today-next-event b::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #ff4500; }
-.today-calendar .trade-event-card { border: none; border-top: 1px solid var(--border); border-radius: 0; background: transparent; }
-.today-calendar .trade-event-card summary { padding-block: .55rem; cursor: pointer; }
-.today-calendar .trade-event-card th { white-space: nowrap; }
-.today-calendar .trade-event-card td { overflow-wrap: anywhere; }
-.today-calendar .trade-event-card time { display: block; text-wrap: balance; }
-.today-empty, .today-ai { margin: 1.5rem 0; border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; }
+.today-empty { margin: .7rem 0; font-size: .75rem; }
+.today-empty h3 { margin: 0 0 .3rem; color: var(--text-h); font-size: .85rem; }
+.today-ai { margin: 1.5rem 0; border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; }
 .today-empty p { line-height: 1.7; }
 .today-ai h3 { margin: .4rem 0; color: var(--text-h); }
 .today-ai label { display: block; color: var(--text-h); font-size: .85rem; margin: 1.25rem 0 .6rem; }
@@ -48,12 +54,14 @@
 .today-ai-actions > span { font-size: .75rem; color: var(--text); }
 .ss-pending td { color: var(--text); font-size: .8rem; }
 @media (max-width: 650px) {
-  .today-calendar > summary span { display: block; margin: .25rem 0 0 .95rem; }
-  .today-next-event time { white-space: nowrap; }
-  .today-slot-times li { grid-template-columns: 1.5rem 1fr; }
-  .today-slot-times li > span:last-child { grid-column: 2; }
   .today-ai-actions { align-items: stretch; flex-direction: column; }
 }
-@media (max-width: 360px) {
+@container today-session (max-width: 24rem) {
+  .today-slots { gap: .2rem; }
+  .today-slot { gap: .2rem; padding-inline: 0; }
+  .today-slot-times li { grid-template-columns: 1.5rem 1fr; }
+  .today-slot-times li > span:last-child { grid-column: 2; }
+}
+@container today-session (max-width: 20rem) {
   .today-details summary > span { float: none; display: block; margin-left: 1rem; }
 }
