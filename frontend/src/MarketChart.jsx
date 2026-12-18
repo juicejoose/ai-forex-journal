@@ -76,7 +76,7 @@ function SelectedCandle({ row, hasEvaluation, tradeTimeline, entryChart }) {
   </div>
 }
 
-export default function MarketChart({ snapshot, evaluation, guideRuleSet, selectedTime, onSelect, rangeStart, zoneOverlay, allZones, showZoneCloses = false, showZonePatterns = false, frozen = false, draftZones, drawing, onDrawingPoint, tradeTimeline = false, controlsAbovePlot = tradeTimeline, priceLevels, entryPosition, exitPosition, compactMarkers = false, calendar, futureCandles }) {
+export default function MarketChart({ snapshot, evaluation, guideRuleSet, selectedTime, onSelect, rangeStart, zoneOverlay, allZones, showZoneCloses = false, showZonePatterns = false, frozen = false, draftZones, drawing, onDrawingPoint, tradeTimeline = false, controlsAbovePlot = tradeTimeline, priceLevels, entryPosition, exitPosition, compactMarkers = false, calendar, futureCandles, headerAction }) {
   const id = useId()
   const hostRef = useRef(null)
   const shadeRef = useRef(null)
@@ -380,6 +380,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   return <section className={`market-chart${drawing ? ' mc-drawing' : ''}`} aria-labelledby={`${id}-heading`}>
     <header className="mc-header"><div><h3 id={`${id}-heading`}>{tradeTimeline ? 'Trade market chart' : 'Market chart'}</h3>
       <p>EUR/USD · H4 · New York time</p></div>
+      {headerAction}
       {!controlsAbovePlot && chartControls}
     </header>
     <div className="mc-legend"><span style={{ '--series-color': colors.ema }}>EMA20</span><span style={{ '--series-color': colors.sma }}>SMA190</span>

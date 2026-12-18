@@ -5,7 +5,7 @@ import { chartTime } from './marketChartData.js'
 import { chartAtCutoff } from './chartContext.js'
 import SetupZoneHistory from './SetupZoneHistory.jsx'
 import useChartContext from './useChartContext.js'
-import ChartContextStatus from './ChartContextStatus.jsx'
+import ChartContextStatus, { RefreshChartContext } from './ChartContextStatus.jsx'
 
 const MarketChart = lazy(() => import('./MarketChart.jsx'))
 
@@ -14,10 +14,12 @@ export default function MarketReview({ snapshot, includeAfter = false, ...props 
   const hidden = props.futureCandles?.shown === false
   const chart = useMemo(() => hidden ? chartAtCutoff(extra.chart) : extra.chart, [hidden, extra.chart])
   return <MarketReviewContent {...props} snapshot={snapshot} chart={chart}
-    contextStatus={<ChartContextStatus {...extra} includeAfter={includeAfter && !hidden} onRefresh={extra.refresh} />} />
+    contextStatus={<ChartContextStatus {...extra} includeAfter={includeAfter && !hidden}
+      onRefresh={props.zoneHistory ? undefined : extra.refresh} />}
+    headerAction={props.zoneHistory && <RefreshChartContext loading={extra.loading} onRefresh={extra.refresh} />} />
 }
 
-export function MarketReviewContent({ snapshot, chart, contextStatus, calendar, futureCandles, evaluation, guideRuleSet, zoneHistory, breakdownRef, rangeStart, onPickRangeStart, showCandleDetails, showPriceSummary, renderSetupDetails }) {
+export function MarketReviewContent({ snapshot, chart, contextStatus, headerAction, calendar, futureCandles, evaluation, guideRuleSet, zoneHistory, breakdownRef, rangeStart, onPickRangeStart, showCandleDetails, showPriceSummary, renderSetupDetails }) {
   const [chosenTime, setChosenTime] = useState(null)
   const [showCloses, setShowCloses] = useState(false)
   const [showPatterns, setShowPatterns] = useState(true)
@@ -43,7 +45,7 @@ export function MarketReviewContent({ snapshot, chart, contextStatus, calendar, 
       {!isSetup && contextStatus}
       {selectionNotice && <p role="status" className="mc-help">{selectionNotice}</p>}
       <Suspense fallback={<p className="ss-help" role="status">Loading market chart…</p>}>
-        <MarketChart snapshot={chart} calendar={calendar} evaluation={evaluation} guideRuleSet={guideRuleSet} selectedTime={selectedTime}
+        <MarketChart snapshot={chart} headerAction={headerAction} calendar={calendar} evaluation={evaluation} guideRuleSet={guideRuleSet} selectedTime={selectedTime}
           futureCandles={futureCandles} rangeStart={rangeStart} onSelect={time => {
             if (!onPickRangeStart || onPickRangeStart(time)) setChosenTime(time)
           }}

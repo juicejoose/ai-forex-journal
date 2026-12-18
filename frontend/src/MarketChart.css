@@ -1,5 +1,7 @@
 .market-chart { margin: 1rem 0; border: 1px solid var(--border); border-radius: 14px; padding: 1.1rem; text-align: left; color: var(--text); min-width: 0; overflow: hidden; }
 .mc-header, .mc-selection-heading { display: flex; justify-content: space-between; gap: .7rem; align-items: center; flex-wrap: wrap; }
+.mc-header:has(.mc-refresh-context) { flex-wrap: nowrap; align-items: flex-start; gap: .5rem; }
+.mc-header .mc-refresh-context { flex-shrink: 0; max-width: 48%; text-wrap: balance; }
 .mc-header h3 { color: var(--text-h); margin: .2rem 0; font-size: 1.15rem; }
 .mc-header p:last-child, .mc-help { font-size: .7rem; line-height: 1.6; }
 .mc-toolbar { display: flex; gap: .35rem; flex-wrap: wrap; }

@@ -3,7 +3,7 @@ import { setupChartSnapshot } from './setupHistory.js'
 import { setupChartZones, setupTime } from './setupEvaluation.js'
 import { drawnZone, localInputTime } from './setupDrawing.js'
 import useChartContext from './useChartContext.js'
-import ChartContextStatus from './ChartContextStatus.jsx'
+import ChartContextStatus, { RefreshChartContext } from './ChartContextStatus.jsx'
 const MarketChart = lazy(() => import('./MarketChart.jsx'))
 
 export default function SetupChartEditor({ preview, calendar, editing = false, zones, onZonesChange, drawing, onDrawingChange, disabled, onRefresh, refreshing }) {
@@ -54,8 +54,9 @@ export default function SetupChartEditor({ preview, calendar, editing = false, z
     </div>}
     <Suspense fallback={<p role="status">Loading chart…</p>}>
       <MarketChart snapshot={extra.chart} calendar={calendar} evaluation={preview.snapshot.rule_evaluation} selectedTime={selectedTime} onSelect={setSelectedTime}
+        headerAction={!editing && <RefreshChartContext loading={extra.loading} onRefresh={extra.refresh} />}
         frozen controlsAbovePlot draftZones={visibleZones} drawing={disabled ? null : drawing} onDrawingPoint={point} />
     </Suspense>
-    {!editing && <ChartContextStatus {...extra} onRefresh={extra.refresh} />}
+    {!editing && <ChartContextStatus {...extra} />}
   </section>
 }
