@@ -4,6 +4,7 @@ import { buildChartData, candleLabel, chartMarkerDisplay, chartNumber, chartStam
 import { factorDescription } from './strategyDescriptions.js'
 import { formatChange, changeTone } from './journalCalendar.js'
 import { allZoneMarkers, zoneBoundaryLines, zoneChartMarkers, zoneHistoryBands, zoneLineData } from './setupHistory.js'
+import { defaultChartRange, restoreDefaultView, rightOffset, zoomedRange, zoomOutStep } from './chartView.js'
 import { ChartMarkerRows } from './ChartMarkerRows.js'
 import { ZoneBands } from './ZoneBands.js'
 import { draftBands, drawingPoint } from './setupDrawing.js'
@@ -15,14 +16,6 @@ const colors = { up: '#249c79', down: '#d65e70', ema: '#598cec', sma: '#249c79',
 const momentumColors = { lime: '#2bbf91', green: '#217e68', red: '#e36578', maroon: '#9e4a63' }
 const directions = { bullish: 'Bullish lean', bearish: 'Bearish lean', mixed: 'Mixed', neutral: 'Neutral', insufficient_data: 'Insufficient data' }
 const points = value => Number.isFinite(value) ? String(value) : '—'
-const rightOffset = 2
-const zoomOutStep = 1.4
-
-function zoomedRange(range, multiplier) {
-  const middle = (range.from + range.to) / 2
-  const half = Math.max(3, (range.to - range.from) * multiplier / 2)
-  return { from: middle - half, to: middle + half }
-}
 
 function ChartEvents({byCandle, selectedTime, onSelect}) {
   if (!byCandle.size) return null
@@ -251,9 +244,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       lineStyle: guide.proximity ? LineStyle.Dotted : LineStyle.Dashed, axisLabelVisible: true,
     }) }))
     if (!api.initialized || (expandedContext && !api.contextExpanded) || api.showFuture !== showFuture) {
-      // Match All history followed by one Zoom out, without waiting for fitContent's deferred redraw.
-      const fullHistory = { from: 0, to: rows.length - 1 + rightOffset }
-      api.chart.timeScale().setVisibleLogicalRange(zoomedRange(fullHistory, zoomOutStep))
+      api.chart.timeScale().setVisibleLogicalRange(defaultChartRange(rows.length))
       api.initialized = true
     } else if (range) api.chart.timeScale().setVisibleLogicalRange({from:range.from+shiftedBy,to:range.to+shiftedBy})
     api.showFuture = showFuture
@@ -374,13 +365,13 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
 
   const chartControls = (
     <div className="mc-toolbar" role="group" aria-label="Chart view">
-      {!entryChart && <button type="button" onClick={focusPeriod} disabled={model.startIndex >= model.rows.length}>{tradeTimeline ? 'Focus trade' : `${period} only`}</button>}
-      {(zoneOverlay?.history?.coverage_start || historyBands.length > 0) && <button type="button" onClick={focusZone}>Zone window</button>}
       {futureCandles && <button type="button" onClick={() => {
         setHovered(null)
         futureCandles.toggle()
       }}>{showFuture ? 'Hide future candles' : 'Show future candles'}</button>}
-      <button type="button" onClick={() => apiRef.current?.chart.timeScale().fitContent()}>All history</button>
+      {!entryChart && !frozen && <button type="button" onClick={focusPeriod} disabled={model.startIndex >= model.rows.length}>{tradeTimeline ? 'Focus trade' : `${period} only`}</button>}
+      {(zoneOverlay?.history?.coverage_start || historyBands.length > 0) && <button type="button" onClick={focusZone}>Zone window</button>}
+      <button type="button" onClick={() => restoreDefaultView(apiRef.current?.chart, model.rows.length)}>Default view</button>
       <span className="mc-zoom">
         <button type="button" aria-label="Zoom in" onClick={() => zoom(0.7)}>+</button>
         <button type="button" aria-label="Zoom out" onClick={() => zoom(zoomOutStep)}>−</button>
