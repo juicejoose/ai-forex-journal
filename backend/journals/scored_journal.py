@@ -85,6 +85,14 @@ candle_id/factor_id references from rule_evaluation:
   say the supplied factors show no additional concern. Do not invent news,
   volatility risks or claim that lack of a concern makes a trade safe.
 
+When market_data.event_timing is present, use it only as scheduling context
+in limitations. Its as_of is the last completed candle close. During-session
+and upcoming entries were scheduled as of that cutoff. They provide no
+release results, evidence of market impact, direction, points or confirmation.
+Never attribute a move to an event, anticipate an outcome, or treat missing
+or limited coverage as proof the calendar is clear. Keep the supporting
+factor references technical. The server supplies event names and times.
+
 Use the supplied rule version, thresholds and weights. RSI extremes are the
 user's reversal-oriented conditions, not confirmation of a reversal. When
 present, ema_sma_distance is authoritative: a reduced EMA/SMA result retains
@@ -216,6 +224,27 @@ def render_session_facts(snapshot, evaluation):
     )
 
 
+def _timing_note(timing):
+    from journals.grounding import _utc, NY
+
+    def local_time(value):
+        return _utc(value).astimezone(NY).strftime("%b %d, %Y at %I:%M %p %Z")
+
+    def describe(event):
+        return f"{event['currency']} {event['title']} ({local_time(event['at'])})"
+
+    if timing["coverage"] == "unavailable":
+        return "No economic schedule was available at the review cutoff."
+    notes = []
+    if timing["during_session"]:
+        notes.append(f"Latest event scheduled during the reviewed session · {describe(timing['during_session'][-1])}.")
+    if timing["upcoming"]:
+        notes.append(f"Next event scheduled at the review cutoff · {describe(timing['upcoming'][0])}.")
+    if timing["coverage"] == "limited":
+        notes.append("Calendar coverage was limited at the review cutoff.")
+    return " ".join(notes)
+
+
 def render_scored_journal(raw, snapshot, evaluation):
     commentary = parse_commentary(raw)
     context = build_summary_context(snapshot, evaluation)
@@ -250,4 +279,8 @@ def render_scored_journal(raw, snapshot, evaluation):
         "## Concerns\n" + commentary.limitations.explanation
         + " Rule alignment is not a probability of future price movement.",
     ]
+    if snapshot.get("analysis_kind") == "intraday" and snapshot.get("event_timing"):
+        timing_note = _timing_note(snapshot["event_timing"])
+        if timing_note:
+            sections[-1] += "\n\n" + timing_note
     return "\n\n".join(sections)

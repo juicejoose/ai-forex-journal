@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { freshTodayView, summaryIsBehind, validTodayEvidence, validTodayView } from '../src/todaySession.js'
+import { withChartContext } from '../src/chartContext.js'
+import { buildChartData, chartTime } from '../src/marketChartData.js'
+import { eventsByCandle } from '../src/tradeEvents.js'
 import { isShortSummary, journalSections } from '../src/journalPresentation.js'
 
 function view(count = 3) {
@@ -69,4 +72,19 @@ test('saved v6 and v7 evidence remains readable while the live view uses v8', ()
     assert.equal(validTodayEvidence(old.market_data, old.rule_evaluation), true)
     assert.equal(validTodayView(old), false)
   }
+})
+
+test('Today shows event timing on a forming candle before any scores without adding future candles', () => {
+  const start = '2026-10-22T21:00:00Z'
+  const forming = { open_time: start, close_time: '2026-10-23T01:00:00Z', complete: false,
+    open: 1.12, high: 1.13, low: 1.11, close: 1.125 }
+  const snapshot = { analysis_kind: 'intraday', session: { start_utc: start }, candles: [] }
+  const { rows } = buildChartData(withChartContext(snapshot, { forming_candle: forming }))
+  const scheduled = { at: '2026-10-22T22:30:00Z', currency: 'USD', title: 'FOMC minutes' }
+  const later = { ...scheduled, at: forming.close_time }
+  const byCandle = eventsByCandle({ recent: [], upcoming: [scheduled, later] }, rows)
+  assert.deepEqual([...byCandle], [[chartTime(start), [scheduled]]])
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].score, null)
+  assert.equal(snapshot.candles.length, 0)
 })

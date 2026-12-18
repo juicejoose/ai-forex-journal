@@ -18,6 +18,7 @@ from tests.test_scored_journal import valid_scored_commentary
 from journals.grounding import InvalidJournalEvidence, build_evidence_catalog
 from journals.scored_journal import build_summary_context, render_scored_journal
 from market.strategy_rules import evaluate_strategy, rule_set_definition
+from events import economic_calendar, sources
 from market import today
 from market import data as md
 import database as db
@@ -187,6 +188,69 @@ class TodayAPITests(unittest.TestCase):
         response = self.client.post('/today/generate', json={'snapshot_id': view['snapshot_id'], 'notes': 'Review the session so far.'})
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()
+
+    def observe(self, source, at, events):
+        with db.get_connection(write=True) as connection:
+            connection.execute("INSERT INTO calendar_observations VALUES (?,?,?)",
+                               (source, at.isoformat(), json.dumps(events)))
+
+    def test_today_freezes_only_schedule_timing_known_by_last_close_and_saves_it(self):
+        cutoff = instant('2026-10-23T05:00:00')
+        fed = sources.fed_month(cutoff)
+        upcoming = sources.cpi_event(instant('2026-10-23T08:30:00'))
+        earlier = sources.event(cutoff - timedelta(hours=2), 'EUR', 'ECB rate decision', sources.ECB)
+        before_session = sources.event(cutoff - timedelta(days=1), 'USD', 'FOMC minutes', fed)
+        self.observe(fed, cutoff, [before_session])
+        self.observe(sources.ECB, cutoff, [earlier])
+        self.observe(sources.BLS_CPI, cutoff, [upcoming, sources.cpi_event(cutoff + timedelta(days=7))])
+        # Both a published result and a change during the forming H4 are excluded.
+        self.observe(sources.ECB_FEED, cutoff, [{**earlier, 'result': 'Release details'}])
+        self.observe(sources.BLS_CPI, cutoff + timedelta(seconds=1), [])
+        with patch.object(economic_calendar, 'refresh_calendar') as refresh:
+            view = self.current()
+            refresh.assert_not_called()
+        timing = view['market_data']['event_timing']
+        self.assertEqual(timing['as_of'], view['market_data']['data_through'])
+        self.assertEqual(timing['coverage'], 'current')
+        self.assertEqual(timing['during_session'], [{k: earlier[k] for k in ('at', 'currency', 'title')}])
+        self.assertEqual(timing['upcoming'], [{k: upcoming[k] for k in ('at', 'currency', 'title')}])
+        self.assertEqual(view['rule_evaluation'], view_at()['rule_evaluation'])
+        with patch.object(economic_calendar, 'read_calendar') as read:
+            draft = self.generate(view)
+            sent = json.loads(self.ai.call_args.kwargs['input'])
+            self.assertEqual(sent['market_data']['event_timing'], timing)
+            self.assertNotIn('Release details', self.ai.call_args.kwargs['input'])
+            self.assertIn('only as scheduling context', self.ai.call_args.kwargs['instructions'])
+            self.assertIn('ECB rate decision', draft['draft'])
+            self.assertIn('08:30 AM EDT', draft['draft'])
+            saved = self.client.post('/journals', json={'generation_id':draft['generation_id'],
+                                                       'edited_draft':draft['draft']}).json()
+            reopened = self.client.get(f"/journals/{saved['id']}").json()
+            self.assertEqual(reopened['market_data']['event_timing'], timing)
+            read.assert_not_called()
+
+    def test_unavailable_schedule_stays_unknown_even_when_records_arrive_later(self):
+        view = self.current()
+        self.assertEqual(view['market_data']['event_timing']['coverage'], 'unavailable')
+        self.observe(sources.BLS_CPI, NOW, [sources.cpi_event(NOW + timedelta(hours=4))])
+        draft = self.generate(view)
+        self.assertIn('No economic schedule was available', draft['draft'])
+        self.assertNotIn('Consumer Price Index', self.ai.call_args.kwargs['input'])
+        self.assertEqual(self.client.post('/today/generate', json={
+            'snapshot_id': view['snapshot_id'], 'event_timing': {},
+        }).status_code, 422)
+
+    def test_stale_schedule_does_not_imply_complete_coverage(self):
+        self.observe(sources.BLS_CPI, NOW - timedelta(days=1), [sources.cpi_event(NOW + timedelta(hours=4))])
+        view = self.current()
+        self.assertEqual(view['market_data']['event_timing']['coverage'], 'limited')
+        self.assertIn('Calendar coverage was limited', self.generate(view)['draft'])
+
+    def test_calendar_failure_does_not_block_scores_or_generation(self):
+        with patch.object(economic_calendar, 'read_calendar', side_effect=OSError('unavailable')):
+            view = self.current()
+        self.assertEqual(view['market_data']['event_timing']['coverage'], 'unavailable')
+        self.assertEqual(self.generate(view)['rule_evaluation'], view_at()['rule_evaluation'])
 
     def test_polling_is_cached_without_ai_or_database_drafts(self):
         first, second = self.current(), self.current()

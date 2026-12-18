@@ -1,4 +1,4 @@
-"""Seven-day economic calendar and point-in-time evidence for trade reviews."""
+"""Seven-day economic calendar and point-in-time evidence for reviews."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 import json
@@ -77,11 +77,13 @@ def refresh_source(source, month):
             capture_reference(con, captured_at)
 
 
-def read_calendar(con, cutoff):
+def read_calendar(con, cutoff, *, schedule_only=False):
     at = cutoff.astimezone(UTC)
     start, end = at - WEEK, at + WEEK
     scheduled, releases, coverage = {}, {}, []
     for source, month in sources(at).items():
+        if schedule_only and source in FEEDS:
+            continue
         observed = latest(con, source, at)
         saved = observed if observed and observed['events'] is not None else latest(con, source, at, success=True)
         reference = None
@@ -114,6 +116,32 @@ def read_calendar(con, cutoff):
     return {'as_of': at.isoformat(), 'until': end.isoformat(), 'sources': coverage,
             'upcoming': [e for e in events if e['at'] >= at.isoformat() and 'release' not in e],
             'recent': [e for e in events if e['at'] < at.isoformat() or 'release' in e]}
+
+
+def journal_timing(session_start, cutoff):
+    """Use only schedules already observed at the last completed H4 close."""
+    at = cutoff.astimezone(UTC)
+    timing = {'as_of': at.isoformat(), 'until': (at + WEEK).isoformat(),
+              'coverage': 'unavailable', 'during_session': [], 'upcoming': []}
+    try:
+        with db.get_connection() as con:
+            calendar = read_calendar(con, at, schedule_only=True)
+        # Include the session's opening month if a New York session spans two months.
+        start_source = fed_month(session_start.astimezone(NY))
+        statuses = [s['status'] for s in calendar['sources'] if s['in_window'] or s['source'] == start_source]
+        if not any(status != 'unavailable' for status in statuses):
+            return timing
+
+        def schedule(event):
+            return {key: event[key] for key in ('at', 'currency', 'title')}
+
+        return {**timing, 'coverage': 'current' if all(s == 'current' for s in statuses) else 'limited',
+                'during_session': [schedule(e) for e in calendar['recent'] if datetime.fromisoformat(e['at']) >= session_start],
+                'upcoming': [schedule(e) for e in calendar['upcoming']]}
+    except Exception as exc:
+        # Missing calendar evidence must not interrupt market data or scoring.
+        logger.warning('Today calendar unavailable: %s', type(exc).__name__)
+        return timing
 
 
 def refresh_calendar():

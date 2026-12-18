@@ -8,6 +8,8 @@ import { formingColor } from './marketChartData.js'
 import { formatDay } from './journalCalendar.js'
 import { validTodayEvidence, summaryIsBehind } from './todaySession.js'
 import useTodayView from './useTodayView.js'
+import useTradeCalendar from './useTradeCalendar.js'
+import TradeEventCard from './TradeEventCard.jsx'
 import './TodayPage.css'
 
 const formingSymbol = <span aria-hidden="true" style={{ color: formingColor }}>○</span>
@@ -20,7 +22,8 @@ async function responseData(response, fallback) {
 }
 
 export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, onSaved, breakdownRef }) {
-  const {view, fetching, dataError, fresh, refresh, completedReload} = useTodayView(active)
+  const {view, fetching, dataError, fresh, refresh, reload, completedReload} = useTodayView(active)
+  const calendar = useTradeCalendar(active, reload)
   const snapshot = useMemo(() => {
     if (!active || !view) return null
     return view.market_data ?? {
@@ -105,12 +108,17 @@ export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, o
             <p>Refreshes completed candles and the forming chart candle every minute while this page is visible. The backend must be running. AI summaries refresh only when you request them.</p>
           </div>
         </details>
+      </>}
+      <TradeEventCard calendar={calendar} compact />
+      {view && <>
         {!view.market_data && <div className="today-empty"><h3 ref={breakdownRef} tabIndex={-1}>Waiting for the first completed candle</h3><p>The first H4 candle closes at {clock(view.slots[0].close_time)}. Scores and an AI review become available after that close. Previous-session candles provide indicator history only.</p></div>}
-        <MarketReviewContent snapshot={snapshot} chart={context.chart} showCandleDetails={false}
+        <MarketReviewContent snapshot={snapshot} chart={context.chart} calendar={calendar.data} showCandleDetails={false}
           evaluation={view.rule_evaluation} guideRuleSet={view.chart_rule_set} breakdownRef={breakdownRef} />
       </>}
       <section className="today-ai" aria-labelledby="today-ai-heading"><div><p className="jv-eyebrow">YOUR SESSION REVIEW</p><h3 id="today-ai-heading">Generate when you’re ready</h3>
-        <p>The AI receives the completed candles, Python scores, and current coverage. Saving keeps this exact review in Saved journals, labeled with its cutoff.</p></div>
+        <p>The AI uses completed candles and Python scores. Scheduled events provide timing context only, using the calendar recorded by the last completed H4 close.</p>
+        {view?.market_data?.event_timing?.coverage === 'unavailable' && <p>No calendar was available at that close. The review will use market data and scores alone.</p>}
+        {view?.market_data?.event_timing?.coverage === 'limited' && <p>Calendar coverage was limited at that close.</p>}</div>
         <label htmlFor="today-notes">Your observations <span>(optional)</span></label>
         <textarea id="today-notes" value={notes} maxLength={10000} rows={3} onChange={event => setNotes(event.target.value)} disabled={busy} placeholder="What would you like to review about the session so far?" />
         <div className="today-ai-actions"><span>{notes.length.toLocaleString()} / 10,000</span><button className="jv-button jv-primary" type="button" onClick={generate} disabled={busy || fetching || Boolean(dataError) || !fresh || !view?.snapshot_id}>
