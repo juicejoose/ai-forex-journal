@@ -7,6 +7,7 @@ import useFullSetupScore from './useFullSetupScore.js'
 import SetupRangeControls from './SetupRangeControls.jsx'
 import { rangeLabel, setupRange } from './setupRange.js'
 import { chartStamp, chartTime } from './marketChartData.js'
+import './TradeCoach.css'
 import './TradeScores.css'
 import { ZoneHistoryCard } from './SetupZoneHistory.jsx'
 import SetupZoneEvidence from './SetupZoneEvidence.jsx'
@@ -48,6 +49,52 @@ function AssessmentScores({ context, priorSession }) {
     </table>
     {context.source === 'reconstructed' && <p>Earlier scores were reconstructed for this assessment.</p>}
   </details>
+}
+
+function AssessmentCard({ snapshot, rangeStart, action, busy, error, children }) {
+  const dialog = useRef(null)
+  const trigger = useRef(null)
+  const [expanded, setExpanded] = useState(false)
+  function expand() {
+    setExpanded(true)
+    dialog.current.showModal()
+  }
+  function handleClose(event) {
+    // Zone evidence can open a second dialog inside the expanded assessment.
+    if (event.target !== dialog.current || dialog.current.open) return
+    setExpanded(false)
+    trigger.current?.focus({ preventScroll: true })
+  }
+  return <section className="se-card se-ai" aria-label="AI setup assessment">
+    <div className="se-row">
+      <div className="se-row se-ai-title">
+        <h3>AI setup assessment</h3>
+        <button type="button" ref={trigger} aria-haspopup="dialog" aria-label="Expand AI setup assessment"
+          onClick={expand}>Expand <span aria-hidden="true">↗</span></button>
+      </div>
+      {action}
+    </div>
+    {children}
+    <dialog ref={dialog} className="coach-dialog se-ai-dialog" aria-label="AI setup assessment" onClose={handleClose}>
+      <header className="se-row">
+        <h3>AI setup assessment</h3>
+        <button type="button" onClick={() => dialog.current.close()}>Close</button>
+      </header>
+      {expanded && <div className="se-ai-body">
+        <div className="se-row">
+          <div>
+            <strong>{snapshot.entry.title || 'EUR/USD setup'}</strong>
+            <p className="se-help">{snapshot.entry.direction === 'long' ? 'Long' : 'Short'} · Cutoff {setupTime(snapshot.cutoff_at)}</p>
+            {action && rangeStart && <p className="se-help">Selected start · {rangeLabel(rangeStart)} ET</p>}
+          </div>
+          {action}
+        </div>
+        {busy && <p className="se-notice" role="status">{busy}</p>}
+        {error && <p className="se-error" role="alert">{error}</p>}
+        {children}
+      </div>}
+    </dialog>
+  </section>
 }
 
 function Assessment({ attempt, catalog, priorSession }) {
@@ -185,7 +232,7 @@ function SetupDetails({ snapshot, full, fullRef, range, rangeRef, zoneDetails })
   </div>
 }
 
-export default function SetupReview({ record, active, disabled, onRecordTrade, onDelete, onEvaluate, onCheckStatus, onEdit, onOpenVersion }) {
+export default function SetupReview({ record, active, disabled, busy, error, onRecordTrade, onDelete, onEvaluate, onCheckStatus, onEdit, onOpenVersion }) {
   const { snapshot, evaluations } = record
   const calendar = setupCalendar(record)
   const archived = Boolean(record.versions && record.versions[0].id !== record.id)
@@ -267,12 +314,11 @@ export default function SetupReview({ record, active, disabled, onRecordTrade, o
       </div>}
       {selectedZone && <ZoneHistoryCard {...zoneHistory} />}
       <TradeEventCard calendar={calendar} />
-      <section className="se-card se-ai" aria-label="AI setup assessment">
-        <div className="se-row"><h3>AI setup assessment</h3>
-          {!archived && <button type="button" className="se-primary" disabled={disabled || loadingScores || !range}
-            onClick={() => onEvaluate(range.start, full.data?.reconstruction_key)}>
-            {latest ? 'Request another assessment' : 'Generate AI assessment'}
-          </button>}</div>
+      <AssessmentCard snapshot={snapshot} rangeStart={range?.start} busy={busy} error={error}
+        action={!archived && <button type="button" className="se-primary" disabled={disabled || loadingScores || !range}
+          onClick={() => onEvaluate(range.start, full.data?.reconstruction_key)}>
+          {latest ? 'Request another assessment' : 'Generate AI assessment'}
+        </button>}>
         <p className="se-help">{archived
           ? latest ? 'Assessments for this earlier version.' : 'No assessment was requested for this version.'
           : loadingScores ? 'Loading score history…'
@@ -290,7 +336,7 @@ export default function SetupReview({ record, active, disabled, onRecordTrade, o
           <Assessment key={completed[0].id} attempt={completed[0]} {...assessmentProps} />
           {completed.length > 1 && <details><summary>Earlier assessments ({completed.length - 1})</summary>{completed.slice(1).map(item => <Assessment key={item.id} attempt={item} {...assessmentProps} />)}</details>}
         </div>}
-      </section>
+      </AssessmentCard>
     </div>
     {range && rangeMode !== 'closed' && <SetupRangeControls range={range} candles={candles} onChange={changeOrigin}
       onClose={closeRange} picking={picking} onTogglePick={() => setRangeMode(picking ? 'edit' : 'pick')}

@@ -186,7 +186,9 @@ A visit is a consecutive group of candles whose ranges overlap the zone, includi
 
 The stored history includes observed groups, counts of closes above/inside/below, and events when the observed close position changes. A gap directly from below to above does not imply that the zone was touched. Followup movement is measured from the last overlap close across up to the next three completed non-overlapping candles, stopping at a new visit, unexpected gap or cutoff. Signed close change and the observed high/low excursions are price observations, not trade returns or confirmation labels. Ongoing visits have no followup yet; missing observations are never converted to zero.
 
-In **Evaluate setup → AI setup assessment**, choose a custom start and generate an assessment. **Zone comparison** explains how observed price reactions relate to the proposed direction, potential conflicts and missing confirmation. **Zone evidence** opens the underlying statistics and candle details. This is a review of a possible setup. The range start is a comparison boundary, even when you supply a proposed entry price.
+In **Evaluate setup → AI setup assessment**, choose a custom start and generate an assessment. Choose **Expand** to read current and earlier assessments in a larger window. Opening this view uses no AI credits. **Close** or Escape returns to the card.
+
+**Zone comparison** explains how observed price reactions relate to the proposed direction, potential conflicts and missing confirmation. **Zone evidence** opens the underlying statistics and candle details. This is a review of a possible setup. The range start is a comparison boundary, even when you supply a proposed entry price.
 
 **Before range** covers observed events closing at or before the selected candle’s opening time. **In range** runs from that candle through the last captured close. A retest can link back to an earlier breakout. Frequency counts matches per 100 completed H4 closes with a consecutive prior candle in the observed zone history. A dash means there were no eligible closes. The default custom range includes only the latest H4 candle.
 
