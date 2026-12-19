@@ -143,6 +143,10 @@
 .se-observations p { white-space: pre-wrap; margin-top: .65rem; }
 .setup-evaluator summary { cursor: pointer; min-height: 32px; padding: .3rem 0; }
 .se-assessment { padding: .4rem 0; }
+.se-zone-comparison > .se-row button { font-size: .68rem; min-height: 32px; padding: .25rem .5rem; }
+.se-zone-comparison .coach-dialog { font-size: .8rem; line-height: 1.55; }
+.se-zone-comparison .coach-stale { color: var(--text-h); font-weight: 500; }
+.se-zone-comparison .coach-dialog .trade-help { font-size: .7rem; }
 .se-assessment-scores, .se-range-notice { font-size: .65rem; margin: .3rem 0; }
 .se-range-notice { color: var(--text-h); }
 .se-range-notice button { font-size: inherit; margin-left: .4rem; min-height: 32px; padding: .15rem .4rem; }

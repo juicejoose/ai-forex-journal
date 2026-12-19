@@ -293,7 +293,7 @@ class SetupPersistenceAndAPITests(unittest.TestCase):
         first = self.client.post(url, json=body).json()
         self.assertEqual(first["status"], "completed")
         self.assertEqual(first["provider_model"], "test-model")
-        self.assertEqual(first["prompt_version"], "setup_review_v7_economic_calendar")
+        self.assertEqual(first["prompt_version"], "setup_review_v8_zone_history")
         self.assertEqual(self.client.post(url, json=body).json(), first)
         self.provider.assert_called_once()
         args = self.provider.call_args.kwargs

@@ -36,9 +36,10 @@ export function EvidenceDisclosure({summary, children}) {
 
 const patternNames = { rejection: 'Rejections', breakout: 'Breakouts', retest_held: 'Held retests',
   retest_invalidated: 'Invalidated retests' }
-const windows = { through_entry: 'Through entry', since_entry: 'Since entry' }
+const tradeWindows = { through_entry: 'Through entry', since_entry: 'Since entry' }
+const setupWindows = { before_range: 'Before range', in_range: 'In range' }
 
-function PatternWindow({name, period, matches}) {
+function PatternWindow({name, period, matches, matchLabel}) {
   const [limit, setLimit] = useState(25)
   const events = period.events
   if (!events.length) return null
@@ -48,7 +49,7 @@ function PatternWindow({name, period, matches}) {
         <thead><tr>{['Event', 'Closed', 'Pattern', 'Close', 'Linked breakout'].map(title => <th key={title} scope="col">{title}</th>)}</tr></thead>
         <tbody>{events.slice(-limit).reverse().map(event => <tr key={event.id}>
           <th scope="row">{event.id}</th><td>{setupTime(event.close_time)}</td>
-          <td>{patternLabel(event)}{matches.some(m => m.event_id === event.id) && <strong> · Current</strong>}</td>
+          <td>{patternLabel(event)}{matches.some(m => m.event_id === event.id) && <strong> · {matchLabel}</strong>}</td>
           <td>{event.close.toFixed(5)}</td><td>{event.breakout_id ?? '—'}</td>
         </tr>)}</tbody>
       </table>
@@ -57,9 +58,11 @@ function PatternWindow({name, period, matches}) {
   </EvidenceDisclosure>
 }
 
-function ZoneComparison({zone, matches, reviewOnly, entryAt}) {
+export function ZoneComparison({zone, matches, reviewOnly, entryAt, rangeStart}) {
   const {history, patterns} = zone
-  const previous = history.last_visit_through_entry
+  const windows = rangeStart ? setupWindows : tradeWindows
+  const previous = rangeStart ? history.last_visit_before_range : history.last_visit_through_entry
+  const anchorLabel = rangeStart ? 'Last visit before range' : 'Last visit as of entry'
   const periods = Object.entries(windows).map(([key, name]) => ({name, ...patterns.windows[key]}))
   return <EvidenceDisclosure summary={zone.label + ' · ' + zone.kind + ' · ' + zone.lower + '–' + zone.upper}>
     {(reviewOnly || ['entry_correction', 'trade_edit'].includes(zone.provenance)) &&
@@ -67,7 +70,10 @@ function ZoneComparison({zone, matches, reviewOnly, entryAt}) {
     {!history.coverage_start ? <p>{history.status === 'not_requested'
       ? 'No origin supplied. Only price position is available.' : 'No completed H4 candles since this origin.'}</p> : <>
       <p>{setupTime(history.coverage_start)} – {setupTime(history.coverage_end)} · {history.visit_count} {history.visit_count === 1 ? 'visit' : 'visits'}</p>
-      <p>Trade entry · {setupTime(entryAt)}</p>
+      {!rangeStart && <p>Trade entry · {setupTime(entryAt)}</p>}
+      {rangeStart && <p><strong>Latest captured H4</strong> · {zone.latest_match
+        ? patternLabel(zone.latest_match) + (zone.latest_match.relation === 'supports' ? ' · Supports the setup' : ' · Conflicts with the setup')
+        : patterns.status === 'covered' ? 'No directional match' : 'No directional match in the available history'}</p>}
       {history.status === 'partial_history' && <p className="coach-stale">Partial history. Earlier or missing candles may change the totals.</p>}
       <div className="trade-score-table coach-frequencies" role="region" aria-label={zone.label + ' pattern frequencies'} tabIndex={0}>
         <table><caption>Count and frequency per 100 eligible H4 closes</caption>
@@ -80,9 +86,11 @@ function ZoneComparison({zone, matches, reviewOnly, entryAt}) {
           </tbody>
         </table>
       </div>
-      <p className="trade-help">A close counts when the previous H4 candle is available. A close at entry belongs to “Through entry”. A dash means no eligible closes.</p>
-      {periods.map(p => <PatternWindow key={p.name} name={p.name} period={p} matches={matches} />)}
-      {previous && <EvidenceDisclosure summary={'Last visit as of entry · ' + setupTime(previous.last_candle.close_time)}>
+      <p className="trade-help">A close counts when the previous H4 candle is available. {rangeStart
+        ? 'A close at the start belongs to “Before range”.' : 'A close at entry belongs to “Through entry”.'} A dash means no eligible closes.</p>
+      {periods.map(p => <PatternWindow key={p.name} name={p.name} period={p} matches={matches}
+        matchLabel={rangeStart ? 'At capture' : 'Current'} />)}
+      {previous && <EvidenceDisclosure summary={anchorLabel + ' · ' + setupTime(previous.last_candle.close_time)}>
         <EvidenceFields value={previous} />
       </EvidenceDisclosure>}
       {history.recent_visits.length > 0 && <EvidenceDisclosure summary={'Recent visits at review (' + history.recent_visits.length + ')'}>

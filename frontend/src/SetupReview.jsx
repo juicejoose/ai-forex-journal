@@ -9,6 +9,7 @@ import { rangeLabel, setupRange } from './setupRange.js'
 import { chartStamp, chartTime } from './marketChartData.js'
 import './TradeScores.css'
 import { ZoneHistoryCard } from './SetupZoneHistory.jsx'
+import SetupZoneEvidence from './SetupZoneEvidence.jsx'
 import { MarketCandleDetails } from './MarketEvidence.jsx'
 import SavedTradePlan from './SetupTradePlan.jsx'
 import { referencedItems, setupTime } from './setupEvaluation.js'
@@ -57,6 +58,7 @@ function Assessment({ attempt, catalog, priorSession }) {
       <span className="se-help">{setupTime(attempt.completed_at)}</span></div>
     <AssessmentScores context={attempt.score_context} priorSession={priorSession} />
     <p className="se-explanation">{result.explanation}</p>
+    <SetupZoneEvidence context={attempt.score_context} comparison={result.zone_comparison} priorSession={priorSession} />
     {result.score_comparison && <div className="se-evidence-group">
       <h4>Score comparison</h4><p>{result.score_comparison}</p>
     </div>}
@@ -275,7 +277,9 @@ export default function SetupReview({ record, active, disabled, onRecordTrade, o
           ? latest ? 'Assessments for this earlier version.' : 'No assessment was requested for this version.'
           : loadingScores ? 'Loading score history…'
           : full.error ? 'Full setup unavailable. Only saved session candles can be assessed.'
-          : 'Reviews all four score windows, setup evidence and available events at the cutoff.'}</p>
+          : snapshot.zones?.some(zone => zone.origin_at && zone.patterns)
+            ? 'Compares zone reactions before and within your custom range, using saved scores and events at capture.'
+            : 'Reviews all four score windows, setup evidence and available events at the cutoff.'}</p>
         {changedRange && !loadingScores && <p className="se-range-notice" role="status">
           The latest assessment used a different start · {rangeLabel(lastRange.start)} ET.
           {summaries[lastRange.start] && <button type="button" onClick={() => changeOrigin(lastRange.start)}>Use saved start</button>}

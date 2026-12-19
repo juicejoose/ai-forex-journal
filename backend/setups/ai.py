@@ -9,7 +9,7 @@ from market.zone_history import history_summary, history_description
 from market.zone_patterns import pattern_summary, pattern_description
 from setups.trade_plan import trade_plan_description
 
-PROMPT_VERSION = "setup_review_v7_economic_calendar"
+PROMPT_VERSION = "setup_review_v8_zone_history"
 
 
 class SetupAssessment(StrictModel):
@@ -21,6 +21,10 @@ class SetupAssessment(StrictModel):
     context_facts: list[str] = Field(max_length=12)
     watch_conditions: list[str] = Field(max_length=8)
     invalidation_conditions: list[str] = Field(max_length=8)
+
+
+class SetupZoneAssessment(SetupAssessment):
+    zone_comparison: str = Field(min_length=1, max_length=550)
 
 
 INSTRUCTIONS = """
@@ -110,12 +114,32 @@ Followup movement starts from the last overlap candle's close and uses at most
 the next three completed candles, stopping at a new visit, a data gap or cutoff.
 It is descriptive movement, not a trade return, causal effect or future forecast.
 Respect partial coverage, no-origin history, pending followup and omitted older
-events. Missing history is unknown; never treat it as zero visits or no reactions.
+visit details. Missing history is unknown; never treat it as zero visits or no reactions.
 Without a saved history field, historical zone interactions are unavailable.
 The origin is the user's retrospective annotation, not proof of when the zone
 formed or when the trader knew about it. Quote prices never enter history events.
 A practice quote midpoint, when available, is separate from a completed close
 and from the user's actual execution price. Do not substitute one for another.
+
+When the response schema includes zone_comparison, use it to explain how the
+relevant zone reactions support or challenge the proposed direction and what
+confirmation is still missing at capture. Compare patterns.windows.before_range
+with in_range using the selected custom start. Events closing exactly at the
+start belong to before_range. A retest can link to an earlier breakout. Each
+window contains every recorded rule match for the observed period. Recent
+events and breakouts give extra detail about those same events. The latest
+five visits and last_visit_before_range may overlap. Do not double count.
+The last visit before the range is frozen at its start. Review only events
+through data_through. A range start is not a trade entry. Do not assume a
+position, judge trade management, or use hindsight. If a window has no eligible
+closes, acknowledge the gap. Frequencies are observed matches per hundred H4
+closes with an adjacent predecessor, not confidence or a reason to trade.
+Flag small samples and avoid inferring a trend from a single close.
+For directional zone evidence, use only latest_match. Include every such
+fact_id in supporting_facts or conflicting_facts according to its relation.
+A null match cannot confirm an earlier reaction. Treat a pending retest as something to monitor,
+an invalidation as the end of that attempt, and prior-session evidence as dated.
+Use the same qualitative plain-text rules as score_comparison.
 
 watch_conditions and invalidation_conditions may select only existing IDs of
 the matching kind. These are possible future checks, never events already seen,
@@ -277,13 +301,27 @@ def calendar_fact(calendar, *, archived):
 def assessment_snapshot(snapshot, context):
     """Use the same attempt-specific catalog for the prompt and response checks."""
     catalog = snapshot["catalog"]
-    return {**snapshot, "score_windows": {k: v for k, v in context.items() if k not in ("facts", "reconstruction_key")},
-            "catalog": {**catalog, "facts": [*catalog["facts"], *context["facts"]]}}
+    zones = context.get("zone_reviews", {})
+    facts = []
+    for fact in catalog["facts"]:
+        evidence = fact["evidence"]
+        zone_id = evidence.get("zone", {}).get("id")
+        if zone_id in zones:
+            # Enrich the existing zone reference, preserving its ID, role and saved text.
+            fact = {**fact, "evidence": {**evidence, "zone": zones[zone_id]}}
+        facts.append(fact)
+    windows = {k: v for k, v in context.items() if k not in ("facts", "reconstruction_key", "zone_reviews")}
+    return {**snapshot, "score_windows": windows, "zone_reviews": zones,
+            "catalog": {**catalog, "facts": [*facts, *context["facts"]]}}
 
 
-def response_format():
+def _assessment_model(snapshot):
+    return SetupZoneAssessment if snapshot and snapshot.get("zone_reviews") else SetupAssessment
+
+
+def response_format(snapshot=None):
     return {"type": "json_schema", "name": "setup_assessment", "strict": True,
-            "schema": SetupAssessment.model_json_schema()}
+            "schema": _assessment_model(snapshot).model_json_schema()}
 
 
 def parse_assessment(raw, snapshot):
@@ -297,8 +335,11 @@ def parse_assessment(raw, snapshot):
             result[key] = value
         return result
     try:
-        parsed = SetupAssessment.model_validate(json.loads(raw, object_pairs_hook=unique_keys))
-        for text in (parsed.explanation, parsed.score_comparison):
+        parsed = _assessment_model(snapshot).model_validate(json.loads(raw, object_pairs_hook=unique_keys))
+        prose = [parsed.explanation, parsed.score_comparison]
+        if isinstance(parsed, SetupZoneAssessment):
+            prose.append(parsed.zone_comparison)
+        for text in prose:
             _check_explanation(text)
             if re.search(r"\b(guaranteed|guarantees|certain profit|buy now|sell now)\b|\bconfirmed (breakout|retest|rejection|reversal)\b", text, re.I):
                 raise ValueError("Unsupported certainty or confirmation")
@@ -315,9 +356,11 @@ def parse_assessment(raw, snapshot):
                 raise ValueError("Invalid condition references")
         if any(f["role"] == "conflicts" for f in facts.values()) and not parsed.conflicting_facts:
             raise ValueError("Known opposition must be acknowledged")
-        window_ids = {f["id"] for f in facts.values() if "score_window" in f["evidence"]}
-        if not window_ids.issubset(parsed.supporting_facts + parsed.conflicting_facts):
-            raise ValueError("Directional score evidence must be acknowledged")
+        directional_ids = {f["id"] for f in facts.values() if "score_window" in f["evidence"]}
+        directional_ids.update(zone["latest_match"]["fact_id"]
+                               for zone in snapshot.get("zone_reviews", {}).values() if zone["latest_match"])
+        if not directional_ids.issubset(parsed.supporting_facts + parsed.conflicting_facts):
+            raise ValueError("Directional scores and latest zone matches must be acknowledged")
         required_context = {f["id"] for f in facts.values()
                             if any(key in f["evidence"] for key in ("zone", "reference", "trade_plan", "economic_calendar"))}
         if not required_context.issubset(parsed.context_facts):

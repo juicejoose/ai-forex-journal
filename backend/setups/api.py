@@ -14,6 +14,7 @@ from journals.grounding import InvalidJournalEvidence
 from market.data import MarketDataError
 from setups.models import SetupInput, SetupEvaluateInput, SetupPreviewInput, SetupEditInput
 from setups.evidence import build_setup_snapshot, capture_preview, revise_snapshot
+from setups.zone_review import assessment_zones
 from setups import storage as db
 from setups import ai, scores
 
@@ -195,6 +196,9 @@ def setup_router(get_client):
                     raise db.SetupConflict("This AI request ID belongs to a different score range.")
             else:
                 context = scores.assessment_context(record["snapshot"], entry.range_start, entry.reconstruction_key)
+                zones = assessment_zones(record["snapshot"], context["custom"]["start"])
+                if zones:
+                    context["zone_reviews"] = zones
                 context["facts"] = ai.score_facts(context)
                 calendar = _calendar_at_cutoff(record["snapshot"])
                 if calendar:
@@ -215,8 +219,8 @@ def setup_router(get_client):
         try:
             evidence = ai.assessment_snapshot(record["snapshot"], attempt["score_context"])
             response = get_client().responses.create(model=model, instructions=ai.INSTRUCTIONS,
-                input=json.dumps(ai.ai_input(evidence), allow_nan=False),
-                text={"format": ai.response_format()}, reasoning={"effort": "medium"},
+                input=json.dumps(ai.ai_input(evidence), allow_nan=False, separators=(",", ":")),
+                text={"format": ai.response_format(evidence)}, reasoning={"effort": "medium"},
                 max_output_tokens=6000, service_tier="default", store=False)
             if response.status != "completed":
                 raise InvalidJournalEvidence("The AI response was incomplete.")
