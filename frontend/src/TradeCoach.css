@@ -24,6 +24,12 @@
 .coach-disclosure { margin-block: .35rem; }
 .coach-disclosure summary { cursor: pointer; overflow-wrap: anywhere; padding-block: .3rem; }
 .coach-disclosure .coach-disclosure { padding-left: .6rem; border-left: 1px solid var(--border); }
+.coach-dialog .coach-frequencies table { min-width: 0; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.coach-frequencies td strong { color: var(--text-h); margin-right: .45rem; }
+@media(max-width:600px) {
+  .coach-dialog .coach-frequencies :is(td,th) { padding: .4rem .25rem; }
+  .coach-frequencies td span { display: block; }
+}
 .coach-field-list { list-style: none; margin: .35rem 0; padding: 0; }
 .trade-page .coach-dialog .coach-checkbox { flex-direction: row; align-items: center; min-height: 44px; gap: .6rem; }
 .trade-page .coach-dialog .coach-checkbox input { width: 18px; height: 18px; min-height: 18px; padding: 0; flex-shrink: 0; }

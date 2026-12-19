@@ -1,14 +1,16 @@
 """Bounded coach input and structured references to Python-owned trade evidence."""
 import json
 import re
+from datetime import datetime
 from pydantic import Field, ValidationError
 from journals.grounding import StrictModel, InvalidJournalEvidence, _check_explanation
-from market.zone_history import history_summary, history_description
-from market.zone_patterns import pattern_summary, pattern_description
+from market.zone_history import history_description
+from market.zone_patterns import pattern_description
+from trades.coach.zone_context import coach_zone_context
 from trades.coach.readout import build_readout, current_zone_events
 from trades.coach.premise import PremiseCheck, validate_premise
 
-PROMPT_VERSION='trade_coach_v7'
+PROMPT_VERSION='trade_coach_v8'
 
 
 class CoachAssessment(StrictModel):
@@ -57,6 +59,17 @@ then close back on that side. Retest held: a later candle touches from the break
 closes back on that side within the next six completed H4 candles. Opposite-edge close before
 hold invalidates that attempt; expiry is different. Missing candles interrupt the sequence.
 Only events explicitly provided may be described. Older events are historical context.
+For each relevant zone compare patterns.windows.through_entry with since_entry. Each contains
+all observed events by confirmation close. A close exactly at entry belongs to through_entry.
+Use the sequence and relative frequency to explain whether reactions have changed when material.
+The latest five visit groups, last_visit_through_entry and recent pattern details can describe
+the same events. Never count them twice. A visit alone is not a rejection. A retest can resolve
+after entry even when its breakout preceded entry. Retest invalidation is not a directional signal.
+Rates are matches per hundred H4 closes with an adjacent prior close in the observed window,
+not odds of a future reaction or trade success. Avoid trend claims from sparse or partial data.
+The windows describe price timing around the levels supplied for this review. They cannot prove
+that a trader knew a level at entry. Only cite original at_entry premise evidence for such checks.
+Only readout.price_action.matches qualifies as current directional zone evidence.
 Origin times and zone importance are user-supplied. Partial/missing history remains unknown.
 Zone evidence adds no strategy points. RSI14 SMA14, not raw RSI14, scores the current RSI rule.
 
@@ -141,9 +154,10 @@ def build_catalog(snapshot):
     add(f"Reference {ref['value']:.5f} at {ref['time']} ({ref['basis']}); midpoint price result {price['pips']} pips. This is not a broker exit quote and excludes spread and fees.",required=True,reference=ref,unrealized=price)
     levels=snapshot['initial_levels']
     add('Initial stop: '+str(levels['initial_stop_loss']['price'] or 'not recorded')+'; initial target: '+str(levels['initial_take_profit']['price'] or 'not recorded')+'. Current management levels have not been confirmed; distances are absolute pip distances from the reference, not order fills.',required=True,initial_levels=levels)
+    zone_rows = snapshot.get('earlier_zone_candles', []) + snapshot['source_candles']
+    entry_at = datetime.fromisoformat(snapshot['trade']['entry_at'])
     for zone in snapshot['zones']:
-        context={k:v for k,v in zone.items() if k not in ('history','patterns')}
-        context.update(history=history_summary(zone['history']),patterns=pattern_summary(zone['patterns']))
+        context = coach_zone_context(zone, zone_rows, entry_at)
         add(f"{zone['label']}: reference is {zone['price_position']} {zone['lower']}–{zone['upper']} ({zone['kind']}), {zone['distance_pips']:.1f} pips from the nearest edge. "+history_description(zone['history'])+' '+pattern_description(zone['patterns']),required=True,zone=context)
         events=zone['patterns']['events']
         current = current_zone_events(zone, snapshot['data_through']) if readout['hold_closes'] and snapshot['covers_latest_close'] else []
@@ -168,6 +182,8 @@ def build_catalog(snapshot):
     if snapshot.get('entry_zones_corrected'):
         limitations.append('Entry checks use the original logged zones. Since-entry checks use the corrected zones retrospectively.')
     if not snapshot['zones']: limitations.append('No support/resistance zones were supplied.')
+    if any(z['history']['status'] == 'partial_history' for z in snapshot['zones']):
+        limitations.append('Some zone history is incomplete. Counts and frequencies cover only observed candles.')
     if snapshot['quote']['status']!='available':limitations.append('Fresh quote unavailable: price context uses the last completed H4 close, not a live quote.')
     if not snapshot['covers_latest_close']:limitations.append('The latest scheduled H4 close is missing; the available evidence is older.')
     if not snapshot['recent_candles']:limitations.append('No H4 candle has closed during the hold; the latest context is the entry candle.')

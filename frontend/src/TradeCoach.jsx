@@ -3,7 +3,7 @@ import { savedTradeZones } from './tradeZones.js'
 import { API } from './api.js'
 import { setupTime } from './setupEvaluation.js'
 import { alignmentChange,coachLabels,coachReadoutLabels,holdAlignmentText,premiseStatus,coachZones,coachRequest,newerCoachEvidence,runningReview,validCoachReview } from './tradeCoach.js'
-import { CapturedEvidence, EvidenceList } from './CoachEvidence.jsx'
+import { CapturedEvidence, CoachZoneHistory, EvidenceList } from './CoachEvidence.jsx'
 import './TradeCoach.css'
 
 async function api(path,options={}) {
@@ -63,6 +63,7 @@ function CoachReadout({snapshot,labels,alignment,details=false}) {
       {readout.price_action.matches.length>0 && <ul>{readout.price_action.matches.map(match=>
         <li key={match.event_id}>{match.zone_label} · {match.kind.replaceAll('_',' ')} · {match.direction}</li>)}</ul>}
       {readout.price_action.partial_coverage && !labels.atEntry && <p>Some zones have incomplete history.</p>}
+      <CoachZoneHistory key={snapshot.cutoff_at} snapshot={snapshot} />
       {!labels.atEntry && <FactorChanges history={readout.factor_history} />}
     </>}
   </>

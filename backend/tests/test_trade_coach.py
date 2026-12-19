@@ -235,7 +235,7 @@ class CoachTests(unittest.TestCase):
                              entry_observations='I was watching a speech.')
         review = self.review(record, {'request_id':str(uuid4()), 'observations':'New review-only note.'})
         snap = review['snapshot']
-        self.assertEqual(review['prompt_version'], 'trade_coach_v7')
+        self.assertEqual(review['prompt_version'], 'trade_coach_v8')
         self.assertEqual(review['result']['premise_checks'][0]['excerpt'], record['entry']['entry_reason'])
         facts = snap['premise_evidence']
         for f in facts:
@@ -406,6 +406,53 @@ class CoachTests(unittest.TestCase):
         self.assertEqual(td.fetch_trade(record['id'])['context'],record['context'])
         empty=self.review(record,{'request_id':str(uuid4()),'zones':[]})
         self.assertEqual(empty['snapshot']['zones'],[])
+
+    def test_coach_sends_all_pattern_windows_and_freezes_older_zone_prices_separately(self):
+        record = self.create()
+        baseline = self.review(record)['snapshot']
+        origin = provider(NOW)(NOW, count=317)['candles'][0]['time']
+        level = dict(label='Floor', kind='support', lower='1.125', upper='1.126', origin_at=origin)
+        other = dict(level, label='No origin', origin_at=None)
+        review = self.review(record, {'request_id':str(uuid4()), 'zones':[level, other]})
+        snapshot = review['snapshot']
+        self.assertEqual(snapshot['version'], 'trade_coach_evidence_v6')
+        self.assertEqual(snapshot['earlier_zone_candles'][0]['open_time'], origin)
+        self.assertEqual(snapshot['zones'][0]['history']['coverage_start'], origin)
+        for key in ('source_candles','entry_score','full_trade','latest','premise_evidence'):
+            self.assertEqual(snapshot[key], baseline[key])
+        sent = json.loads(self.ai.call_args.kwargs['input'])
+        self.assertNotIn('source_candles', sent)
+        self.assertNotIn('earlier_zone_candles', sent)
+        self.assertEqual(sent['facts'], snapshot['catalog']['facts'])
+        zones = [f['evidence']['zone'] for f in sent['facts'] if 'zone' in f['evidence']]
+        self.assertEqual(len(zones), 2)
+        self.assertEqual(zones[1]['history']['status'], 'not_requested')
+        windows = zones[0]['patterns']['windows']
+        self.assertEqual(windows['since_entry']['eligible_closes'], 6)
+        received = windows['through_entry']['events'] + windows['since_entry']['events']
+        observed = snapshot['zones'][0]['patterns']['events']
+        self.assertTrue(observed)
+        self.assertEqual([e['id'] for e in received], [e['id'] for e in observed])
+        self.assertEqual(self.client.get(self.url(record)+'/'+review['id']).json(), review)
+
+    def test_original_visit_and_pattern_counts_remain_citable_when_review_levels_change(self):
+        level = dict(label='Original support', kind='support', lower='1.12600', upper='1.12618',
+                     origin_at='2026-10-21T17:00:00-04:00')
+        record = self.create(entry_zones=[level])
+        original = self.review(record)['snapshot']
+        custom = self.review(record, {'request_id':str(uuid4()), 'zones':[]})['snapshot']
+        self.assertEqual(original['premise_evidence'], custom['premise_evidence'])
+        facts = json.loads(self.ai.call_args.kwargs['input'])['premise_evidence']
+        visit = next(f for f in facts if f.get('kind') == 'last_entry_visit')
+        self.assertEqual(visit['window'], 'at_entry')
+        self.assertLessEqual(at(visit['through']), at(ENTERED))
+        follow = visit['visit']['followup']['last_candle']
+        if follow:
+            self.assertLessEqual(at(follow['close_time']), at(ENTERED))
+        counts = [f for f in facts if f.get('kind') == 'zone_pattern_counts']
+        self.assertEqual({f['window'] for f in counts}, {'at_entry', 'since_entry'})
+        self.assertEqual(sum(f['counts']['rejection'] for f in counts),
+                         original['zones'][0]['patterns']['counts']['rejection'])
 
     def test_future_origin_fails_without_ai_and_client_cannot_supply_scores(self):
         record=self.create()

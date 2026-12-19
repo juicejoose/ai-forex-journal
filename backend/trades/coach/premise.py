@@ -112,9 +112,24 @@ def premise_evidence(snapshot, entry_source, entry_zones, current_zones=None):
             else:
                 history = analyze_zone_history(zone, rows, cutoff)
                 patterns = analyze_zone_patterns(zone, rows, cutoff, history)
+                if window == 'at_entry' and history['visits']:
+                    visit = history['visits'][-1]
+                    last = visit['last_candle']
+                    add(window, last['close_time'],
+                        f"{name}. Last observed visit through entry covered {visit['overlap_candles']} "
+                        f"H4 candles. The last overlapping candle closed {visit['last_close_position']} "
+                        f"the zone at {last['close']:.5f}.",
+                        kind='last_entry_visit', visit=visit)
             eligible = [event for event in patterns['events'] if window == 'at_entry' or
                         entry_at < datetime.fromisoformat(event['close_time']) <= cutoff]
             if eligible:
+                counts = {kind: sum(e['kind'] == kind for e in eligible) for kind in patterns['counts']}
+                period = 'through entry' if window == 'at_entry' else 'since entry'
+                add(window, through, f"{name}. Observed {period} on completed H4 candles "
+                    f"({patterns['status'].replace('_', ' ')}): {counts['rejection']} rejections, "
+                    f"{counts['breakout']} breakouts, {counts['retest_held']} held retests, "
+                    f"{counts['retest_invalidated']} invalidated retests.",
+                    kind='zone_pattern_counts', counts=counts)
                 event = eligible[-1]
                 add(window, event['close_time'], f"{name}. {event['description']}")
     previous = None

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { setupTime } from './setupEvaluation.js'
+import { patternLabel } from './setupPatterns.js'
 
 const names = { ema20: 'EMA20', sma190: 'SMA190', rsi14: 'RSI14', rsi14_sma14: 'RSI14 SMA14', entry_reason: 'Reason for entry',
   ema_sma_distance: 'EMA/SMA distance', rsi_signal: 'RSI signal', factor_id: 'Factor ID',
@@ -31,6 +32,76 @@ export function EvidenceDisclosure({summary, children}) {
   return <details className="coach-disclosure" onToggle={event => setExpanded(event.currentTarget.open)}>
     <summary>{summary}</summary>{expanded && children}
   </details>
+}
+
+const patternNames = { rejection: 'Rejections', breakout: 'Breakouts', retest_held: 'Held retests',
+  retest_invalidated: 'Invalidated retests' }
+const windows = { through_entry: 'Through entry', since_entry: 'Since entry' }
+
+function PatternWindow({name, period, matches}) {
+  const [limit, setLimit] = useState(25)
+  const events = period.events
+  if (!events.length) return null
+  return <EvidenceDisclosure summary={name + ' · ' + events.length + (events.length === 1 ? ' pattern' : ' patterns')}>
+    <div className="trade-score-table" role="region" aria-label={name + ' patterns'} tabIndex={0}>
+      <table><caption>Newest first · Times refer to completed H4 closes</caption>
+        <thead><tr>{['Event', 'Closed', 'Pattern', 'Close', 'Linked breakout'].map(title => <th key={title} scope="col">{title}</th>)}</tr></thead>
+        <tbody>{events.slice(-limit).reverse().map(event => <tr key={event.id}>
+          <th scope="row">{event.id}</th><td>{setupTime(event.close_time)}</td>
+          <td>{patternLabel(event)}{matches.some(m => m.event_id === event.id) && <strong> · Current</strong>}</td>
+          <td>{event.close.toFixed(5)}</td><td>{event.breakout_id ?? '—'}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+    {events.length > limit && <button type="button" onClick={() => setLimit(n => n + 25)}>Show older patterns</button>}
+  </EvidenceDisclosure>
+}
+
+function ZoneComparison({zone, matches, reviewOnly, entryAt}) {
+  const {history, patterns} = zone
+  const previous = history.last_visit_through_entry
+  const periods = Object.entries(windows).map(([key, name]) => ({name, ...patterns.windows[key]}))
+  return <EvidenceDisclosure summary={zone.label + ' · ' + zone.kind + ' · ' + zone.lower + '–' + zone.upper}>
+    {(reviewOnly || ['entry_correction', 'trade_edit'].includes(zone.provenance)) &&
+      <p className="trade-help">This level was added or corrected later. Earlier reactions are retrospective.</p>}
+    {!history.coverage_start ? <p>{history.status === 'not_requested'
+      ? 'No origin supplied. Only price position is available.' : 'No completed H4 candles since this origin.'}</p> : <>
+      <p>{setupTime(history.coverage_start)} – {setupTime(history.coverage_end)} · {history.visit_count} {history.visit_count === 1 ? 'visit' : 'visits'}</p>
+      <p>Trade entry · {setupTime(entryAt)}</p>
+      {history.status === 'partial_history' && <p className="coach-stale">Partial history. Earlier or missing candles may change the totals.</p>}
+      <div className="trade-score-table coach-frequencies" role="region" aria-label={zone.label + ' pattern frequencies'} tabIndex={0}>
+        <table><caption>Count and frequency per 100 eligible H4 closes</caption>
+          <thead><tr><th scope="col">Pattern</th>{periods.map(p => <th key={p.name} scope="col">{p.name}</th>)}</tr></thead>
+          <tbody><tr><th scope="row">Eligible closes</th>{periods.map(p => <td key={p.name}>{p.eligible_closes}</td>)}</tr>
+            {Object.entries(patternNames).map(([key, name]) => <tr key={key}><th scope="row">{name}</th>
+              {periods.map(p => <td key={p.name}>{p.counts
+                ? <><strong>{p.counts[key]}</strong> <span>{p.per_100_closes[key]} per 100</span></> : '—'}</td>)}
+            </tr>)}
+          </tbody>
+        </table>
+      </div>
+      <p className="trade-help">A close counts when the previous H4 candle is available. A close at entry belongs to “Through entry”. A dash means no eligible closes.</p>
+      {periods.map(p => <PatternWindow key={p.name} name={p.name} period={p} matches={matches} />)}
+      {previous && <EvidenceDisclosure summary={'Last visit as of entry · ' + setupTime(previous.last_candle.close_time)}>
+        <EvidenceFields value={previous} />
+      </EvidenceDisclosure>}
+      {history.recent_visits.length > 0 && <EvidenceDisclosure summary={'Recent visits at review (' + history.recent_visits.length + ')'}>
+        {history.recent_visits.slice().reverse().map(visit => <EvidenceDisclosure key={visit.id}
+          summary={visit.id + ' · ' + setupTime(visit.last_candle.close_time) + ' · last close ' + visit.last_close_position}>
+          <EvidenceFields value={visit} />
+        </EvidenceDisclosure>)}
+      </EvidenceDisclosure>}
+    </>}
+  </EvidenceDisclosure>
+}
+
+export function CoachZoneHistory({snapshot}) {
+  const zones = snapshot.catalog.facts.map(fact => fact.evidence?.zone).filter(zone => zone?.patterns?.windows)
+  if (!zones.length) return null
+  return <EvidenceDisclosure summary="Zone history · before and since entry">
+    {zones.map(zone => <ZoneComparison key={zone.id} zone={zone} entryAt={snapshot.trade.entry_at} matches={snapshot.catalog.readout.price_action.matches}
+      reviewOnly={snapshot.zone_source === 'review_annotations'} />)}
+  </EvidenceDisclosure>
 }
 
 function EvidenceFields({value}) {

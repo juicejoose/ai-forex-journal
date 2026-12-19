@@ -49,7 +49,7 @@ def coach_router(get_client):
         # No write transaction is held across either provider request.
         try:
             response=get_client().responses.create(model=model,instructions=ai.INSTRUCTIONS,
-                input=json.dumps(ai.ai_input(snapshot),allow_nan=False),text={'format':ai.response_format()},
+                input=json.dumps(ai.ai_input(snapshot),allow_nan=False,separators=(',',':')),text={'format':ai.response_format()},
                 reasoning={'effort':'medium'},max_output_tokens=6000,service_tier='default',store=False)
             if response.status!='completed':raise InvalidJournalEvidence('Incomplete coach response')
             result=ai.parse(response.output_text,snapshot)

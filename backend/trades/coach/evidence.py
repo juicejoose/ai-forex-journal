@@ -15,10 +15,11 @@ from trades.analysis import latest_scheduled_close
 from market.zone_history import analyze_zone_history, VERSION as HISTORY_VERSION
 from market.zone_patterns import analyze_zone_patterns, VERSION as PATTERN_VERSION
 from trades.coach.premise import premise_evidence
+from trades.coach.zone_context import earlier_zone_candles
 from events.economic_calendar import read_calendar, refresh_calendar
 from database import get_connection
 
-VERSION='trade_coach_evidence_v5'
+VERSION='trade_coach_evidence_v6'
 
 
 def build_snapshot(identifier,request):
@@ -60,11 +61,13 @@ def build_snapshot(identifier,request):
     if any((z.origin_at and z.origin_at>cutoff) or (z.observed_at and z.observed_at>cutoff) for z in zone_inputs):
         raise md.MarketDataError('Zone observation and origin times cannot be after the review cutoff.',422)
     zones=setup_evidence.zone_evidence(zone_inputs,reference,last)
+    earlier = earlier_zone_candles(zone_inputs, source)
+    zone_rows = earlier + source
     for index, zone in enumerate(zones):
         if zone_source == 'saved_trade_zones':
             zone['provenance'] = provenance[index]
-        zone['history']=analyze_zone_history(zone,source,cutoff)
-        zone['patterns']=analyze_zone_patterns(zone,source,cutoff,zone['history'])
+        zone['history']=analyze_zone_history(zone,zone_rows,cutoff)
+        zone['patterns']=analyze_zone_patterns(zone,zone_rows,cutoff,zone['history'])
     entry=record['entry'];sign=1 if entry['direction']=='long' else -1
     before=calculated['entry_score']['summary'];after=scores.directional_summary(latest,entry['direction'])
     delta=None if before['net_score'] is None or after['net_score'] is None else sign*(after['net_score']-before['net_score'])
@@ -86,7 +89,7 @@ def build_snapshot(identifier,request):
             'entry_analysis_id':saved['id'],'entry_analysis_hash':saved['analysis_hash'],
             'entry_score':calculated['entry_score'],'latest':latest,'latest_summary':{k:v for k,v in after.items() if k!='factors'},
             'recent_candles':deepcopy(rows[-6:]),'full_trade':calculated['full_trade'],
-            'source_candles':deepcopy(source),'quote':quote,'reference_price':reference,
+            'source_candles':deepcopy(source),'earlier_zone_candles':earlier,'quote':quote,'reference_price':reference,
             'unrealized':{'pips':unrealized['pips'],'outcome':unrealized['outcome'],'basis':reference['basis']},
             'initial_levels':levels,'directional_net_change':delta,'factor_changes':changes,
             'zones':zones,'zone_source':zone_source,'zone_history_version':HISTORY_VERSION,'zone_pattern_version':PATTERN_VERSION,
