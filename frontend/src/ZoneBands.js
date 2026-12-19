@@ -1,3 +1,5 @@
+export const zoneColor = kind => kind === 'support' ? '#249c79' : '#d65e70'
+
 // A series primitive keeps zone boundaries aligned during pan, zoom and resize.
 export class ZoneBands {
   constructor() {
@@ -32,8 +34,6 @@ export class ZoneBands {
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const labels = []
       for (const band of this.bands) {
-        // Keep observed levels in autoscale when separate gold lines draw their boundaries.
-        if (this.history && !band.referenceOnly) continue
         const first = scale.logicalToCoordinate(band.start)
         const last = scale.logicalToCoordinate(band.end)
         if (first === null || last === null) continue
@@ -45,12 +45,10 @@ export class ZoneBands {
         if ([a,b,top,bottom].some(value => value === null || !Number.isFinite(value))) continue
         const left = Math.max(0, a), right = Math.min(mediaSize.width, b)
         if (right <= left || bottom < 0 || top > mediaSize.height) continue
-        const color = band.referenceOnly ? '#84949d' : band.kind === 'support' ? '#249c79' : '#d65e70'
+        const color = zoneColor(band.kind)
         ctx.save()
-        if (!band.referenceOnly) {
-          ctx.fillStyle = color + '24'
-          ctx.fillRect(left, top, right-left, Math.max(1,bottom-top))
-        }
+        ctx.fillStyle = color + '24'
+        ctx.fillRect(left, top, right-left, Math.max(1,bottom-top))
         ctx.strokeStyle = color
         ctx.lineWidth = 1
         if (band.referenceOnly) ctx.setLineDash([3, 3])

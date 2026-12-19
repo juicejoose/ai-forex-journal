@@ -3,11 +3,11 @@ import { CandlestickSeries, LineSeries, HistogramSeries, LineStyle, CrosshairMod
 import { buildChartData, candleLabel, chartMarkerDisplay, chartNumber, chartStamp, chartTick, chartTime, formingColor, formingMarker, indicatorSeries } from './marketChartData.js'
 import { factorDescription } from './strategyDescriptions.js'
 import { formatChange, changeTone } from './journalCalendar.js'
-import { allZoneMarkers, zoneBoundaryLines, zoneChartMarkers, zoneHistoryBands, zoneLineData } from './setupHistory.js'
+import { allZoneMarkers, zoneBoundaryLines, zoneChartMarkers, zoneHistoryBands } from './setupHistory.js'
 import { defaultChartRange, restoreDefaultView, rightOffset, zoomedRange, zoomOutStep } from './chartView.js'
 import { ChartMarkerRows } from './ChartMarkerRows.js'
-import { ZoneBands } from './ZoneBands.js'
-import { draftBands, drawingPoint } from './setupDrawing.js'
+import { ZoneBands, zoneColor } from './ZoneBands.js'
+import { draftBands, drawingPoint, savedSetupBands } from './setupDrawing.js'
 import { eventsByCandle } from './tradeEvents.js'
 import { tradeTimelineMarkers, timelineCandleState } from './tradeTimeline.js'
 import './MarketChart.css'
@@ -86,11 +86,12 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     ? { ...model, startIndex: 0, endIndex: model.historyCount - 1 } : model, [model, tradeTimeline])
   const combined = useMemo(() => allZones && allZoneMarkers(allZones, zoneModel, showZoneCloses, showZonePatterns),
     [allZones, zoneModel, showZoneCloses, showZonePatterns])
-  const historyBands = useMemo(() => {
-    const levels = allZones?.map(zone => ({ ...zone, label: `${zone.id} · ${zone.label}` }))
-    return zoneHistoryBands(levels, zoneModel)
-  }, [allZones, zoneModel])
-  const referenceZones = historyBands.filter(band => band.referenceOnly)
+  const levels = useMemo(() => zoneOverlay ? [zoneOverlay]
+    : allZones?.map(zone => ({ ...zone, label: `${zone.id} · ${zone.label}` })), [zoneOverlay, allZones])
+  const historyBands = useMemo(() => zoneHistoryBands(levels, zoneModel), [levels, zoneModel])
+  const setupBands = useMemo(() => levels && !tradeTimeline ? savedSetupBands(levels, model.rows) : null,
+    [levels, tradeTimeline, model.rows])
+  const referenceZones = setupBands?.filter(band => band.referenceOnly) ?? []
   const calendarMarkers = useMemo(() => eventsByCandle(calendar, model.rows), [calendar, model])
   const hasRows = model.rows.length > 0
   const formingRow = model.rows.find(row => row.candle.complete === false)
@@ -260,13 +261,13 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   useEffect(() => {
     const api = apiRef.current
     if (!api) return
-    const lines = zoneBoundaryLines(zoneOverlay ? [zoneOverlay] : allZones, zoneModel)
+    const lines = zoneBoundaryLines(levels, zoneModel)
     while (api.zoneLines.length > lines.length) api.chart.removeSeries(api.zoneLines.pop())
     lines.forEach((data, index) => {
       api.zoneLines[index] ??= api.chart.addSeries(LineSeries, api.zoneOptions)
       api.zoneLines[index].setData(data)
     })
-  }, [zoneOverlay, allZones, zoneModel, identity])
+  }, [levels, zoneModel, identity])
 
   useEffect(() => {
     const api = apiRef.current
@@ -322,10 +323,8 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   useEffect(() => {
     const api = apiRef.current
     if (!api) return
-    // Trades keep their colored reference bands through the display window.
-    // Gold history lines and markers end at the last eligible completed close.
-    if (allZones && !tradeTimeline) {
-      api.zoneBands.setBands(historyBands, { history: true })
+    if (setupBands) {
+      api.zoneBands.setBands(setupBands, { history: true })
       return
     }
     const bands = draftBands(draftZones ?? [], model.rows)
@@ -333,7 +332,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       lower: drawing.first, upper: drawing.first, start: 0, end: model.rows.length-1, kind: drawing.kind, label: 'First boundary',
     })
     api.zoneBands.setBands(bands)
-  }, [allZones, historyBands, draftZones, drawing, model, identity, tradeTimeline])
+  }, [setupBands, draftZones, drawing, model, identity])
 
   useEffect(() => {
     const api = apiRef.current
@@ -348,16 +347,8 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     apiRef.current?.chart.timeScale().setVisibleLogicalRange({ from: model.startIndex - 0.5 - padding, to: model.endIndex + 0.8 + padding })
   }
   function focusZone() {
-    if (historyBands.length) {
-      const first = Math.min(...historyBands.map(band => band.start))
-      const last = Math.max(...historyBands.map(band => band.end))
-      apiRef.current?.chart.timeScale().setVisibleLogicalRange({ from: first - 2, to: last + 2 })
-      return
-    }
-    const data = zoneLineData(zoneOverlay, model.rows, 'lower')
-    if (!data.length) return
-    const first = model.rows.findIndex(row => row.time === data[0].time)
-    const last = model.rows.findIndex(row => row.time === data.at(-1).time)
+    const first = Math.min(...historyBands.map(band => band.start))
+    const last = Math.max(...historyBands.map(band => band.end))
     apiRef.current?.chart.timeScale().setVisibleLogicalRange({ from: first - 2, to: last + 2 })
   }
   function zoom(multiplier) {
@@ -375,7 +366,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
         futureCandles.toggle()
       }}>{showFuture ? 'Hide future candles' : 'Show future candles'}</button>}
       {!entryChart && !frozen && <button type="button" onClick={focusPeriod} disabled={model.startIndex >= model.rows.length}>{tradeTimeline ? 'Focus trade' : `${period} only`}</button>}
-      {(zoneOverlay?.history?.coverage_start || historyBands.length > 0) && <button type="button" onClick={focusZone}>Zone window</button>}
+      {historyBands.length > 0 && <button type="button" onClick={focusZone}>Zone window</button>}
       <button type="button" onClick={() => restoreDefaultView(apiRef.current?.chart, model.rows.length)}>Default view</button>
       <span className="mc-zoom">
         <button type="button" aria-label="Zoom in" onClick={() => zoom(0.7)}>+</button>
@@ -405,10 +396,10 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       {entryOpen != null && <span style={{ '--series-color': colors.ema }}>Entry · {chartStamp(entryAt)}</span>}
       {exitOpen != null && <span style={{ '--series-color': '#d89a37' }}>Exit · {chartStamp(exitAt)}</span>}
       {!entryChart && <span className="mc-period-key">{tradeTimeline ? 'candles during trade' : `${period.toLowerCase()} under review`}</span>}
-      {combined && historyBands.filter(band => !band.referenceOnly).map(band =>
-        <span key={band.label} style={{ '--series-color': '#d8a64b' }}>{band.label}</span>)}
-      {zoneOverlay?.history?.coverage_start && <span style={{ '--series-color': '#d8a64b' }}>User zone · {zoneOverlay.label}</span>}</div>
-    {referenceZones.length > 0 && <p className="mc-help">Dashed bands show reference levels only · {referenceZones.map(band => band.label).join(', ')}</p>}
+      {(setupBands ?? historyBands).map(band =>
+        <span key={band.label} style={{ '--series-color': tradeTimeline ? '#d8a64b' : zoneColor(band.kind) }}>
+          {zoneOverlay && 'User zone · '}{band.label}</span>)}</div>
+    {referenceZones.length > 0 && <p className="mc-help">Dashed boxes mark zones without observed history · {referenceZones.map(band => band.label).join(', ')}</p>}
     {controlsAbovePlot ? (
       <div className="mc-plot-bar">
         <div className="mc-plot-info">{candleDetails}</div>
