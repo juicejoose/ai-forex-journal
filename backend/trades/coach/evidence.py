@@ -9,6 +9,7 @@ from trades import scores
 from setups import evidence as setup_evidence
 from setups.models import SetupZone
 from trades.models import TradeAnalysisInput
+from trades.zones import entry_zone_inputs
 from trades.calculations import trade_outcome
 from trades.analysis import latest_scheduled_close
 from market.zone_history import analyze_zone_history, VERSION as HISTORY_VERSION
@@ -42,26 +43,16 @@ def build_snapshot(identifier,request):
     last=source[-1]
     reference=({'basis':'quote_midpoint','value':quote['midpoint'],'time':quote['time']} if quote['status']=='available' else
                {'basis':'last_completed_close','value':last['close'],'time':last['close_time']})
-    original = record['context'].get('setup')
-    linked = original['snapshot']['zones'] if original else []
-    manual = record['context'].get('entry_zones', [])
-    entry_zones = [SetupZone(**{k: z[k] for k in SetupZone.model_fields if k in z})
-                   for z in [*linked, *manual]]
-    # Preserve the logged levels for at-entry checks even when a correction
-    # changes a label, removes a level, or shifts the remaining chart indexes.
-    corrections = record['context'].get('entry_zone_corrections')
-    current_zones = entry_zones[:len(linked)]
-    provenance = ['entry_record'] * len(linked)
-    for logged, current in zip(manual, corrections if corrections is not None else manual, strict=True):
-        if current is not None:
-            current_zones.append(SetupZone(**current))
-            provenance.append('entry_correction' if current != logged else 'entry_record')
+    context = record['context']
+    entry_zones, current_zones, provenance = entry_zone_inputs(context)
+    corrections = context.get('entry_zone_corrections')
     if request.zones is None:
-        saved_review_zones = [SetupZone(**zone) for zone in record['context'].get('review_zones', [])]
+        saved_review_zones = [SetupZone(**zone) for zone in context.get('review_zones', [])]
         zone_inputs = current_zones + saved_review_zones
         provenance.extend(['trade_edit'] * len(saved_review_zones))
         zone_source = 'saved_entry_setup'
-        if manual:
+        if context.get('entry_zones'):
+            linked = context.get('setup') and context['setup']['snapshot']['zones']
             zone_source = 'setup_and_trade_entry_zones' if linked else 'trade_entry_zones'
         if saved_review_zones or corrections is not None:
             zone_source = 'saved_trade_zones'

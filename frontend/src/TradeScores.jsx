@@ -16,7 +16,7 @@ function TradeEntryNotes({ record }) {
   </details>
 }
 
-export function TradeScoreCards({scores,record,evidenceIds,onShowEvidence,sessionCard,eventCard,coach,children}) {
+export function TradeScoreCards({scores,record,evidenceIds,onShowEvidence,sessionCard,zoneCard,eventCard,coach,children}) {
   const {value,error,loading,refresh}=scores
   const entry=value?.entry_score.summary, full=value?.full_trade.summary
   const directionColor = scoreDirectionColor(full?.direction)
@@ -37,6 +37,7 @@ export function TradeScoreCards({scores,record,evidenceIds,onShowEvidence,sessio
         <TradeEntryNotes record={record} />
         {children}
       </section>
+      {zoneCard}
       {eventCard}
       {coach}
     </div>

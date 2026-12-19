@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from market import data as md
 from trades import storage as db
 from trades.calculations import trade_outcome
+from trades.zones import timeline_zone_history
 from market.chart_context import CONTEXT_CANDLES, DISPLAY_WARMUP, build_context
 
 MAX_CANDLES = 10000
@@ -138,6 +139,7 @@ def build_timeline(record, now):
         'status': record['status'], 'direction': entry['direction'], 'source': 'OANDA',
         'instrument': 'EUR_USD', 'timeframe': 'H4', 'price_basis': 'midpoint',
         'price_result': price_result,
+        'zone_history': timeline_zone_history(record.get('context', {}), rows, min(exited, now) if exited else now),
         'as_of': now.isoformat(), 'entry_at': entered.isoformat(), 'exit_at': exited.isoformat() if exited else None,
         'display_through': cutoff.isoformat(), 'events': events,
         'session': {'start_utc': start.isoformat(), 'end_utc': end.isoformat()},

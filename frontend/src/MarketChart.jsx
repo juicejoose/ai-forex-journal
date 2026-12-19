@@ -81,12 +81,15 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   const [hovered, setHovered] = useState(null)
   const showFuture = futureCandles?.shown
   const model = useMemo(() => buildChartData(snapshot, evaluation, guideRuleSet), [snapshot, evaluation, guideRuleSet])
-  const combined = useMemo(() => allZones && allZoneMarkers(allZones, model, showZoneCloses, showZonePatterns),
-    [allZones, model, showZoneCloses, showZonePatterns])
+  // During a market closure a new trade can have only pre-entry history.
+  const zoneModel = useMemo(() => tradeTimeline && model.endIndex < 0
+    ? { ...model, startIndex: 0, endIndex: model.historyCount - 1 } : model, [model, tradeTimeline])
+  const combined = useMemo(() => allZones && allZoneMarkers(allZones, zoneModel, showZoneCloses, showZonePatterns),
+    [allZones, zoneModel, showZoneCloses, showZonePatterns])
   const historyBands = useMemo(() => {
     const levels = allZones?.map(zone => ({ ...zone, label: `${zone.id} · ${zone.label}` }))
-    return zoneHistoryBands(levels, model)
-  }, [allZones, model])
+    return zoneHistoryBands(levels, zoneModel)
+  }, [allZones, zoneModel])
   const referenceZones = historyBands.filter(band => band.referenceOnly)
   const calendarMarkers = useMemo(() => eventsByCandle(calendar, model.rows), [calendar, model])
   const hasRows = model.rows.length > 0
@@ -257,13 +260,13 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   useEffect(() => {
     const api = apiRef.current
     if (!api) return
-    const lines = zoneBoundaryLines(zoneOverlay ? [zoneOverlay] : allZones, model)
+    const lines = zoneBoundaryLines(zoneOverlay ? [zoneOverlay] : allZones, zoneModel)
     while (api.zoneLines.length > lines.length) api.chart.removeSeries(api.zoneLines.pop())
     lines.forEach((data, index) => {
       api.zoneLines[index] ??= api.chart.addSeries(LineSeries, api.zoneOptions)
       api.zoneLines[index].setData(data)
     })
-  }, [zoneOverlay, allZones, model, identity])
+  }, [zoneOverlay, allZones, zoneModel, identity])
 
   useEffect(() => {
     const api = apiRef.current
@@ -319,7 +322,9 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   useEffect(() => {
     const api = apiRef.current
     if (!api) return
-    if (allZones) {
+    // Trades keep their colored reference bands through the display window.
+    // Gold history lines and markers end at the last eligible completed close.
+    if (allZones && !tradeTimeline) {
       api.zoneBands.setBands(historyBands, { history: true })
       return
     }
@@ -328,7 +333,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       lower: drawing.first, upper: drawing.first, start: 0, end: model.rows.length-1, kind: drawing.kind, label: 'First boundary',
     })
     api.zoneBands.setBands(bands)
-  }, [allZones, historyBands, draftZones, drawing, model, identity])
+  }, [allZones, historyBands, draftZones, drawing, model, identity, tradeTimeline])
 
   useEffect(() => {
     const api = apiRef.current

@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { tradeZoneSelection } from '../src/tradeZones.js'
+import { allZoneMarkers, zoneBoundaryLines } from '../src/setupHistory.js'
 import { buildChartData, chartTime } from '../src/marketChartData.js'
 import { validTradeTimeline, tradeTimelineMarkers, timelineCandleState, timelinePriceResult } from '../src/tradeTimeline.js'
 
@@ -108,4 +110,40 @@ test('completed fallback retains its older close time instead of pretending to b
   assert.equal(timelinePriceResult(data).reference_kind,'completed')
   data.price_result.reference_at=data.as_of
   assert.equal(timelinePriceResult(data),null)
+})
+
+test('trade zones use current evidence, keep reference levels, and sync individual or all selections', () => {
+  const zone = {id:'Z1', label:'Floor', lower:'1.09900', upper:'1.10000', kind:'support', origin_at:first.open_time,
+    history:{status:'covered',coverage_start:first.open_time, coverage_end:first.close_time,
+      events:[{...first, kind:'visit_start', visit_number:1}]}}
+  const reference = {...zone,id:'Z2',label:'Ceiling',kind:'resistance',history:{status:'not_requested'}}
+  const history = {zones:[zone,reference]}
+  const all = tradeZoneSelection([zone,reference],history,'all')
+  assert.ok(all.allSelected)
+  assert.deepEqual(all.bands.map(b=>b.label),['Floor','Ceiling'])
+  assert.deepEqual(all.overlays,[zone])
+  const one = tradeZoneSelection([zone,reference],history,'Z2')
+  assert.equal(one.selectedZone,reference)
+  assert.equal(one.allSelected,false)
+  assert.equal(one.bands.length,1)
+  assert.deepEqual(one.overlays,[])
+  const single = tradeZoneSelection([zone],{zones:[zone]},'all')
+  assert.equal(single.allSelected,false)
+  assert.equal(single.selectedZone,zone)
+  const previous = tradeZoneSelection([zone],null,'all')
+  assert.equal(previous.bands[0].originAt,first.open_time)
+  assert.deepEqual(previous.overlays,[]) // never borrow linked setup events on load or failure
+  assert.deepEqual(tradeZoneSelection([],null,'all').bands,[])
+  assert.deepEqual(tradeZoneSelection([reference,zone],history,'all').overlays,[])
+})
+
+test('zone events and history boundaries stop at the last eligible trade close', () => {
+  const zone = {id:'Z1',label:'Floor',lower:'1.09900',upper:'1.10000',kind:'support',
+    history:{coverage_start:first.open_time, coverage_end:first.close_time,
+      events:[first,second].map((row,i)=>({...row,kind:'visit_start',visit_number:i+1}))}}
+  const model = buildChartData(view())
+  const markers = allZoneMarkers([zone],model,false,true)
+  assert.equal(markers.byTime.size,1)
+  assert.ok(markers.byTime.has(chartTime(first.open_time)))
+  assert.ok(zoneBoundaryLines([zone],model).every(line => line.at(-1).time === chartTime(first.open_time)))
 })
