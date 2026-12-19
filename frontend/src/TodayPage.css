@@ -2,9 +2,22 @@
 .today-page .market-chart { margin-top: 0; }
 .today-page :is(.ss-table-scroll, .today-empty h3, .jv-error) { scroll-margin-block-start: 4.5rem; }
 .today-overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-bottom: .75rem; }
-.today-session, .today-overview > .trade-event-card { border: 1px solid var(--border); border-radius: 12px; padding: .75rem .85rem; background: var(--bg); }
+.today-session, .today-score, .today-overview > .trade-event-card { border: 1px solid var(--border); border-radius: 12px; padding: .75rem .85rem; background: var(--bg); }
 .today-session { container: today-session / inline-size; padding-bottom: .2rem; }
 .today-session .jv-market { padding: 0; margin: .7rem 0; border: 0; }
+.today-score { display: flex; flex-direction: column; padding-inline: .65rem; justify-content: space-between; gap: .65rem; font-size: .7rem; font-variant-numeric: tabular-nums; }
+.today-score header, .today-score-net > div { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
+.today-score header { justify-content: space-between; flex-wrap: nowrap; }
+.today-score header + p { margin-bottom: auto; }
+.today-score h3 { margin: 0; font-size: .78rem; font-weight: 600; color: var(--text-h); }
+.today-score button { padding: .15rem .4rem; min-height: 32px; font-size: .64rem; cursor: pointer; }
+.today-score button:disabled { cursor: default; opacity: .55; }
+.today-score button:focus-visible, .today-page .ss-table-scroll:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
+.today-score-net > div { gap: .6rem; font-size: .83rem; font-weight: 550; }
+.today-score-net strong { font-size: 1.65rem; font-weight: 650; letter-spacing: -.04em; }
+.today-score dl { display: grid; grid-template-columns: 1fr 1fr; margin: 0; padding-top: .55rem; border-top: 1px solid var(--border); }
+.today-score dl > div + div { padding-left: .75rem; border-left: 1px solid var(--border); }
+.today-score dd { margin: 0; font-weight: 600; font-size: 1rem; }
 .today-overview .trade-event-card > p:not(.trade-help) { margin-block: .5rem; }
 .today-overview .trade-event-card h4 { display: flex; align-items: center; gap: .4rem; color: var(--text-h); font-weight: 600; }
 .today-overview .trade-event-card h4::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #ff4500; }
@@ -15,9 +28,20 @@
 .today-overview .trade-event-card time { display: block; text-wrap: balance; }
 .today-overview .trade-event-card summary { font-size: .68rem; padding: .5rem 0; cursor: pointer; }
 .today-overview .trade-event-card small { margin-top: .1rem; font-size: .63rem; }
-@container today (min-width: 47rem) {
-  .today-overview { grid-template-columns: minmax(0, 1.4fr) minmax(19rem, 1fr); }
+@container today (min-width: 34rem) and (width < 49rem) {
+  .today-overview { grid-template-columns: minmax(0, 1.5fr) minmax(13rem, 1fr); }
+  .today-overview > .trade-event-card { grid-column: 1 / -1; }
+}
+@container today (min-width: 49rem) {
+  .today-overview { grid-template-columns: minmax(18rem, 1.4fr) minmax(13rem, .75fr) minmax(16.5rem, 1fr); }
   .today-overview > .trade-event-card { contain: size; min-height: 12rem; }
+}
+@container today (width < 34rem) {
+  .today-score { gap: .45rem; }
+  .today-score-net, .today-score dl > div { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+  .today-score-net { justify-content: space-between; }
+  .today-score-net strong { font-size: 1.25rem; }
+  .today-score dl { padding-top: .4rem; }
 }
 .today-window, .today-ai-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .today-ai p { color: var(--text); line-height: 1.65; }

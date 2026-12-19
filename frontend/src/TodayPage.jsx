@@ -1,5 +1,5 @@
 import { API } from './api.js'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import MarketEvidence from './MarketEvidence.jsx'
 import { MarketReviewContent } from './MarketReview.jsx'
 import useChartContext from './useChartContext.js'
@@ -8,6 +8,7 @@ import { journalEditsSaved } from './journalNames.js'
 import { formingColor } from './marketChartData.js'
 import { formatDay } from './journalCalendar.js'
 import { validTodayEvidence, summaryIsBehind } from './todaySession.js'
+import { scoreDirection, scoreNumber, signedScore } from './tradeScores.js'
 import useTodayView from './useTodayView.js'
 import useTradeCalendar from './useTradeCalendar.js'
 import TradeEventCard from './TradeEventCard.jsx'
@@ -22,9 +23,49 @@ async function responseData(response, fallback) {
   return data
 }
 
+function TodayScoreCard({ view, dataError, fresh, onShowEvidence }) {
+  const summary = view?.rule_evaluation?.summary
+  const count = view?.session.candle_count
+  const scored = summary?.complete && Number.isFinite(summary.net_score)
+  return <section className="today-score" aria-label="Four-factor score">
+    <header>
+      <h3>Four-factor score</h3>
+      <button type="button" className="jv-button" aria-label="View four-factor score evidence"
+        disabled={!summary} onClick={onShowEvidence}>Evidence <span aria-hidden="true">↓</span></button>
+    </header>
+    {scored ? <>
+      <div className="today-score-net">
+        <p>Avg. net · {count} H4 {count === 1 ? 'close' : 'closes'}</p>
+        <div className={`ss-${summary.direction}`}>
+          <strong>{signedScore(summary.net_score)}</strong>
+          <span>{scoreDirection(summary.direction)}</span>
+        </div>
+      </div>
+      <dl>
+        <div><dt>Avg. bull</dt><dd className="ss-bullish">{scoreNumber(summary.bullish_points)}</dd></div>
+        <div><dt>Avg. bear</dt><dd className="ss-bearish">{scoreNumber(summary.bearish_points)}</dd></div>
+      </dl>
+    </> : <p>{!view ? (dataError ? 'Score unavailable' : 'Loading score…')
+      : !count ? 'Awaiting the first H4 close.' : 'Score unavailable · Incomplete factor data.'}</p>}
+    {view && (dataError || !fresh) && <p>Last snapshot · Refresh needed</p>}
+  </section>
+}
+
 export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, onSaved, breakdownRef }) {
   const {view, fetching, dataError, fresh, refresh, reload, completedReload} = useTodayView(active)
   const calendar = useTradeCalendar(active, reload)
+  const scoreTable = useRef(null)
+  const registerScoreTable = useCallback(node => {
+    scoreTable.current = node
+    breakdownRef?.(node)
+  }, [breakdownRef])
+  function showScoreEvidence() {
+    const table = scoreTable.current
+    if (!table) return
+    table.focus({ preventScroll: true })
+    table.scrollIntoView({ block: 'start' })
+  }
+
   const snapshot = useMemo(() => {
     if (!active || !view) return null
     return view.market_data ?? {
@@ -118,11 +159,12 @@ export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, o
             </details>
           </>}
         </section>
+        <TodayScoreCard view={view} dataError={dataError} fresh={fresh} onShowEvidence={showScoreEvidence} />
         <TradeEventCard calendar={calendar} title="Economic events" />
       </div>
       {context.error && <p role="alert" className="jv-error">{context.error} Chart data may be outdated. Use Refresh data to retry.</p>}
       {view && <MarketReviewContent snapshot={snapshot} chart={context.chart} calendar={calendar.data}
-        evaluation={view.rule_evaluation} guideRuleSet={view.chart_rule_set} breakdownRef={breakdownRef} />}
+        evaluation={view.rule_evaluation} guideRuleSet={view.chart_rule_set} breakdownRef={registerScoreTable} />}
       <section className="today-ai" aria-labelledby="today-ai-heading"><div><p className="jv-eyebrow">YOUR SESSION REVIEW</p><h3 id="today-ai-heading">Generate when you’re ready</h3>
         <p>The AI uses completed candles and Python scores. Scheduled events provide timing context only, using the calendar recorded by the last completed H4 close.</p>
         {view?.market_data?.event_timing?.coverage === 'unavailable' && <p>No calendar was available at that close. The review will use market data and scores alone.</p>}
