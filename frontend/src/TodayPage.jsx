@@ -7,7 +7,7 @@ import JournalView from './JournalView.jsx'
 import { journalEditsSaved } from './journalNames.js'
 import { formingColor } from './marketChartData.js'
 import { formatDay } from './journalCalendar.js'
-import { validTodayEvidence, summaryIsBehind } from './todaySession.js'
+import { latestTodayScore, validTodayEvidence, summaryIsBehind } from './todaySession.js'
 import { scoreDirection, scoreNumber, signedScore } from './tradeScores.js'
 import useTodayView from './useTodayView.js'
 import useTradeCalendar from './useTradeCalendar.js'
@@ -25,6 +25,7 @@ async function responseData(response, fallback) {
 
 function TodayScoreCard({ view, dataError, fresh, onShowEvidence }) {
   const summary = view?.rule_evaluation?.summary
+  const latest = latestTodayScore(view)
   const count = view?.session.candle_count
   const scored = summary?.complete && Number.isFinite(summary.net_score)
   return <section className="today-score" aria-label="Four-factor score">
@@ -33,20 +34,24 @@ function TodayScoreCard({ view, dataError, fresh, onShowEvidence }) {
       <button type="button" className="jv-button" aria-label="View four-factor score evidence"
         disabled={!summary} onClick={onShowEvidence}>Evidence <span aria-hidden="true">↓</span></button>
     </header>
-    {scored ? <>
-      <div className="today-score-net">
-        <p>Avg. net · {count} H4 {count === 1 ? 'close' : 'closes'}</p>
-        <div className={`ss-${summary.direction}`}>
-          <strong>{signedScore(summary.net_score)}</strong>
-          <span>{scoreDirection(summary.direction)}</span>
-        </div>
+    {scored ? <div className="today-score-net">
+      <p>Avg. net · {count} H4 {count === 1 ? 'close' : 'closes'}</p>
+      <div className={`ss-${summary.direction}`}>
+        <strong>{signedScore(summary.net_score)}</strong>
+        <span>{scoreDirection(summary.direction)}</span>
       </div>
-      <dl>
-        <div><dt>Avg. bull</dt><dd className="ss-bullish">{scoreNumber(summary.bullish_points)}</dd></div>
-        <div><dt>Avg. bear</dt><dd className="ss-bearish">{scoreNumber(summary.bearish_points)}</dd></div>
-      </dl>
-    </> : <p>{!view ? (dataError ? 'Score unavailable' : 'Loading score…')
-      : !count ? 'Awaiting the first H4 close.' : 'Score unavailable · Incomplete factor data.'}</p>}
+    </div> : <p>{!view ? (dataError ? 'Score unavailable' : 'Loading score…')
+      : !count ? 'Awaiting the first H4 close.' : 'Average unavailable · Incomplete factor data.'}</p>}
+    {count > 0 && <div className="today-score-latest">
+      <span title="Net score for the latest completed H4 candle">Latest net{latest && ` · ${latest.candle_id}`}</span>
+      {latest ? <span className={`ss-${latest.direction}`}>
+        <strong>{signedScore(latest.net_score)}</strong> {scoreDirection(latest.direction)}
+      </span> : <span>Unavailable</span>}
+    </div>}
+    {scored && <dl>
+      <div><dt>Avg. bull</dt><dd className="ss-bullish">{scoreNumber(summary.bullish_points)}</dd></div>
+      <div><dt>Avg. bear</dt><dd className="ss-bearish">{scoreNumber(summary.bearish_points)}</dd></div>
+    </dl>}
     {view && (dataError || !fresh) && <p>Last snapshot · Refresh needed</p>}
   </section>
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { freshTodayView, summaryIsBehind, validTodayEvidence, validTodayView } from '../src/todaySession.js'
+import { freshTodayView, latestTodayScore, summaryIsBehind, validTodayEvidence, validTodayView } from '../src/todaySession.js'
 import { withChartContext } from '../src/chartContext.js'
 import { buildChartData, chartTime } from '../src/marketChartData.js'
 import { eventsByCandle } from '../src/tradeEvents.js'
@@ -25,6 +25,30 @@ test('missing or inconsistent scoring evidence is not displayed as a valid snaps
   assert.equal(validTodayEvidence(null, null), false)
   const wrong = view(); wrong.rule_evaluation.summary.method = 'session_average'
   assert.equal(validTodayView(wrong), false)
+})
+test('Today shows the last completed H4 net independently of the session average', () => {
+  for (const count of [1, 3, 6]) {
+    const current = view(count)
+    const score = { candle_id: `C${count}`, net_score: count === 6 ? 0 : -1.5, direction: count === 6 ? 'mixed' : 'bearish' }
+    current.slots[count - 1] = { candle_id: score.candle_id, status: 'completed' }
+    current.rule_evaluation.summary.net_score = count === 1 ? -1.5 : 0.5
+    current.rule_evaluation.session_end = score
+    assert.deepEqual(latestTodayScore(current), score)
+  }
+})
+test('Today excludes forming, mismatched and incomplete scores from the latest close', () => {
+  assert.equal(latestTodayScore(null), null)
+  assert.equal(latestTodayScore(view(0)), null)
+  const current = view()
+  current.slots[2] = { candle_id: 'C3', status: 'completed' }
+  const score = { candle_id: 'C3', direction: 'bullish', net_score: 2 }
+  for (const change of [{candle_id:'C2'}, {direction:'insufficient_data'}, {net_score:null}]) {
+    current.rule_evaluation.session_end = { ...score, ...change }
+    assert.equal(latestTodayScore(current), null)
+  }
+  current.rule_evaluation.session_end = score
+  current.slots[2].status = 'forming'
+  assert.equal(latestTodayScore(current), null)
 })
 test('freshness distinguishes recent data from delayed or future-clock responses', () => {
   const current = view(); const now = Date.parse(current.as_of)
