@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { assessmentInputs } from './assessmentInputs.js'
 import { setupTime } from './setupEvaluation.js'
 import { patternLabel } from './setupPatterns.js'
 
@@ -51,6 +52,12 @@ export function AssessmentRecord({ review, snapshot, ruleSet }) {
       {(!model || (requested && requested !== model)) &&
         <div><dt>Requested model</dt><dd>{requested || 'Not recorded'}</dd></div>}
       <div><dt>Prompt</dt><dd>{review.prompt_version || 'Not recorded'}</dd></div>
+      {completed && <div className="coach-inputs">
+        <dt>What the AI considers</dt>
+        <dd>{assessmentInputs(review, snapshot).map(([topic, description]) =>
+          <div key={topic}><b>{topic}</b>{description}</div>
+        )}</dd>
+      </div>}
     </dl>
     {completed && <p className="coach-record-note">This interpretation uses the saved snapshot. It does not change your strategy scores.</p>}
   </details>
