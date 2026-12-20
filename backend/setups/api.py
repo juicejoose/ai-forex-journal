@@ -9,6 +9,8 @@ from openai import APIError
 from ai_config import openai_model
 from database import get_connection
 from events import economic_calendar
+from events.releases import release_context
+from market.review_context import market_context
 from market.chart_context import setup_edit_context
 from journals.grounding import InvalidJournalEvidence
 from market.data import MarketDataError
@@ -48,6 +50,7 @@ def _capture_market(entry):
             logger.warning("Setup calendar refresh failed: %s", type(exc).__name__)
     snapshot = build_setup_snapshot(entry, include_full_score=True)
     snapshot["economic_calendar"] = _calendar_at_cutoff(snapshot)
+    snapshot["official_releases"] = release_context(datetime.fromisoformat(snapshot["cutoff_at"]))
     return snapshot
 
 
@@ -196,6 +199,12 @@ def setup_router(get_client):
                     raise db.SetupConflict("This AI request ID belongs to a different score range.")
             else:
                 context = scores.assessment_context(record["snapshot"], entry.range_start, entry.reconstruction_key)
+                snapshot = record["snapshot"]
+                # Earlier captures can use only releases already archived at their original cutoff.
+                news = snapshot.get("official_releases")
+                if news is None:
+                    news = release_context(datetime.fromisoformat(snapshot["cutoff_at"]))
+                context["market_context"] = market_context(snapshot, news)
                 zones = assessment_zones(record["snapshot"], context["custom"]["start"])
                 if zones:
                     context["zone_reviews"] = zones

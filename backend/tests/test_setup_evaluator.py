@@ -43,6 +43,22 @@ def snapshot(**overrides):
     return result
 
 
+def sample_independent_review(catalog):
+    facts = catalog["facts"]
+    reports = (catalog.get("market_context") or {}).get("news", {}).get("reports", [])
+    first = facts[0]["id"]
+    opposing = next((f["id"] for f in facts if f["role"] == "conflicts"), first)
+    return {
+        "perspective": {"explanation": "Price-based signals may share the same underlying move.", "fact_ids": [first]},
+        "market_read": "The higher timeframe context needs support from the latest H4 evidence.",
+        "news_read": {"explanation": "The official result alone cannot establish a currency reaction.",
+                      "fact_ids": [reports[0]["id"]]} if reports else None,
+        "counterargument": {"explanation": "Temporary momentum could explain the apparent alignment.", "fact_ids": [opposing]},
+        "blind_spots": [{"explanation": "Averages can obscure recent changes.", "fact_ids": [first]}],
+        "check_id": next((c["id"] for c in catalog["conditions"] if c["kind"] == "watch"), None),
+    }
+
+
 def valid_assessment(snap):
     facts = snap["catalog"]["facts"]
     support = [f["id"] for f in facts if f["role"] == "supports"][:3]
@@ -52,6 +68,7 @@ def valid_assessment(snap):
                "mixed" if support and conflicts else "supported" if support else
                "contradicted" if conflicts else "insufficient_evidence")
     return {"assessment": verdict,
+        "independent_review": sample_independent_review(snap["catalog"]),
         "score_comparison": "The session and latest close broadly agree, while the wider context remains uncertain.",
         "explanation": "The proposed direction has support, but opposing momentum and unconfirmed price action call for caution.",
         "supporting_facts": support, "conflicting_facts": conflicts,
@@ -294,10 +311,12 @@ class SetupPersistenceAndAPITests(unittest.TestCase):
         self.assertEqual(first["status"], "completed")
         self.assertEqual(first["provider_model"], "test-model")
         self.assertEqual(first["requested_model"], "gpt-6.2-sol")
-        self.assertEqual(first["prompt_version"], "setup_review_v8_zone_history")
+        self.assertEqual(first["prompt_version"], "setup_review_v10_market_context")
+        self.assertEqual(first["result"]["independent_review"], sample_independent_review(self.snap["catalog"]))
         self.assertEqual(self.client.post(url, json=body).json(), first)
         self.provider.assert_called_once()
         args = self.provider.call_args.kwargs
+        self.assertIn("independent_review", args["text"]["format"]["schema"]["required"])
         self.assertEqual(args["model"], first["requested_model"])
         self.assertFalse(args["store"])
         self.assertEqual(args["reasoning"], {"effort": "medium"})

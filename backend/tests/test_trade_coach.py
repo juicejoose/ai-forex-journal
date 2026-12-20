@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 from fastapi.testclient import TestClient
-from tests.test_setup_evaluator import main, ENVIRONMENT, quote_at, snapshot
+from tests.test_setup_evaluator import main, ENVIRONMENT, quote_at, snapshot, sample_independent_review
 from tests.test_trade_log import trade, full_exit
 from tests.test_trade_timeline import provider, at, NOW, ENTERED
 import database as db
@@ -44,6 +44,7 @@ def assessment(catalog):
                'explanation':'The entry note does not identify a measurable condition.', 'evidence_ids':[]}
     return {'premise_checks':[premise],'summary':'The completed factor readings provide a technical view of support and conflict for the recorded trade direction. Further confirmation remains uncertain.',
             'main_concern':'Initial management levels may differ from the current plan.',
+            'independent_review': sample_independent_review(catalog),
             'supporting_facts':support,'conflicting_facts':conflict,
             'change_facts':[f['id'] for f in facts if f['role']=='change'],
             'context_facts':[f['id'] for f in facts if f['role'] in ('context','missing') and f['required']],
@@ -184,6 +185,8 @@ class CoachTests(unittest.TestCase):
         snap = review['snapshot']
         self.assertEqual(snap['entry_calendar'],original)
         self.assertEqual(snap['review_calendar']['recent'][0]['release']['result'],'Published range')
+        self.assertEqual(snap['market_context']['news']['reports'][0]['result'], 'Published range')
+        self.assertEqual(review['result']['independent_review']['news_read']['fact_ids'], ['fed'])
         facts = snap['premise_evidence']
         self.assertTrue(any(f['window']=='at_entry' and 'FOMC' in f['text'] for f in facts))
         self.assertFalse(any(f['window']=='at_entry' and 'Published range' in f['text'] for f in facts))
@@ -203,6 +206,7 @@ class CoachTests(unittest.TestCase):
         self.assertEqual(calendar['review']['upcoming'], [cpi])
         self.assertNotIn(cpi, calendar['at_entry']['upcoming'])
         self.assertEqual(review['snapshot']['review_calendar'], calendar['review'])
+        self.assertIsNone(review['result']['independent_review']['news_read'])
 
     def test_manual_review_freezes_before_ai_and_retains_entry_rule_version(self):
         record=self.create();original=deepcopy(record)
@@ -216,6 +220,11 @@ class CoachTests(unittest.TestCase):
             return self.fake_ai(**kwargs)
         self.ai.side_effect=checked
         review=self.review(record);snap=review['snapshot']
+        self.assertIn('independent_review', self.ai.call_args.kwargs['text']['format']['schema']['required'])
+        self.assertEqual(review['result']['independent_review'], sample_independent_review(snap['catalog']))
+        self.assertEqual(review['result']['assessment'], snap['catalog']['readout']['strategy_alignment'])
+        stored = self.client.get(self.url(record) + '/' + review['id']).json()
+        self.assertEqual(stored['result'], review['result'])
         current=td.fetch_trade(record['id'])
         for key in ('entry','context','evidence_hash','review'):self.assertEqual(current[key],original[key])
         self.assertEqual(snap['rule_set']['id'],'four_factor_v8')
@@ -227,6 +236,9 @@ class CoachTests(unittest.TestCase):
         self.assertEqual(snap['data_through'],at('2026-11-10T09:00:00-05:00').isoformat())
         self.assertEqual(snap['reference_price']['basis'],'quote_midpoint')
         payload=json.loads(self.ai.call_args.kwargs['input'])
+        self.assertEqual(payload['market_context'], snap['market_context'])
+        self.assertEqual(payload['market_context']['through'], snap['data_through'])
+        self.assertIsNotNone(payload['market_context']['volatility'])
         self.assertNotIn('source_candles',payload);self.assertNotIn('exit',payload);self.assertNotIn('review',payload)
         self.assertTrue(all(at(c['close_time'])<=NOW for c in snap['source_candles']))
         self.assertTrue(all(at(ENTERED)<at(c['close_time'])<=NOW for c in snap['full_trade']['candles']))
@@ -237,7 +249,7 @@ class CoachTests(unittest.TestCase):
                              entry_observations='I was watching a speech.')
         review = self.review(record, {'request_id':str(uuid4()), 'observations':'New review-only note.'})
         snap = review['snapshot']
-        self.assertEqual(review['prompt_version'], 'trade_coach_v8')
+        self.assertEqual(review['prompt_version'], 'trade_coach_v10_market_context')
         self.assertEqual(review['result']['premise_checks'][0]['excerpt'], record['entry']['entry_reason'])
         facts = snap['premise_evidence']
         for f in facts:
@@ -546,6 +558,10 @@ class CoachTests(unittest.TestCase):
 
     def test_ai_rejects_invented_numbers_ids_roles_omissions_and_unavailable_verdict(self):
         snap=self.review(self.create())['snapshot'];good=assessment(ai.ai_input(snap))
+        bad = deepcopy(good)
+        bad['independent_review']['perspective']['fact_ids'] = [snap['premise_evidence'][0]['id']]
+        with self.assertRaises(InvalidJournalEvidence):
+            ai.parse(json.dumps(bad), snap)
         mutations=[{'summary':'The net score is 99.'},{'summary':'A confirmed breakout guarantees profit.'},{'supporting_facts':['FAKE']},{'context_facts':[]},{'watch_conditions':['BAD']},{'main_concern':'Buy now.'}]
         for changes in mutations:
             with self.subTest(changes=changes),self.assertRaises(InvalidJournalEvidence):ai.parse(json.dumps({**good,**changes}),snap)

@@ -1,4 +1,4 @@
-import { AssessmentRecord, CapturedEvidence, CoachZoneHistory, EvidenceDisclosure, EvidenceList } from './CoachEvidence.jsx'
+import { AssessmentRecord, CapturedEvidence, CoachZoneHistory, EvidenceDisclosure, EvidenceList, IndependentReview } from './CoachEvidence.jsx'
 import { setupTime } from './setupEvaluation.js'
 import { alignmentChange, coachLabels, premiseStatus } from './tradeCoach.js'
 import { scoreDirection, scoreDirectionColor, signedScore } from './tradeScores.js'
@@ -125,6 +125,7 @@ export default function TradeCoachReview({ review, labels, alignment, premiseSec
     {labels?.atEntry && <p>{labels.headline}</p>}
     {!alignment && Number.isFinite(readout?.market_net_score) && <p className="coach-coverage">Market net {signedScore(readout.market_net_score)}</p>}
     {readout?.price_action.partial_coverage && !labels.atEntry && <p className="coach-stale">Some zones have incomplete history.</p>}
+    <IndependentReview review={review} snapshot={snapshot} />
     <ReviewDetails review={review} labels={labels} alignment={alignment} premiseSection={premiseSection} />
   </>
 }

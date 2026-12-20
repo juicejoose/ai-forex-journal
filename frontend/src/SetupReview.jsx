@@ -10,7 +10,7 @@ import { chartStamp, chartTime } from './marketChartData.js'
 import './TradeCoach.css'
 import './TradeScores.css'
 import { ZoneHistoryCard } from './SetupZoneHistory.jsx'
-import { AssessmentRecord } from './CoachEvidence.jsx'
+import { AssessmentRecord, IndependentReview } from './CoachEvidence.jsx'
 import SetupZoneEvidence from './SetupZoneEvidence.jsx'
 import { MarketCandleDetails } from './MarketEvidence.jsx'
 import SavedTradePlan from './SetupTradePlan.jsx'
@@ -75,6 +75,7 @@ function Assessment({ attempt, snapshot }) {
         <dt>{name}</dt><dd><ScoreValue score={score} showDirection /></dd>
       </div>)}
     </dl> : <p className="se-help">Earlier assessment · No custom range was recorded.</p>}
+    <IndependentReview review={attempt} snapshot={snapshot} />
     <div className="coach-review-details">
       {scores && <AssessmentScores context={scores} windows={windows} />}
       <SetupZoneEvidence context={scores} comparison={result.zone_comparison} priorSession={snapshot.prior_session_context} />

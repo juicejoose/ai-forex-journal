@@ -11,6 +11,7 @@ from fastapi import APIRouter
 
 import database as db
 from events.bls_schedule_reference import capture_reference, reference_at
+from events.releases import API_URLS, BLS_REPORTS, bls_release, series_release
 from events.sources import (
     BLS_CPI, bls_cpi_schedule, ECB, FEEDS, NY, UTC, decision_notices,
     ecb_schedule, fed_month, fed_schedule, fetch,
@@ -49,21 +50,27 @@ def refresh_source(source, month):
     now = datetime.now(UTC)
     with db.get_connection() as con:
         last = latest(con, source, now)
+    # Keep both unregistered BLS series together under the daily public query limit.
     interval = timedelta(hours=4)
-    if source in FEEDS or (last and last['events'] is None):
+    if source in FEEDS or (last and last['events'] is None and source not in BLS_REPORTS):
         interval = timedelta(minutes=10)
     if last and now - datetime.fromisoformat(last['observed_at']) < interval:
         return
     try:
-        content = fetch(source)
-        if month:
+        if source in BLS_REPORTS:
+            try:
+                events = bls_release(fetch(source), source, now)
+            except (OSError, ValueError, TypeError, HTTPException):
+                events = series_release(fetch(API_URLS[source]), source, now)
+        elif month:
+            content = fetch(source)
             events = fed_schedule(content, month, source)
         elif source == BLS_CPI:
-            events = bls_cpi_schedule(content)
+            events = bls_cpi_schedule(fetch(source))
         elif source == ECB:
-            events = ecb_schedule(content)
+            events = ecb_schedule(fetch(source))
         else:
-            events = decision_notices(content, source, now)
+            events = decision_notices(fetch(source), source, now)
         payload = json.dumps(events, allow_nan=False)
     except (OSError, ValueError, TypeError, HTTPException, ParseError) as exc:
         logger.warning('Calendar source unavailable: %s (%s)', source, type(exc).__name__)
@@ -148,7 +155,8 @@ def refresh_calendar():
     # Fetch only as needed while the app is in use, never inside a trade write transaction.
     with _refresh_lock:
         with ThreadPoolExecutor(max_workers=5) as pool:
-            jobs = [pool.submit(refresh_source, source, month) for source, month in sources(datetime.now(UTC)).items()]
+            feeds = {**sources(datetime.now(UTC)), **dict.fromkeys(BLS_REPORTS)}
+            jobs = [pool.submit(refresh_source, source, month) for source, month in feeds.items()]
             for job in jobs:
                 job.result()
 

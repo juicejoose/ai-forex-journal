@@ -23,5 +23,34 @@ export function assessmentInputs(review, snapshot) {
   }
   inputs.push(['Price action', 'The AI reviews price near saved support and resistance zones, including any rejections, breakouts and retests flagged by Python.'])
   inputs.push(['Economic events', 'When available, the calendar provides timing context only.'])
+  if (review.result?.independent_review) {
+    inputs.push(['Independent perspective', 'The AI applies general trading principles to saved evidence to question assumptions and identify blind spots. This adds no strategy points.'])
+  }
+  if (review.result?.independent_review?.market_read) {
+    inputs.push(['Market context', 'Confirmed H4 swings, ATR14 compared with its prior average, and the last three complete daily and weekly closes.'])
+    inputs.push(['Official releases', 'Recent Fed and ECB decisions and U.S. inflation and jobs figures, when published and recorded by the cutoff.'])
+  }
   return inputs
+}
+
+// A saved setup can have several assessments that reuse the same fact IDs for different ranges.
+export function independentEvidence(review, snapshot) {
+  const data = review.result?.independent_review
+  if (!data) return null
+  const facts = new Map([...snapshot.catalog.facts, ...(review.score_context?.facts ?? [])]
+    .map(fact => [fact.id, fact]))
+  const observation = item => {
+    if (typeof item?.explanation !== 'string' || !item.explanation.trim() ||
+        !Array.isArray(item.fact_ids) || !item.fact_ids.length) return null
+    const cited = item.fact_ids.map(id => facts.get(id))
+    return cited.every(fact => typeof fact?.text === 'string' && fact.text.trim())
+      ? { explanation: item.explanation, cited } : null
+  }
+  const perspective = observation(data.perspective)
+  const counterargument = observation(data.counterargument)
+  const blindSpots = Array.isArray(data.blind_spots) ? data.blind_spots.map(observation) : []
+  const check = snapshot.catalog.conditions?.find(item => item.id === data.check_id)
+  if (!perspective || !counterargument || !blindSpots.length || blindSpots.some(item => !item) ||
+      (data.check_id !== null && !check?.text)) return null
+  return { perspective, counterargument, blindSpots, check }
 }
