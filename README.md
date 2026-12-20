@@ -400,14 +400,14 @@ Edit `.env` and replace the credential placeholders:
 | Variable | Purpose |
 | --- | --- |
 | `OPENAI_API_KEY` | Your OpenAI API key |
-| `OPENAI_MODEL` | Model used for generation; the current application default is `gpt-6.1-sol` |
+| `OPENAI_MODEL` | Optional model override for all AI features. Defaults to `gpt-6.2-sol`. |
 | `OANDA_API_TOKEN` | Your OANDA practice API token |
 | `OANDA_ACCOUNT_ID` | Your OANDA practice account ID |
 | `OANDA_API_URL` | Must be `https://api-fxpractice.oanda.com` for the current implementation |
 
 The backend loads this file automatically. Restart the backend after changing its configuration. Keep real credentials in `.env`, which is ignored by Git; commit only the placeholder `.env.example`. The frontend does not need API keys or a Python virtual environment.
 
-Journal generation uses **GPT-6.1 Sol with medium reasoning** by default. When upgrading an existing installation, change only `OPENAI_MODEL=gpt-6.1-sol` in your existing `backend/.env`; copying a new `.env.example` does not update that file. Keep your API keys and OANDA settings. A model already exported in the backend terminal's environment takes precedence over `.env`.
+Journal generation, setup assessments and trade reviews use **GPT-6.2 Sol with medium reasoning** by default. For an existing installation, set `OPENAI_MODEL=gpt-6.2-sol` in `backend/.env` or remove that line to follow the app default. A model exported in the backend terminal takes precedence over `.env`. Restart the backend after changing the setting. Render has its own [environment settings](docs/render-deployment.md).
 
 The OpenAI request allows up to 8,000 combined reasoning and output tokens, with a 90-second client timeout and no automatic retries. These are starting limits, not a guarantee that every strategy will complete within them. Incomplete responses are rejected without staging a new draft. The grounding rules, indicators, and saved journals are unchanged by the model switch. Compare generated rule assessments against the market evidence; changing models does not itself establish improved accuracy.
 

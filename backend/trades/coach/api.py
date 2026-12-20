@@ -1,10 +1,10 @@
 """Manual, authenticated AI reviews; never invoked by chart polling."""
 import json
 import logging
-import os
 from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query
 from openai import APIError
+from ai_config import openai_model
 from journals.grounding import InvalidJournalEvidence
 from market.data import MarketDataError
 from trades.calculations import TradeInputError
@@ -30,7 +30,7 @@ def coach_router(get_client):
 
     @router.post('/trades/{identifier}/coach-reviews')
     def review(identifier:UUID,entry:CoachRequest):
-        model=os.getenv('OPENAI_MODEL','gpt-6.1-sol')
+        model=openai_model()
         attempt,created=execute(db.reserve,identifier,entry,model,ai.PROMPT_VERSION)
         if not created:return attempt
         try:

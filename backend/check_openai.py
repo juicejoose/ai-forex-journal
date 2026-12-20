@@ -1,13 +1,14 @@
-import os
 from pathlib import Path
 
 from dotenv import load_dotenv
 from openai import OpenAI
 
+from ai_config import openai_model
+
 load_dotenv(Path(__file__).with_name(".env"))
 
 client = OpenAI(timeout=90.0, max_retries=0)
-model = os.getenv("OPENAI_MODEL", "gpt-6.1-sol")
+model = openai_model()
 print("Requested model:", model)
 print("Reasoning effort: medium")
 

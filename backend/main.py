@@ -2,7 +2,6 @@ from contextlib import asynccontextmanager
 from datetime import date
 import json
 import logging
-import os
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
@@ -13,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from openai import OpenAI, APIError
 from pydantic import BaseModel, ConfigDict, Field
 
+from ai_config import openai_model
 from database import (
     init_db, store_generated_draft, save_generated_journal,
     claim_summary, finish_summary, SummaryInProgressError,
@@ -200,7 +200,7 @@ def _generate_draft(entry_data, market_data, evidence_catalog, evaluation):
         ai_input["summary_context"] = build_summary_context(market_data, evaluation)
     try:
         response = client.responses.create(
-            model=os.getenv("OPENAI_MODEL", "gpt-6.1-sol"),
+            model=openai_model(),
             instructions=SCORED_JOURNAL_INSTRUCTIONS if evaluation is not None else JOURNAL_INSTRUCTIONS,
             input=json.dumps(ai_input, allow_nan=False),
             text={"format": scored_response_format() if evaluation is not None else response_format()},

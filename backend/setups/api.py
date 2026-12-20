@@ -2,11 +2,11 @@ from datetime import datetime
 from uuid import UUID
 import json
 import logging
-import os
 
 from fastapi import APIRouter, HTTPException, Query, Response
 from openai import APIError
 
+from ai_config import openai_model
 from database import get_connection
 from events import economic_calendar
 from market.chart_context import setup_edit_context
@@ -186,7 +186,7 @@ def setup_router(get_client):
     @router.post("/setup-snapshots/{snapshot_id}/evaluate")
     def evaluate(snapshot_id: UUID, entry: SetupEvaluateInput):
         record = read(snapshot_id)
-        model = os.getenv("OPENAI_MODEL", "gpt-6.1-sol")
+        model = openai_model()
         try:
             context = db.previous_score_context(snapshot_id, entry.request_id)
             if context is not None:

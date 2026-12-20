@@ -235,8 +235,10 @@ class GroundingEndpointTests(unittest.TestCase):
         self.client = self.enterContext(TestClient(main.app))
 
     def test_generate_save_reopen_keeps_rendered_evidence_and_user_editing(self):
-        generated = self.client.post("/journal/generate", json=ENTRY)
+        with patch.dict(os.environ, {"OPENAI_MODEL": "custom-test-model"}):
+            generated = self.client.post("/journal/generate", json=ENTRY)
         self.assertEqual(generated.status_code, 200, generated.text)
+        self.assertEqual(self.ai.call_args.kwargs["model"], "custom-test-model")
         draft = generated.json()
         self.assertEqual(draft["market_data"], self.snapshot)
         sent = json.loads(self.ai.call_args.kwargs["input"])
@@ -297,7 +299,7 @@ class GroundingEndpointTests(unittest.TestCase):
                 response = self.client.post("/journal/generate", json=ENTRY)
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(len(requests), 1)
-        self.assertEqual(requests[0]["model"], "gpt-6.1-sol")
+        self.assertEqual(requests[0]["model"], "gpt-6.2-sol")
         self.assertEqual(requests[0]["reasoning"], {"effort": "medium"})
         self.assertEqual(requests[0]["max_output_tokens"], 8000)
         self.assertEqual(requests[0]["service_tier"], "default")

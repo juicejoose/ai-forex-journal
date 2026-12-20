@@ -209,6 +209,8 @@ class CoachTests(unittest.TestCase):
         def checked(**kwargs):
             running=cd.listing(record['id'])['items'][0]
             self.assertEqual(running['status'],'pending');self.assertIsNotNone(running['snapshot_hash'])
+            self.assertEqual(kwargs['model'],'gpt-6.2-sol')
+            self.assertEqual(running['requested_model'],kwargs['model'])
             self.assertEqual(kwargs['reasoning'],{'effort':'medium'});self.assertFalse(kwargs['store'])
             self.assertTrue(kwargs['text']['format']['strict'])
             return self.fake_ai(**kwargs)

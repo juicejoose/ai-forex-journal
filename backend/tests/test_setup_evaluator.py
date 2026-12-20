@@ -293,10 +293,12 @@ class SetupPersistenceAndAPITests(unittest.TestCase):
         first = self.client.post(url, json=body).json()
         self.assertEqual(first["status"], "completed")
         self.assertEqual(first["provider_model"], "test-model")
+        self.assertEqual(first["requested_model"], "gpt-6.2-sol")
         self.assertEqual(first["prompt_version"], "setup_review_v8_zone_history")
         self.assertEqual(self.client.post(url, json=body).json(), first)
         self.provider.assert_called_once()
         args = self.provider.call_args.kwargs
+        self.assertEqual(args["model"], first["requested_model"])
         self.assertFalse(args["store"])
         self.assertEqual(args["reasoning"], {"effort": "medium"})
         sent = json.loads(args["input"])
