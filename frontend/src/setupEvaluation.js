@@ -150,6 +150,24 @@ export function referencedItems(ids, items) {
   return (items ?? []).filter(item => wanted.has(item.id))
 }
 
+// The selected assessment owns its score windows, even if the chart range has since changed.
+export function savedAssessmentEvidence(attempt, snapshot) {
+  const { result, score_context: scores } = attempt
+  const { catalog, prior_session_context: priorSession } = snapshot
+  const facts = [...catalog.facts, ...(scores?.facts ?? [])]
+  return {
+    windows: scores ? [
+      ['Full setup', scores.full], ['Custom range', scores.custom],
+      [priorSession ? 'Prior session' : 'Session', scores.session], ['Latest H4', scores.latest],
+    ] : [],
+    supporting: referencedItems(result.supporting_facts, facts),
+    conflicting: referencedItems(result.conflicting_facts, facts),
+    context: referencedItems(result.context_facts, facts),
+    watch: referencedItems(result.watch_conditions, catalog.conditions),
+    invalidations: referencedItems(result.invalidation_conditions, catalog.conditions),
+  }
+}
+
 export function setupTime(value) {
   const date = new Date(value)
   return Number.isFinite(date.getTime()) ? date.toLocaleString([], {

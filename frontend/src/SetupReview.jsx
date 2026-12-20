@@ -10,53 +10,121 @@ import { chartStamp, chartTime } from './marketChartData.js'
 import './TradeCoach.css'
 import './TradeScores.css'
 import { ZoneHistoryCard } from './SetupZoneHistory.jsx'
+import { AssessmentRecord } from './CoachEvidence.jsx'
 import SetupZoneEvidence from './SetupZoneEvidence.jsx'
 import { MarketCandleDetails } from './MarketEvidence.jsx'
 import SavedTradePlan from './SetupTradePlan.jsx'
-import { referencedItems, setupTime } from './setupEvaluation.js'
+import { savedAssessmentEvidence, setupTime } from './setupEvaluation.js'
 import { setupChartSnapshot } from './setupHistory.js'
 import { scoreDirection, scoreNumber, signedScore } from './tradeScores.js'
 
 const labels = { supported: 'Supported', contradicted: 'Contradicted', mixed: 'Mixed evidence', insufficient_evidence: 'Insufficient evidence' }
 const displayPrice = value => Number.isFinite(value) ? value.toFixed(5) : '—'
 
-function EvidenceList({ title, ids, items }) {
-  const selected = referencedItems(ids, items)
-  return selected.length > 0 && <div className="se-evidence-group">
-    <h4>{title}</h4><ul>{selected.map(item => <li key={item.id}>{item.text}</li>)}</ul>
+function EvidenceList({ title, items }) {
+  if (!items.length) return null
+  return <div className="se-evidence-group">
+    {title && <h4>{title}</h4>}
+    <ul>{items.map(item => <li key={item.id}>{item.text}</li>)}</ul>
   </div>
 }
 
-function AssessmentScores({ context, priorSession }) {
-  if (!context) return <p className="se-help">Earlier assessment · No custom range was recorded.</p>
+function ScoreValue({ score, showDirection = false }) {
+  if (!score?.complete || !Number.isFinite(score.net_score)) return 'Unavailable'
+  const tone = { bullish: 'se-supported', bearish: 'se-contradicted' }[score.direction]
+  return <span className={tone}>
+    {showDirection && scoreDirection(score.direction) + ' · '}{signedScore(score.net_score)}
+  </span>
+}
+
+function AssessmentScores({ context, windows }) {
   const { custom } = context
-  const windows = [['Full setup', context.full], ['Custom range', custom],
-    [priorSession ? 'Prior session' : 'Session', context.session], ['Latest H4', context.latest]]
   return <details className="se-assessment-scores">
-    <summary>Saved range · {rangeLabel(custom.start)} – {rangeLabel(custom.end)} ET · {custom.candle_count} H4</summary>
+    <summary>Saved range · {custom.candle_count} H4 {custom.candle_count === 1 ? 'candle' : 'candles'}
+      <span>{rangeLabel(custom.start)} – {rangeLabel(custom.end)} ET</span>
+    </summary>
     <p>All windows end {chartStamp(chartTime(custom.end))}.</p>
-    <table aria-label="Scores used for this assessment">
-      <thead><tr><th scope="col">Window</th><th scope="col">Start · ET</th><th scope="col">Candles</th><th scope="col">Net</th></tr></thead>
-      <tbody>{windows.map(([name, score]) => <tr key={name}>
-        <th scope="row">{name}</th>
-        {score ? <>
-          <td>{rangeLabel(score.start)}</td><td>{score.candle_count}</td>
-          <td className={score.direction === 'bullish' ? 'se-supported' : score.direction === 'bearish' ? 'se-contradicted' : ''}>
-            {score.complete ? signedScore(score.net_score) : '—'}
-          </td>
-        </> : <td colSpan={3}>Unavailable</td>}
-      </tr>)}</tbody>
-    </table>
+    <div className="se-score-scroll" role="region" aria-label="Saved score windows" tabIndex={0}>
+      <table aria-label="Scores used for this assessment">
+        <thead><tr><th scope="col">Window</th><th scope="col">Start · ET</th><th scope="col">Candles</th><th scope="col">Net</th></tr></thead>
+        <tbody>{windows.map(([name, score]) => <tr key={name}>
+          <th scope="row">{name}</th>
+          {score ? <>
+            <td>{rangeLabel(score.start)}</td><td>{score.candle_count}</td>
+            <td><ScoreValue score={score} /></td>
+          </> : <td colSpan={3}>Unavailable</td>}
+        </tr>)}</tbody>
+      </table>
+    </div>
     {context.source === 'reconstructed' && <p>Earlier scores were reconstructed for this assessment.</p>}
   </details>
 }
 
-function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, help, children }) {
+function Assessment({ attempt, snapshot }) {
+  const { result, score_context: scores } = attempt
+  const { windows, supporting, conflicting, context, watch, invalidations } = savedAssessmentEvidence(attempt, snapshot)
+  return <article className="se-assessment">
+    <div className="coach-takeaway">
+      <p className="se-explanation">{result.explanation}</p>
+      {result.score_comparison && <div className="coach-concern">
+        <h4>Score comparison</h4><p>{result.score_comparison}</p>
+      </div>}
+    </div>
+    {scores ? <dl className="se-assessed-scores" aria-label="Saved four-factor net scores">
+      {windows.map(([name, score]) => <div key={name}>
+        <dt>{name}</dt><dd><ScoreValue score={score} showDirection /></dd>
+      </div>)}
+    </dl> : <p className="se-help">Earlier assessment · No custom range was recorded.</p>}
+    <div className="coach-review-details">
+      {scores && <AssessmentScores context={scores} windows={windows} />}
+      <SetupZoneEvidence context={scores} comparison={result.zone_comparison} priorSession={snapshot.prior_session_context} />
+      {(supporting.length > 0 || conflicting.length > 0) && <details>
+        <summary>Supporting and conflicting evidence</summary>
+        <EvidenceList title="Supporting evidence" items={supporting} />
+        <EvidenceList title="Conflicting evidence" items={conflicting} />
+      </details>}
+      {(watch.length > 0 || invalidations.length > 0) && <details>
+        <summary>What to watch and possible invalidation</summary>
+        <EvidenceList title="Conditions to monitor" items={watch} />
+        <EvidenceList title="Possible invalidation scenarios" items={invalidations} />
+      </details>}
+      {context.length > 0 && <details>
+        <summary>Price and setup context</summary>
+        <EvidenceList items={context} />
+      </details>}
+      <AssessmentRecord review={attempt} snapshot={snapshot} />
+    </div>
+  </article>
+}
+
+function Verdict({ result }) {
+  return <strong className={`se-verdict se-${result.assessment}`}>{labels[result.assessment]}</strong>
+}
+
+function SavedAssessments({ completed, snapshot, renderRangeNotice }) {
+  const [selectedId, setSelectedId] = useState(completed[0].id)
+  const attempt = completed.find(item => item.id === selectedId) ?? completed[0]
+  return <section className="se-ai-reviews" aria-label="Saved AI assessments">
+    <div className="se-row">
+      <Verdict result={attempt.result} />
+      {completed.length > 1 ?
+        <select aria-label="Saved assessments" value={attempt.id} onChange={event => setSelectedId(event.target.value)}>
+          {completed.map((item, index) => <option key={item.id} value={item.id}>
+            {index === 0 ? 'Latest' : `#${completed.length - index}`} · {setupTime(item.completed_at)}
+          </option>)}
+        </select> :
+        <span className="se-help">Assessed {setupTime(attempt.completed_at)}</span>}
+    </div>
+    {renderRangeNotice(attempt)}
+    <Assessment key={attempt.id} attempt={attempt} snapshot={snapshot} />
+  </section>
+}
+
+function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, help, renderRangeNotice, children }) {
   const dialog = useRef(null)
   const trigger = useRef(null)
   const [expanded, setExpanded] = useState(false)
-  const result = completed[0]?.result
-  const assessmentProps = { catalog: snapshot.catalog, priorSession: snapshot.prior_session_context }
+  const latest = completed[0]
   function expand() {
     setExpanded(true)
     dialog.current.showModal()
@@ -73,63 +141,37 @@ function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, 
       <button type="button" ref={trigger} aria-haspopup="dialog" aria-label="Expand AI setup assessment"
         onClick={expand}>Expand <span aria-hidden="true">↗</span></button>
     </div>
-    {result ? <div className="se-ai-preview">
-      <strong className={`se-verdict se-${result.assessment}`}>{labels[result.assessment]}</strong>
-      <p>{result.explanation}</p>
+    {latest ? <div className="se-ai-preview">
+      <div className="se-row">
+        <Verdict result={latest.result} />
+        <span className="se-help">{setupTime(latest.completed_at)}</span>
+      </div>
+      <p>{latest.result.explanation}</p>
     </div> : help}
+    {renderRangeNotice(latest)}
     {children}
     {action}
     <dialog ref={dialog} className="coach-dialog se-ai-dialog" aria-label="AI setup assessment" onClose={handleClose}>
       <header className="se-row">
-        <h3>AI setup assessment</h3>
+        <div>
+          <h3 title={snapshot.entry.title}>AI setup assessment · {snapshot.entry.title || 'EUR/USD setup'}</h3>
+          <span>{snapshot.entry.direction === 'long' ? 'Long' : 'Short'} · Cutoff {setupTime(snapshot.cutoff_at)}</span>
+        </div>
         <button type="button" onClick={() => dialog.current.close()}>Close</button>
       </header>
-      {expanded && <div className="se-ai-body">
-        <div className="se-row">
-          <div>
-            <strong>{snapshot.entry.title || 'EUR/USD setup'}</strong>
-            <p className="se-help">{snapshot.entry.direction === 'long' ? 'Long' : 'Short'} · Cutoff {setupTime(snapshot.cutoff_at)}</p>
-            {action && rangeStart && <p className="se-help">Selected start · {rangeLabel(rangeStart)} ET</p>}
-          </div>
-          {action}
-        </div>
+      {expanded && <div className="se-ai-body" key={latest?.id}>
         {busy && <p className="se-notice" role="status">{busy}</p>}
         {error && <p className="se-error" role="alert">{error}</p>}
-        {help}
         {children}
-        {result && <section className="se-ai-reviews" aria-label="Saved AI assessments">
-          <Assessment key={completed[0].id} attempt={completed[0]} {...assessmentProps} />
-          {completed.length > 1 && <details><summary>Earlier assessments ({completed.length - 1})</summary>{completed.slice(1).map(item => <Assessment key={item.id} attempt={item} {...assessmentProps} />)}</details>}
-        </section>}
+        {(!latest || !action) && help}
+        {latest && <SavedAssessments completed={completed} snapshot={snapshot} renderRangeNotice={renderRangeNotice} />}
+        {action && <footer className="se-row">
+          {rangeStart && <span className="se-help">Selected start for next assessment · {rangeLabel(rangeStart)} ET</span>}
+          {action}
+        </footer>}
       </div>}
     </dialog>
   </section>
-}
-
-function Assessment({ attempt, catalog, priorSession }) {
-  const result = attempt.result
-  const facts = [...catalog.facts, ...(attempt.score_context?.facts ?? [])]
-  return <article className="se-assessment">
-    <div className="se-row"><strong className={`se-verdict se-${result.assessment}`}>{labels[result.assessment]}</strong>
-      <span className="se-help">{setupTime(attempt.completed_at)}</span></div>
-    <AssessmentScores context={attempt.score_context} priorSession={priorSession} />
-    <p className="se-explanation">{result.explanation}</p>
-    <SetupZoneEvidence context={attempt.score_context} comparison={result.zone_comparison} priorSession={priorSession} />
-    {result.score_comparison && <div className="se-evidence-group">
-      <h4>Score comparison</h4><p>{result.score_comparison}</p>
-    </div>}
-    <div className="se-evidence-grid">
-      <EvidenceList title="Supporting evidence" ids={result.supporting_facts} items={facts} />
-      <EvidenceList title="Conflicting evidence" ids={result.conflicting_facts} items={facts} />
-    </div>
-    <EvidenceList title="Price and setup context" ids={result.context_facts} items={facts} />
-    <EvidenceList title="Conditions to monitor" ids={result.watch_conditions} items={catalog.conditions} />
-    <EvidenceList title="Possible invalidation scenarios" ids={result.invalidation_conditions} items={catalog.conditions} />
-    <details className="se-help"><summary>Assessment record</summary>
-      <p>Model: {attempt.provider_model || attempt.requested_model} · Prompt: {attempt.prompt_version}</p>
-      <p>This interpretation uses the saved snapshot. It does not change your strategy scores.</p>
-    </details>
-  </article>
 }
 
 function SetupOverview({ record, disabled, onRecordTrade, onDelete, onEdit, onOpenVersion, archived }) {
@@ -271,8 +313,14 @@ export default function SetupReview({ record, active, disabled, busy, error, onR
   const summaries = full.data?.range_scores ?? record.range_scores
   const range = setupRange(candles, summaries, origin)
   const loadingScores = !full.data && !full.error
-  const lastRange = completed[0]?.score_context?.custom
-  const changedRange = lastRange && range && lastRange.start !== range.start
+  function renderRangeNotice(attempt) {
+    const start = attempt?.score_context?.custom?.start
+    if (!start || !range || loadingScores || start === range.start) return null
+    return <p className="se-range-notice" role="status">
+      Reviewed from {rangeLabel(start)} ET{' '}
+      {summaries[start] && <button type="button" onClick={() => changeOrigin(start)}>Use saved start</button>}
+    </p>
+  }
   function changeOrigin(time) {
     setOrigin(time)
     setRangeMode('edit')
@@ -322,7 +370,7 @@ export default function SetupReview({ record, active, disabled, busy, error, onR
       </div>}
       {selectedZone && <ZoneHistoryCard {...zoneHistory} />}
       <TradeEventCard calendar={calendar} />
-      <AssessmentCard snapshot={snapshot} rangeStart={range?.start} busy={busy} error={error} completed={completed}
+      <AssessmentCard snapshot={snapshot} rangeStart={range?.start} busy={busy} error={error} completed={completed} renderRangeNotice={renderRangeNotice}
         action={!archived && <button type="button" className="se-primary" disabled={disabled || loadingScores || !range}
           onClick={() => onEvaluate(range.start, full.data?.reconstruction_key)}>
           {latest ? 'Request another assessment' : 'Generate AI assessment'}
@@ -334,10 +382,6 @@ export default function SetupReview({ record, active, disabled, busy, error, onR
             ? 'Compares zone reactions before and within your custom range, using saved scores and events at capture.'
             : 'Reviews all four score windows, setup evidence and available events at the cutoff.'}</p> : null}>
         {!archived && full.error && <p className="se-help">Full setup unavailable. Only saved session candles can be assessed.</p>}
-        {changedRange && !loadingScores && <p className="se-range-notice" role="status">
-          Reviewed from {rangeLabel(lastRange.start)} ET{' '}
-          {summaries[lastRange.start] && <button type="button" onClick={() => changeOrigin(lastRange.start)}>Use saved start</button>}
-        </p>}
         {latest?.status === 'failed' && <p className="se-error" role="alert">{latest.error_message}</p>}
         {latest?.status === 'pending' && <p className="se-notice">An assessment is pending. <button type="button" disabled={disabled} onClick={onCheckStatus}>Check status</button> If interrupted, a new attempt is available after five minutes.</p>}
       </AssessmentCard>

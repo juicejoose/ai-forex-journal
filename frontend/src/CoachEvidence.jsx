@@ -34,6 +34,28 @@ export function EvidenceDisclosure({summary, children}) {
   </details>
 }
 
+export function AssessmentRecord({ review, snapshot, ruleSet }) {
+  const completed = review.status === 'completed'
+  // Trade reviews freeze updated_at when they finish. Setups store completed_at separately.
+  const timestamp = completed ? review.completed_at ?? review.updated_at : review.created_at
+  const requested = review.requested_model
+  const model = review.provider_model
+  return <details>
+    <summary>Assessment record</summary>
+    <dl className="coach-fields">
+      <div><dt>{completed ? 'Assessed' : 'Requested'}</dt><dd>{timestamp ? setupTime(timestamp) : 'Not recorded'}</dd></div>
+      <div><dt>Evidence cutoff</dt><dd>{setupTime(snapshot.cutoff_at)}</dd></div>
+      <div><dt>Last completed H4</dt><dd>{setupTime(snapshot.data_through)}</dd></div>
+      {ruleSet && <div><dt>Four factors</dt><dd>v{ruleSet.version}, revision {ruleSet.revision}</dd></div>}
+      {model && <div><dt>Model</dt><dd>{model}</dd></div>}
+      {(!model || (requested && requested !== model)) &&
+        <div><dt>Requested model</dt><dd>{requested || 'Not recorded'}</dd></div>}
+      <div><dt>Prompt</dt><dd>{review.prompt_version || 'Not recorded'}</dd></div>
+    </dl>
+    {completed && <p className="coach-record-note">This interpretation uses the saved snapshot. It does not change your strategy scores.</p>}
+  </details>
+}
+
 const patternNames = { rejection: 'Rejections', breakout: 'Breakouts', retest_held: 'Held retests',
   retest_invalidated: 'Invalidated retests' }
 const tradeWindows = { through_entry: 'Through entry', since_entry: 'Since entry' }

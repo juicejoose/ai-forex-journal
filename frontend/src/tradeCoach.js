@@ -18,13 +18,13 @@ export function holdAlignmentText(history, direction, coversLatest) {
   }
   const first = previous && previous.count + latest.count === total
   const headline = coversLatest ? describeRun(latest, latest.count === 1 ? 'Latest' : 'Last') : 'Latest scheduled H4 close unavailable'
-  const context = []
-  if (coversLatest && previous) context.push(describeRun(previous, first ? 'First' : 'Preceding') + '.')
-  const scores = nets.map(net => Number.isFinite(net) ? marketNet.format(net) : 'Unavailable')
-  context.push(`Last recorded market ${nets.length === 1 ? 'net' : 'nets'}: ${scores.join(' → ')}`)
-  const totals = Object.entries(counts).filter(([, count]) => count > 0).map(([name, count]) => `${count} ${name}`)
-  return { headline, context: context.join(' '),
-    coverage: [`Across ${total} ${total === 1 ? 'close' : 'closes'}`, ...totals, `Average net ${signedScore(history.average_net)}`].join(' · ') }
+  return {
+    headline,
+    previous: coversLatest && previous ? describeRun(previous, first ? 'First' : 'Preceding') : null,
+    recentNets: nets.map(net => Number.isFinite(net) ? marketNet.format(net) : 'Unavailable').join(' → '),
+    coverage: Object.entries(counts).filter(([, count]) => count > 0).map(([name, count]) => `${count} ${name}`).join(' · '),
+    averageNet: signedScore(history.average_net),
+  }
 }
 
 export function alignmentChange(snapshot) {

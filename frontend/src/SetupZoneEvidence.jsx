@@ -7,12 +7,10 @@ export default function SetupZoneEvidence({context, comparison, priorSession}) {
   const dialog = useRef(null)
   const zones = Object.values(context?.zone_reviews ?? {})
   if (!zones.length) return null
-  return <div className="se-evidence-group se-zone-comparison">
-    <div className="se-row">
-      <h4>Zone comparison</h4>
-      <button type="button" onClick={() => dialog.current.showModal()}>Zone evidence</button>
-    </div>
+  return <details className="se-zone-comparison">
+    <summary>Zone comparison ({zones.length})</summary>
     <p>{comparison}</p>
+    <button type="button" aria-haspopup="dialog" onClick={() => dialog.current.showModal()}>Zone evidence</button>
     <dialog className="coach-dialog" aria-label="Saved setup zone evidence" ref={dialog}>
       <header className="se-row">
         <h3>Saved setup zone evidence</h3>
@@ -24,5 +22,5 @@ export default function SetupZoneEvidence({context, comparison, priorSession}) {
       {zones.map(zone => <ZoneComparison key={zone.id} zone={zone} rangeStart={context.custom.start}
         matches={zone.latest_match ? [zone.latest_match] : []} />)}
     </dialog>
-  </div>
+  </details>
 }

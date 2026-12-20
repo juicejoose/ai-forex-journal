@@ -8,8 +8,8 @@ test('coach explains the reversal across the whole review and labels market nets
   const history = {total:9, counts:{supportive:5,opposing:4,balanced:0,unavailable:0}, average_net:-5/9,
     latest_run:{status:'opposing',count:4}, previous_run:{status:'supportive',count:5}, recent_nets:[-3,-4]}
   assert.deepEqual(holdAlignmentText(history,'long',true),{
-    headline:'Last 4 H4 closes opposed your long',context:'First 5 H4 closes supported your long. Last recorded market nets: -3 → -4',
-    coverage:'Across 9 closes · 5 supportive · 4 opposing · Average net -0.56'})
+    headline:'Last 4 H4 closes opposed your long',previous:'First 5 H4 closes supported your long',
+    recentNets:'-3 → -4', coverage:'5 supportive · 4 opposing',averageNet:'-0.56'})
   assert.equal(holdAlignmentText(history,'long',false).headline,'Latest scheduled H4 close unavailable')
 })
 
@@ -20,8 +20,19 @@ test('a single close, balanced streaks, and missing readings stay distinct',()=>
   const gap={...history,total:4,latest_run:{status:'unavailable',count:1},previous_run:{status:'balanced',count:2},
     recent_nets:[0,null],counts:{opposing:1,balanced:2,unavailable:1},average_net:null}
   const text=holdAlignmentText(gap,'short',true)
-  assert.match(text.context,/Preceding 2 H4 closes were balanced.*0 → Unavailable/)
-  assert.match(text.coverage,/1 unavailable · Average net Unavailable/)
+  assert.equal(text.previous,'Preceding 2 H4 closes were balanced')
+  assert.equal(text.recentNets,'0 → Unavailable')
+  assert.equal(text.coverage,'1 opposing · 2 balanced · 1 unavailable')
+  assert.equal(text.averageNet,'Unavailable')
+  assert.equal(holdAlignmentText(gap,'short',false).previous,null)
+})
+
+test('the coach separates the short trade alignment from signed market scores',()=>{
+  const history={total:3,counts:{supportive:2,opposing:1},latest_run:{status:'supportive',count:2},
+    previous_run:{status:'opposing',count:1},recent_nets:[-1,-2.5],average_net:-0.5}
+  assert.deepEqual(holdAlignmentText(history,'short',true),{
+    headline:'Last 2 H4 closes supported your short',previous:'First H4 close opposed your short',
+    recentNets:'-1 → -2.5',coverage:'2 supportive · 1 opposing',averageNet:'-0.50'})
 })
 
 test('inherit and explicitly empty zones remain different; review notes are trimmed',()=>{
