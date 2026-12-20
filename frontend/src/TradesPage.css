@@ -96,8 +96,10 @@
 .trade-timeline .market-chart { margin-top: .4rem; }
 .trade-record-panels > .trade-card { padding: 0 1rem; }
 .trade-record-panels > .trade-card[open] { padding-bottom: .25rem; }
+.trade-record-panels > .trade-card > summary { min-height: 38px; padding-block: .4rem; align-content: center; }
 .trade-record-panels > .trade-card > summary, .trade-chart-details summary { font-size: .72rem; color: var(--text-h); }
 @media (max-width: 600px) {
+  .trade-record-panels > .trade-card { padding-inline: .5rem; }
   .trade-overview-title { flex-basis: 100%; }
   .trade-overview-heading .trade-delete-link { margin-left: auto; }
 }

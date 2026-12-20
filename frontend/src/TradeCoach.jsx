@@ -144,11 +144,14 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
   const previousVersion = snapshot && (snapshot.trade_revision ?? 0) !== (record.revision ?? 0)
   const afterExit=record.exit && snapshot && Date.parse(snapshot.cutoff_at)>Date.parse(record.exit.exit_at)
   return <div className="trade-coach-card">
-    <div className="trade-score-heading"><h4>AI Coach</h4><button className="trade-score-evidence-link" type="button" onClick={e=>show(e)} aria-label="Open coach evidence and history">Evidence ↓</button></div>
+    <div className="trade-score-heading"><h4>AI Coach</h4>
+      <button className="trade-score-evidence-link" type="button" onClick={e=>show(e)}
+        aria-haspopup="dialog" aria-label="Expand AI Coach">Expand <span aria-hidden="true">↗</span></button>
+    </div>
     <div className="coach-card-body" role="region" aria-label="Coach review summary" tabIndex={0}>
       {(labels || alignment) && result && !previousVersion && !running && !generating ? <CoachReadout snapshot={snapshot} labels={labels} alignment={alignment} /> :
         <strong>{generating || running ? 'Review in progress' : previousVersion ? 'Trade edited since review' : result ? coachLabels[result.assessment] : review?.status==='failed' ? 'Review unavailable' : 'No review yet'}</strong>}
-      {previousVersion ? <p>View the earlier review in Evidence.</p> : result ? <p className="coach-excerpt">{result.summary}</p> : <p>Review the factors, zones and changes since entry.</p>}
+      {previousVersion ? <p>Expand the AI Coach to see the earlier review.</p> : result ? <p className="coach-excerpt">{result.summary}</p> : <p>Review the factors, zones and changes since entry.</p>}
       {labels && result && !previousVersion && change && <p className="coach-signal"><b>Since entry</b> · {change}</p>}
       {result?.premise_checks && !previousVersion && <button type="button" className="trade-score-evidence-link"
         onClick={event=>{show(event); premiseSection.current?.focus()}}>Your trade premise ↓</button>}
