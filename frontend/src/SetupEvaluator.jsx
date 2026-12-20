@@ -389,7 +389,7 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
       </form>}
       {!creating && record && <div key={record.id} className="se-results" ref={resultRef} tabIndex={-1}>
         <Suspense fallback={<p role="status">Loading setup review…</p>}>
-          <SetupReview record={record} active={active} disabled={fieldsDisabled} onRecordTrade={onRecordTrade}
+          <SetupReview record={record} active={active} disabled={fieldsDisabled} busy={busy} error={error} onRecordTrade={onRecordTrade}
             onDelete={askDelete} onEdit={editSetup} onOpenVersion={openRecord} onEvaluate={evaluate}
             onCheckStatus={() => openRecord(record.id, { keepHistoryOpen: true })} />
         </Suspense>

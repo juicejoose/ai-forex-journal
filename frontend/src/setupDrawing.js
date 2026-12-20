@@ -37,3 +37,15 @@ export function draftBands(zones, rows) {
     return [{ lower, upper, start, end: rows.length - 1, kind: zone.kind, label: zone.label || 'Unnamed zone' }]
   })
 }
+
+// The colored boxes are chart references. Only the separate history lines and
+// markers describe observations through the saved setup cutoff.
+export function savedSetupBands(zones, rows) {
+  return zones.flatMap(zone => {
+    if (!['support', 'resistance'].includes(zone.kind)) return []
+    const originAt = zone.origin_at ?? zone.history?.origin_at ?? zone.history?.coverage_start
+    const [band] = draftBands([{ ...zone, originAt }], rows)
+    if (!band) return []
+    return [zone.history?.coverage_start ? band : { ...band, referenceOnly: true }]
+  })
+}

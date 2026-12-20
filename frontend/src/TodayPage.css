@@ -15,6 +15,8 @@
 .today-score button:focus-visible, .today-page .ss-table-scroll:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
 .today-score-net > div { gap: .6rem; font-size: .83rem; font-weight: 550; }
 .today-score-net strong { font-size: 1.65rem; font-weight: 650; letter-spacing: -.04em; }
+.today-score-latest { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .15rem .4rem; }
+.today-score-latest strong { font-size: .9rem; font-weight: 600; }
 .today-score dl { display: grid; grid-template-columns: 1fr 1fr; margin: 0; padding-top: .55rem; border-top: 1px solid var(--border); }
 .today-score dl > div + div { padding-left: .75rem; border-left: 1px solid var(--border); }
 .today-score dd { margin: 0; font-weight: 600; font-size: 1rem; }

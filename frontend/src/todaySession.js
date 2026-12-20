@@ -19,6 +19,14 @@ export function validTodayEvidence(snapshot, evaluation) {
     ['four_factor_v4', 'four_factor_v5', 'four_factor_v6', 'four_factor_v7', CURRENT_RULE_SET_ID].includes(evaluation.rule_set?.id) && evaluation.summary?.method === (count === 6 ? 'session_average' : 'session_to_date')
 }
 
+export function latestTodayScore(view) {
+  const latest = view?.rule_evaluation?.session_end
+  const slot = view?.slots?.[view.session?.candle_count - 1]
+  if (!latest || slot?.status !== 'completed' || latest.candle_id !== slot.candle_id ||
+      latest.direction === 'insufficient_data' || !Number.isFinite(latest.net_score)) return null
+  return latest
+}
+
 export function summaryIsBehind(preview, view) {
   return Boolean(preview && view && preview.market_data?.data_key !== view.market_data?.data_key)
 }

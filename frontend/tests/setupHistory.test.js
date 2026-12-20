@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { allZoneMarkers, setupChartSnapshot, zoneBoundaryLines, zoneChartMarkers, zoneHistoryBands, zoneLineData, zoneEventLabel, zonePriceFacts } from '../src/setupHistory.js'
 import { ZoneBands } from '../src/ZoneBands.js'
+import { savedSetupBands } from '../src/setupDrawing.js'
 import { buildChartData, chartMarkerDisplay, chartTime } from '../src/marketChartData.js'
 import { setupRequest } from '../src/setupEvaluation.js'
 
@@ -175,13 +176,33 @@ test('manual levels without history are reference bands only, with no invented m
   assert.deepEqual(zoneHistoryBands([{ ...level, history:{coverage_start:old.open_time, coverage_end:old.close_time} }],
     buildChartData({candles:[current]})), [])
 })
-test('history draws only neutral reference outlines and leaves colored fills to the editor', () => {
+test('setup boxes follow the selected origins and future candle toggle independently of saved history', () => {
+  const model = buildChartData({ candles:[current], chart_context:{ candles:[old,recent] }, chart_followup:{ candles:[future] } })
+  const support = { ...zone, kind:'support', label:'Floor' }
+  const resistance = { kind:'resistance', label:'Ceiling', lower:'1.12', upper:'1.13', origin_at:recent.open_time,
+    history:{ coverage_start:recent.open_time, coverage_end:current.close_time } }
+  const levels = [support,resistance]
+  const original = structuredClone(levels)
+  const boxes = savedSetupBands(levels, model.rows)
+  assert.deepEqual(boxes, [
+    { kind:'support', label:'Floor', lower:1.1, upper:1.101, start:0, end:3 },
+    { kind:'resistance', label:'Ceiling', lower:1.12, upper:1.13, start:1, end:3 },
+  ])
+  assert.deepEqual(savedSetupBands([resistance], model.rows), [boxes[1]])
+  assert.deepEqual(savedSetupBands([support], model.rows.slice(0, 3)), [{ ...boxes[0], end:2 }])
+  assert.deepEqual(savedSetupBands([{ ...support, history:null }], model.rows), [{ ...boxes[0], referenceOnly:true }])
+  assert.deepEqual(savedSetupBands([{ ...support, origin_at:future.close_time }], model.rows), [])
+  assert.deepEqual(savedSetupBands([], model.rows), [])
+  assert.ok(zoneBoundaryLines(levels, model).every(line => line.at(-1).time === chartTime(current.open_time)))
+  assert.deepEqual(levels, original)
+})
+test('saved setup boxes match the editor and trades, with dashed borders for unobserved levels', () => {
   const renderer = new ZoneBands()
   const labels = [], colors = [], dashes = [], fills = []
   const context = {
     save() {}, restore() {}, fillRect() { fills.push(this.fillStyle) },
     strokeRect() { colors.push(this.strokeStyle) },
-    fillText(label) { labels.push(label) },
+    fillText(label, x, y) { labels.push({ label, x, y }) },
     setLineDash(pattern) { dashes.push(pattern) },
   }
   renderer.attached({ chart:{timeScale:()=>({logicalToCoordinate:index=>index*10})},
@@ -191,13 +212,32 @@ test('history draws only neutral reference outlines and leaves colored fills to 
   const target = { useMediaCoordinateSpace:draw=>draw({context,mediaSize:{width:300,height:200}}) }
   renderer.setBands([floor, { ...ceiling, referenceOnly:true }], { history:true })
   renderer.draw(target)
-  assert.deepEqual(fills, [])
-  assert.deepEqual(colors, ['#84949d'])
-  assert.deepEqual(labels, ['Ceiling'])
+  assert.deepEqual(fills, ['#249c7924','#d65e7024'])
+  assert.deepEqual(colors, ['#249c79','#d65e70'])
+  assert.deepEqual(labels.map(item => item.label), ['Floor', 'Ceiling'])
+  assert.ok(labels[0].y > 200 - floor.lower * 100)
+  assert.ok(labels[1].y < 200 - ceiling.upper * 100)
+  assert.ok(labels.every(item => item.x === 5))
   assert.deepEqual(dashes, [[3,3]])
+  fills.length = 0
+  const savedLabels = labels.splice(0)
   renderer.setBands([floor, ceiling])
   renderer.draw(target)
   assert.deepEqual(fills, ['#249c7924','#d65e7024'])
+  assert.deepEqual(labels, savedLabels)
+})
+test('zoomed zone labels stay inside the pane and nearby support labels do not overlap in history', () => {
+  const renderer = new ZoneBands()
+  const labels = []
+  const context = { save() {}, restore() {}, fillRect() {}, strokeRect() {},
+    fillText(label, x, y) { labels.push({label, x, y}) } }
+  renderer.attached({ chart:{timeScale:()=>({logicalToCoordinate:index=>index*10})},
+    series:{priceToCoordinate:price=>200-price*100}, requestUpdate() {} })
+  const floor = { kind:'support', label:'Floor', start:3, end:15, lower:0.01, upper:0.1 }
+  renderer.setBands([floor, { ...floor, label:'Nearby', lower:0.02 },
+    { ...floor, kind:'resistance', label:'Ceiling', lower:1.9, upper:1.99 }], { history:true })
+  renderer.draw({useMediaCoordinateSpace:draw=>draw({context,mediaSize:{width:300,height:200}})})
+  assert.deepEqual(labels, [{label:'Floor', x:30, y:192}, {label:'Ceiling', x:30, y:8}])
 })
 test('event descriptions distinguish initial states and gaps from a close-position change', () => {
   assert.equal(zoneEventLabel(zone.history.events[0]), 'Visit V1 · boundary group')

@@ -1,9 +1,37 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { setupEditForm, setupEditRequest, setupRequest, referencedItems, setupTime } from '../src/setupEvaluation.js'
+import { setupEditForm, setupEditRequest, setupRequest, referencedItems, savedAssessmentEvidence, setupTime } from '../src/setupEvaluation.js'
 
 const form = { title: ' Test ', direction: 'long', mode: 'live', includeQuote: true,
   asOf: '', observations: ' support ', zones: [{ label: ' Low ', kind: 'support', timeframe: 'H4', lower: '1.10000', upper: '1.11000' }] }
+
+test('an assessment shows only its own saved scores and cited evidence', () => {
+  const snapshot = { prior_session_context: true, catalog: {
+    facts: [{ id: 'F1' }, { id: 'F2' }, { id: 'F3' }], conditions: [{ id: 'W1' }, { id: 'I1' }],
+  } }
+  const result = { supporting_facts: ['score_custom'], conflicting_facts: ['F2'], context_facts: ['F3'],
+    watch_conditions: ['W1'], invalidation_conditions: ['I1'] }
+  const review = net => ({ result, score_context: {
+    full: null, custom: { net_score: net }, session: { complete: false }, latest: { net_score: 0 },
+    facts: [{ id: 'score_custom', text: String(net) }],
+  } })
+  const earlier = savedAssessmentEvidence(review(1), snapshot)
+  assert.deepEqual(earlier.windows, [['Full setup', null], ['Custom range', { net_score: 1 }],
+    ['Prior session', { complete: false }], ['Latest H4', { net_score: 0 }]])
+  assert.deepEqual(earlier.supporting, [{ id: 'score_custom', text: '1' }])
+  assert.deepEqual(savedAssessmentEvidence(review(2), snapshot).supporting, [{ id: 'score_custom', text: '2' }])
+  assert.deepEqual(earlier.conflicting, [{ id: 'F2' }])
+  assert.deepEqual(earlier.context, [{ id: 'F3' }])
+  assert.deepEqual(earlier.watch, [{ id: 'W1' }])
+  assert.deepEqual(earlier.invalidations, [{ id: 'I1' }])
+})
+
+test('older assessments without saved ranges keep their cited facts and no inferred scores', () => {
+  const saved = savedAssessmentEvidence({ result: { supporting_facts: ['F1'] } }, { catalog: { facts: [{ id: 'F1' }] } })
+  assert.deepEqual(saved.windows, [])
+  assert.deepEqual(saved.supporting, [{ id: 'F1' }])
+  assert.deepEqual(saved.watch, [])
+})
 
 test('live capture leaves cutoff to server and preserves exact decimal input', () => {
   const body = setupRequest(form, 'uuid')

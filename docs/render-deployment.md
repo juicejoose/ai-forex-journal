@@ -11,6 +11,10 @@ The repository's `render.yaml` creates one Python web service that serves the Re
 5. When the service shows **Live**, open its HTTPS address on your phone using cellular data. The browser prompts for username `journal` and your `JOURNAL_PASSWORD`. The homepage and `/api/journals` both require this sign-in. `/healthz` returns only `ok` for Render's health check.
 6. If you want your Mac's journals and profiles on the server, transfer the database before creating entries on the hosted app. The hosted app reads `/var/data/journal.db` on its persistent disk.
 
+## Updating the AI model
+
+The backend defaults to `gpt-6.2-sol` with medium reasoning. If the Render service has an `OPENAI_MODEL` override, set it to `gpt-6.2-sol` or remove it to use the deployed code's default. The local `backend/.env` stays on your computer. After deploying, check **Assessment record → Model** in a new setup assessment or trade review. Earlier reviews keep their original model.
+
 ## Bring your existing journals over
 
 Do this once on a fresh hosted service. Restoring your local snapshot replaces the hosted database, including any entries previously created there.
