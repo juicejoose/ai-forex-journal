@@ -44,5 +44,5 @@ export default function useTodayView(active, refreshKey = 0) {
     return () => { disposed = true; controller?.abort(); clearInterval(poll); clearInterval(age); document.removeEventListener('visibilitychange', visibility) }
   }, [active, reload, refreshKey])
 
-  return {view, fetching, dataError, fresh:freshTodayView(view,now), completedReload, refresh:()=>setReload(v=>v+1)}
+  return {view, fetching, dataError, fresh:freshTodayView(view,now), completedReload, reload, refresh:()=>setReload(v=>v+1)}
 }

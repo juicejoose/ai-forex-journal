@@ -1,5 +1,6 @@
 import { API } from './api.js'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import MarketEvidence from './MarketEvidence.jsx'
 import { MarketReviewContent } from './MarketReview.jsx'
 import useChartContext from './useChartContext.js'
 import JournalView from './JournalView.jsx'
@@ -7,7 +8,10 @@ import { journalEditsSaved } from './journalNames.js'
 import { formingColor } from './marketChartData.js'
 import { formatDay } from './journalCalendar.js'
 import { validTodayEvidence, summaryIsBehind } from './todaySession.js'
+import { scoreDirection, scoreNumber, signedScore } from './tradeScores.js'
 import useTodayView from './useTodayView.js'
+import useTradeCalendar from './useTradeCalendar.js'
+import TradeEventCard from './TradeEventCard.jsx'
 import './TodayPage.css'
 
 const formingSymbol = <span aria-hidden="true" style={{ color: formingColor }}>○</span>
@@ -19,8 +23,49 @@ async function responseData(response, fallback) {
   return data
 }
 
+function TodayScoreCard({ view, dataError, fresh, onShowEvidence }) {
+  const summary = view?.rule_evaluation?.summary
+  const count = view?.session.candle_count
+  const scored = summary?.complete && Number.isFinite(summary.net_score)
+  return <section className="today-score" aria-label="Four-factor score">
+    <header>
+      <h3>Four-factor score</h3>
+      <button type="button" className="jv-button" aria-label="View four-factor score evidence"
+        disabled={!summary} onClick={onShowEvidence}>Evidence <span aria-hidden="true">↓</span></button>
+    </header>
+    {scored ? <>
+      <div className="today-score-net">
+        <p>Avg. net · {count} H4 {count === 1 ? 'close' : 'closes'}</p>
+        <div className={`ss-${summary.direction}`}>
+          <strong>{signedScore(summary.net_score)}</strong>
+          <span>{scoreDirection(summary.direction)}</span>
+        </div>
+      </div>
+      <dl>
+        <div><dt>Avg. bull</dt><dd className="ss-bullish">{scoreNumber(summary.bullish_points)}</dd></div>
+        <div><dt>Avg. bear</dt><dd className="ss-bearish">{scoreNumber(summary.bearish_points)}</dd></div>
+      </dl>
+    </> : <p>{!view ? (dataError ? 'Score unavailable' : 'Loading score…')
+      : !count ? 'Awaiting the first H4 close.' : 'Score unavailable · Incomplete factor data.'}</p>}
+    {view && (dataError || !fresh) && <p>Last snapshot · Refresh needed</p>}
+  </section>
+}
+
 export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, onSaved, breakdownRef }) {
-  const {view, fetching, dataError, fresh, refresh, completedReload} = useTodayView(active)
+  const {view, fetching, dataError, fresh, refresh, reload, completedReload} = useTodayView(active)
+  const calendar = useTradeCalendar(active, reload)
+  const scoreTable = useRef(null)
+  const registerScoreTable = useCallback(node => {
+    scoreTable.current = node
+    breakdownRef?.(node)
+  }, [breakdownRef])
+  function showScoreEvidence() {
+    const table = scoreTable.current
+    if (!table) return
+    table.focus({ preventScroll: true })
+    table.scrollIntoView({ block: 'start' })
+  }
+
   const snapshot = useMemo(() => {
     if (!active || !view) return null
     return view.market_data ?? {
@@ -79,38 +124,51 @@ export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, o
         <p>EUR/USD · H4 · Four-factor v8</p></div>
         <button className="jv-button jv-primary" type="button" onClick={refresh} disabled={refreshing || busy}>{refreshing ? 'Refreshing…' : 'Refresh data'}</button>
       </header>
-      {dataError && <p role="alert" className="jv-error" ref={!view ? breakdownRef : undefined} tabIndex={-1}>{dataError} {view && 'Showing the last successful snapshot; it may be outdated.'}</p>}
-      {context.error && <p role="alert" className="jv-error">{context.error} Chart data may be outdated. Use Refresh data to retry.</p>}
-      {!view && !dataError && <p role="status">Loading today’s session…</p>}
-      {view && <>
-        <div className="today-window">
-          <h3>{formatDay(view.journal_date)}</h3>
-          <span className="today-coverage"><strong>{view.session.candle_count} / 6</strong> closed</span>
-        </div>
-        {!fresh && <p className="today-notice" role="status">Refresh needed · Last checked {stamp(view.as_of)}.</p>}
-        {view.market_state === 'weekend_closed' && <p className="today-notice">Weekend closure · Showing the latest Friday session. The next scheduled opening is {stamp(view.next_open)}.</p>}
-        <ol className="today-slots" aria-label="Six session candles">{view.slots.map(slot => <li key={slot.candle_id} className={`today-slot today-${slot.status}`}
-          aria-label={`${slot.candle_id} · ${clock(slot.open_time)} – ${clock(slot.close_time)} · ${slot.status === 'completed' ? 'Completed' : slot.status === 'forming' ? 'Forming, score pending' : 'Upcoming, pending'}`}>
-          <span aria-hidden="true">{slot.status === 'completed' ? '✓' : slot.status === 'forming' ? formingSymbol : '·'}</span><strong aria-hidden="true">{slot.candle_id}</strong>
-        </li>)}</ol>
-        <details className="today-details">
-          <summary>Session details <span>Updated {clock(view.as_of)} · Every minute</span></summary>
-          <div>
-            <p>{stamp(view.session.start)} → {stamp(view.session.end)}</p>
-            <p>New York session · 5 PM to 5 PM. ✓ Completed · {formingSymbol} Forming · · Upcoming. Pending candles have no score.</p>
-            <ol className="today-slot-times">{view.slots.map(slot => <li key={slot.candle_id}>
-              <strong>{slot.candle_id}</strong><span>{clock(slot.open_time)} – {clock(slot.close_time)}</span>
-              <span>{slot.status === 'completed' ? 'Completed' : slot.status === 'forming' ? 'Forming · score pending' : 'Upcoming · pending'}</span>
+      <div className="today-overview">
+        <section className="today-session" aria-label="Session summary">
+          {dataError && <p role="alert" className="jv-error" ref={!view ? breakdownRef : undefined} tabIndex={-1}>{dataError} {view && 'Showing the last successful snapshot; it may be outdated.'}</p>}
+          {!view && !dataError && <p role="status">Loading today’s session…</p>}
+          {view && <>
+            <div className="today-window">
+              <h3>{formatDay(view.journal_date)}</h3>
+              <span className="today-coverage"><strong>{view.session.candle_count} / 6</strong> closed</span>
+            </div>
+            {!fresh && <p className="today-notice" role="status">Refresh needed · Last checked {stamp(view.as_of)}.</p>}
+            {view.market_state === 'weekend_closed' && <p className="today-notice">Weekend closure · Showing the latest Friday session. The next scheduled opening is {stamp(view.next_open)}.</p>}
+            <ol className="today-slots" aria-label="Six session candles">{view.slots.map(slot => <li key={slot.candle_id} className={`today-slot today-${slot.status}`}
+              aria-label={`${slot.candle_id} · ${clock(slot.open_time)} – ${clock(slot.close_time)} · ${slot.status === 'completed' ? 'Completed' : slot.status === 'forming' ? 'Forming, score pending' : 'Upcoming, pending'}`}>
+              <span aria-hidden="true">{slot.status === 'completed' ? '✓' : slot.status === 'forming' ? formingSymbol : '·'}</span><strong aria-hidden="true">{slot.candle_id}</strong>
             </li>)}</ol>
-            <p>Refreshes completed candles and the forming chart candle every minute while this page is visible. The backend must be running. AI summaries refresh only when you request them.</p>
-          </div>
-        </details>
-        {!view.market_data && <div className="today-empty"><h3 ref={breakdownRef} tabIndex={-1}>Waiting for the first completed candle</h3><p>The first H4 candle closes at {clock(view.slots[0].close_time)}. Scores and an AI review become available after that close. Previous-session candles provide indicator history only.</p></div>}
-        <MarketReviewContent snapshot={snapshot} chart={context.chart} showCandleDetails={false}
-          evaluation={view.rule_evaluation} guideRuleSet={view.chart_rule_set} breakdownRef={breakdownRef} />
-      </>}
+            {view.market_data
+              ? <MarketEvidence snapshot={snapshot} showCandleDetails={false} />
+              : <div className="today-empty">
+                  <h3 ref={breakdownRef} tabIndex={-1}>Waiting for the first completed candle</h3>
+                  <p>The first H4 candle closes at {clock(view.slots[0].close_time)}. Scores and an AI review become available after that close. Previous-session candles provide indicator history only.</p>
+                </div>}
+            <details className="today-details">
+              <summary>Session details <span>Updated {clock(view.as_of)} · Every minute</span></summary>
+              <div>
+                <p>{stamp(view.session.start)} → {stamp(view.session.end)}</p>
+                <p>New York session · 5 PM to 5 PM. ✓ Completed · {formingSymbol} Forming · · Upcoming. Pending candles have no score.</p>
+                <ol className="today-slot-times">{view.slots.map(slot => <li key={slot.candle_id}>
+                  <strong>{slot.candle_id}</strong><span>{clock(slot.open_time)} – {clock(slot.close_time)}</span>
+                  <span>{slot.status === 'completed' ? 'Completed' : slot.status === 'forming' ? 'Forming · score pending' : 'Upcoming · pending'}</span>
+                </li>)}</ol>
+                <p>Refreshes completed candles and the forming chart candle every minute while this page is visible. The backend must be running. AI summaries refresh only when you request them.</p>
+              </div>
+            </details>
+          </>}
+        </section>
+        <TodayScoreCard view={view} dataError={dataError} fresh={fresh} onShowEvidence={showScoreEvidence} />
+        <TradeEventCard calendar={calendar} title="Economic events" />
+      </div>
+      {context.error && <p role="alert" className="jv-error">{context.error} Chart data may be outdated. Use Refresh data to retry.</p>}
+      {view && <MarketReviewContent snapshot={snapshot} chart={context.chart} calendar={calendar.data}
+        evaluation={view.rule_evaluation} guideRuleSet={view.chart_rule_set} breakdownRef={registerScoreTable} />}
       <section className="today-ai" aria-labelledby="today-ai-heading"><div><p className="jv-eyebrow">YOUR SESSION REVIEW</p><h3 id="today-ai-heading">Generate when you’re ready</h3>
-        <p>The AI receives the completed candles, Python scores, and current coverage. Saving keeps this exact review in Saved journals, labeled with its cutoff.</p></div>
+        <p>The AI uses completed candles and Python scores. Scheduled events provide timing context only, using the calendar recorded by the last completed H4 close.</p>
+        {view?.market_data?.event_timing?.coverage === 'unavailable' && <p>No calendar was available at that close. The review will use market data and scores alone.</p>}
+        {view?.market_data?.event_timing?.coverage === 'limited' && <p>Calendar coverage was limited at that close.</p>}</div>
         <label htmlFor="today-notes">Your observations <span>(optional)</span></label>
         <textarea id="today-notes" value={notes} maxLength={10000} rows={3} onChange={event => setNotes(event.target.value)} disabled={busy} placeholder="What would you like to review about the session so far?" />
         <div className="today-ai-actions"><span>{notes.length.toLocaleString()} / 10,000</span><button className="jv-button jv-primary" type="button" onClick={generate} disabled={busy || fetching || Boolean(dataError) || !fresh || !view?.snapshot_id}>

@@ -13,13 +13,16 @@ export default function MarketReview({ snapshot, includeAfter = false, ...props 
   const extra = useChartContext(snapshot, {includeAfter})
   const hidden = props.futureCandles?.shown === false
   const chart = useMemo(() => hidden ? chartAtCutoff(extra.chart) : extra.chart, [hidden, extra.chart])
-  return <MarketReviewContent {...props} snapshot={snapshot} chart={chart}
-    contextStatus={<ChartContextStatus {...extra} includeAfter={includeAfter && !hidden}
-      onRefresh={props.zoneHistory ? undefined : extra.refresh} />}
-    headerAction={props.zoneHistory && <RefreshChartContext loading={extra.loading} onRefresh={extra.refresh} />} />
+  return <>
+    {!props.zoneHistory && snapshot?.candles?.length !== 0 && <MarketEvidence snapshot={snapshot} />}
+    <MarketReviewContent {...props} snapshot={snapshot} chart={chart}
+      contextStatus={<ChartContextStatus {...extra} includeAfter={includeAfter && !hidden}
+        onRefresh={props.zoneHistory ? undefined : extra.refresh} />}
+      headerAction={props.zoneHistory && <RefreshChartContext loading={extra.loading} onRefresh={extra.refresh} />} />
+  </>
 }
 
-export function MarketReviewContent({ snapshot, chart, contextStatus, headerAction, calendar, futureCandles, evaluation, guideRuleSet, zoneHistory, breakdownRef, rangeStart, onPickRangeStart, showCandleDetails, showPriceSummary, renderSetupDetails }) {
+export function MarketReviewContent({ snapshot, chart, contextStatus, headerAction, calendar, futureCandles, evaluation, guideRuleSet, zoneHistory, breakdownRef, rangeStart, onPickRangeStart, renderSetupDetails }) {
   const [chosenTime, setChosenTime] = useState(null)
   const [showCloses, setShowCloses] = useState(false)
   const [showPatterns, setShowPatterns] = useState(true)
@@ -39,8 +42,6 @@ export function MarketReviewContent({ snapshot, chart, contextStatus, headerActi
     requestAnimationFrame(() => chartRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
   }
   return <>
-    {!isSetup && snapshot?.candles?.length !== 0 && <MarketEvidence snapshot={snapshot}
-      showCandleDetails={showCandleDetails} showPriceSummary={showPriceSummary} />}
     <div ref={chartRef} style={{ scrollMarginTop: '4rem' }}>
       {!isSetup && contextStatus}
       {selectionNotice && <p role="status" className="mc-help">{selectionNotice}</p>}

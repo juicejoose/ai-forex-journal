@@ -30,7 +30,7 @@
 .jv-button:hover:not(:disabled) { background: var(--jv-surface); border-color: var(--accent-border); }
 .jv-primary { background: var(--accent-bg); border-color: var(--accent-border); }
 .jv-market, .jv-context, .jv-report, .jv-legacy { border: 1px solid var(--border); border-radius: 12px; background: var(--bg); min-width: 0; }
-.jv-market { padding: .65rem .85rem 0; font-size: .78rem; line-height: 1.4; }
+.jv-market { container: market-evidence / inline-size; padding: .65rem .85rem 0; font-size: .78rem; line-height: 1.4; }
 .jv-market-header { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; }
 .jv-market h3, .jv-legacy h3 { margin: 0; color: var(--text-h); font-size: 0.88rem; font-weight: 600; }
 .jv-market-header p { font-size: 0.63rem; }
@@ -121,7 +121,7 @@
   .jv-outline .jv-eyebrow { width: 100%; margin: 0 0 0.3rem; }
   .jv-outline a { padding: 0.15rem 0; }
 }
-@media (max-width: 640px) {
+@container market-evidence (max-width: 34rem) {
   .jv-price-strip { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem .35rem; padding-bottom: .2rem; }
   .jv-return { grid-column: 1 / -2; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .15rem .5rem; }
   .jv-market-range .jv-return { grid-column: 1 / -1; }

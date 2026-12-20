@@ -9,6 +9,7 @@ from uuid import uuid4
 import hashlib
 import json
 
+from events.economic_calendar import journal_timing
 from market import data as md
 from market.strategy_rules import evaluate_strategy, rule_set_definition
 
@@ -35,7 +36,7 @@ def session_context(now):
     return label, start, end, count, closed, next_open
 
 
-def build_today_view(now, *, include_source=False, source_history=md.WARMUP_COUNT):
+def build_today_view(now, *, include_source=False, source_history=md.WARMUP_COUNT, include_calendar=False):
     label, start, end, count, closed, next_open = session_context(now)
     slots = []
     for index in range(6):
@@ -82,9 +83,13 @@ def build_today_view(now, *, include_source=False, source_history=md.WARMUP_COUN
             "Never treat missing inputs as zero or omit any available completed candle from the average.")
         definition["rules"] += " This is a session-to-date review. Pending candles have no points and are excluded from the denominator. The final available candle is latest-close context, not the session's final candle."
     view.update(market_data=snapshot, rule_evaluation=evaluation)
-    snapshot["data_key"] = hashlib.sha256(json.dumps({"date": label.isoformat(), "candles": snapshot["candles"],
-        "previous_candles": snapshot["previous_candles"], "evaluation": {k: v for k, v in evaluation.items() if k != "as_of"}},
-        sort_keys=True, allow_nan=False).encode()).hexdigest()
+    evidence = {"date": label.isoformat(), "candles": snapshot["candles"],
+                "previous_candles": snapshot["previous_candles"],
+                "evaluation": {k: v for k, v in evaluation.items() if k != "as_of"}}
+    if include_calendar:
+        snapshot["event_timing"] = journal_timing(start, selected[-1].close_time)
+        evidence["event_timing"] = snapshot["event_timing"]
+    snapshot["data_key"] = hashlib.sha256(json.dumps(evidence, sort_keys=True, allow_nan=False).encode()).hexdigest()
     return view
 
 
@@ -106,7 +111,7 @@ def get_today_view():
         _prune(tick)
         if _latest and _latest[0] == key and tick < _latest[1]:
             return deepcopy(_latest[2])
-        view = build_today_view(now)
+        view = build_today_view(now, include_calendar=True)
         if view["market_data"]:
             view["snapshot_id"] = str(uuid4())
             _snapshots[view["snapshot_id"]] = (monotonic() + SNAPSHOT_TTL, deepcopy(view))
