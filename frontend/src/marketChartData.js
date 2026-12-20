@@ -23,6 +23,32 @@ export function candleLabel(candle) {
 }
 export const chartNumber = (value, digits = 5) => Number.isFinite(value) ? value.toFixed(digits) : 'Unavailable'
 
+export const formingColor = '#84949d'
+export function formingMarker(time) {
+  return { time, position: 'aboveBar', shape: 'ring', color: formingColor, text: 'Forming' }
+}
+
+// Keep marker positions stable when the pointer moves. Only the active candle's
+// labels are rendered in the price pane, even if several events share a bar.
+export function chartMarkerDisplay(markers) {
+  const labels = new Map()
+  const symbols = []
+  const bottom = []
+  for (const { text, ...symbol } of markers) {
+    if (text) {
+      if (!labels.has(symbol.time)) labels.set(symbol.time, [])
+      labels.get(symbol.time).push({ color: symbol.color, text })
+    }
+    // Lightweight Charts only fills circles. A text-only ring uses its native
+    // stacking and stays centered above the wick as the chart pans and zooms.
+    if (symbol.position === 'paneBottom') bottom.push(symbol)
+    else if (symbol.shape === 'ring') symbols.push({ ...symbol, shape: 'circle', size: 0, text: '○' })
+    else symbols.push(symbol)
+  }
+  const byTime = (a, b) => a.time - b.time
+  return { symbols: symbols.sort(byTime), bottom: bottom.sort(byTime), labels }
+}
+
 export function validCandle(candle) {
   return chartTime(candle?.open_time) !== null && chartTime(candle?.close_time) > chartTime(candle?.open_time) &&
     ['open', 'high', 'low', 'close'].every(key => Number.isFinite(candle[key]) && candle[key] > 0) &&

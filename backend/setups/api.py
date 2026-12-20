@@ -7,6 +7,8 @@ import os
 from fastapi import APIRouter, HTTPException, Query, Response
 from openai import APIError
 
+from database import get_connection
+from events import economic_calendar
 from market.chart_context import setup_edit_context
 from journals.grounding import InvalidJournalEvidence
 from market.data import MarketDataError
@@ -16,6 +18,36 @@ from setups import storage as db
 from setups import ai, scores
 
 logger = logging.getLogger(__name__)
+
+
+def _calendar_at_cutoff(snapshot):
+    # A saved null means no coverage at capture. Never fill that gap on a later read.
+    if "economic_calendar" in snapshot:
+        return snapshot["economic_calendar"]
+    try:
+        with get_connection() as con:
+            calendar = economic_calendar.read_calendar(con, datetime.fromisoformat(snapshot["cutoff_at"]))
+    except Exception as exc:
+        logger.warning("Setup calendar unavailable: %s", type(exc).__name__)
+        return None
+    if not calendar["upcoming"] and not calendar["recent"] and not any(
+        s["scope"] == "schedule" and s["in_window"] and s["status"] != "unavailable"
+        for s in calendar["sources"]
+    ):
+        return None
+    return calendar
+
+
+def _capture_market(entry):
+    if entry.mode == "live":
+        # Refresh before the quote and cutoff. Historical requests only read the local archive.
+        try:
+            economic_calendar.refresh_calendar()
+        except Exception as exc:
+            logger.warning("Setup calendar refresh failed: %s", type(exc).__name__)
+    snapshot = build_setup_snapshot(entry, include_full_score=True)
+    snapshot["economic_calendar"] = _calendar_at_cutoff(snapshot)
+    return snapshot
 
 
 def setup_router(get_client):
@@ -43,7 +75,7 @@ def setup_router(get_client):
             existing = db.find_preview_request(entry.request_id, request)
             if existing:
                 return existing
-            snapshot = build_setup_snapshot(SetupInput(**entry.model_dump(), direction="long"), include_full_score=True)
+            snapshot = _capture_market(SetupInput(**entry.model_dump(), direction="long"))
             return db.store_preview(entry.request_id, request, snapshot)
         except db.SetupConflict as exc:
             raise HTTPException(409, str(exc)) from None
@@ -53,8 +85,10 @@ def setup_router(get_client):
             raise HTTPException(502, "The chart market evidence could not be validated.") from None
 
     def review(record, evaluations):
-        # Derived review data stays outside the immutable snapshot and AI evidence.
         snapshot = record["snapshot"]
+        # Older records may have contemporaneous calendar observations from Trades.
+        if "economic_calendar" not in snapshot:
+            record = {**record, "archived_calendar": _calendar_at_cutoff(snapshot)}
         window = snapshot.get("full_setup_score") or snapshot["rule_evaluation"]
         return {**record, "evaluations": evaluations, "range_scores": scores.range_scores(window["candles"])}
 
@@ -100,7 +134,7 @@ def setup_router(get_client):
             if entry.preview_id:
                 snapshot = capture_preview(entry, db.fetch_preview(entry.preview_id))
             else:
-                snapshot = build_setup_snapshot(entry, include_full_score=True)
+                snapshot = _capture_market(entry)
             snapshot["catalog"] = ai.build_catalog(snapshot)
             return review(db.store_snapshot(entry.request_id, request, snapshot), [])
         except db.SetupConflict as exc:
@@ -153,7 +187,7 @@ def setup_router(get_client):
         record = read(snapshot_id)
         model = os.getenv("OPENAI_MODEL", "gpt-6.1-sol")
         try:
-            context = db.previous_score_context(snapshot_id, entry.request_id) if entry.reconstruction_key else None
+            context = db.previous_score_context(snapshot_id, entry.request_id)
             if context is not None:
                 start = entry.range_start or datetime.fromisoformat(context["latest"]["start"])
                 if (context.get("reconstruction_key") != entry.reconstruction_key
@@ -162,6 +196,10 @@ def setup_router(get_client):
             else:
                 context = scores.assessment_context(record["snapshot"], entry.range_start, entry.reconstruction_key)
                 context["facts"] = ai.score_facts(context)
+                calendar = _calendar_at_cutoff(record["snapshot"])
+                if calendar:
+                    archived = "economic_calendar" not in record["snapshot"]
+                    context["facts"].append(ai.calendar_fact(calendar, archived=archived))
                 if entry.reconstruction_key:
                     context["reconstruction_key"] = entry.reconstruction_key
             attempt, created = db.begin_evaluation(snapshot_id, entry.request_id, model, ai.PROMPT_VERSION, context)

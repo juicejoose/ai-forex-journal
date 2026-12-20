@@ -28,6 +28,12 @@ export function validChartContext(data, before, after, formingAt=null) {
       (!row.complete || chartTime(row.close_time) <= retrieved))
 }
 
+// Saved setups end at their last completed H4. Remove the entire later series
+// so panning, indicators, chart markers and candle selection share that boundary.
+export function chartAtCutoff(chart) {
+  return { ...chart, chart_followup: null, chart_forming: null }
+}
+
 export function withChartContext(snapshot, context) {
   if (!snapshot) return snapshot
   const saved = snapshot.chart_context?.candles ?? snapshot.previous_candles ?? (snapshot.previous_candle ? [snapshot.previous_candle] : [])

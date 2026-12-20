@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import MarketReview from './MarketReview.jsx'
+import TradeEventCard from './TradeEventCard.jsx'
+import { setupCalendar } from './tradeEvents.js'
 import TradeCandleScoreTable from './TradeCandleScoreTable.jsx'
 import useFullSetupScore from './useFullSetupScore.js'
 import SetupRangeControls from './SetupRangeControls.jsx'
@@ -7,6 +9,7 @@ import { rangeLabel, setupRange } from './setupRange.js'
 import { chartStamp, chartTime } from './marketChartData.js'
 import './TradeScores.css'
 import { ZoneHistoryCard } from './SetupZoneHistory.jsx'
+import { MarketCandleDetails } from './MarketEvidence.jsx'
 import SavedTradePlan from './SetupTradePlan.jsx'
 import { referencedItems, setupTime } from './setupEvaluation.js'
 import { setupChartSnapshot } from './setupHistory.js'
@@ -61,7 +64,7 @@ function Assessment({ attempt, catalog, priorSession }) {
       <EvidenceList title="Supporting evidence" ids={result.supporting_facts} items={facts} />
       <EvidenceList title="Conflicting evidence" ids={result.conflicting_facts} items={facts} />
     </div>
-    <EvidenceList title="Price and setup context" ids={result.context_facts} items={catalog.facts} />
+    <EvidenceList title="Price and setup context" ids={result.context_facts} items={facts} />
     <EvidenceList title="Conditions to monitor" ids={result.watch_conditions} items={catalog.conditions} />
     <EvidenceList title="Possible invalidation scenarios" ids={result.invalidation_conditions} items={catalog.conditions} />
     <details className="se-help"><summary>Assessment record</summary>
@@ -155,8 +158,8 @@ function ScoreEvidence({ title, data, detailsRef, reconstructed, children }) {
   </details>
 }
 
-function SetupDetails({ snapshot, full, fullRef, range, rangeRef }) {
-  const { entry, zones, catalog, trade_plan: plan } = snapshot
+function SetupDetails({ snapshot, full, fullRef, range, rangeRef, zoneDetails }) {
+  const { entry, market_data: market, catalog, trade_plan: plan } = snapshot
   return <div className="se-card se-details">
     <ScoreEvidence title="Full setup" data={full.data} detailsRef={fullRef} reconstructed={full.reconstructed}>
       <p>Each close has equal weight. The first {full.data?.history_count} candles precede the {snapshot.prior_session_context ? 'prior' : 'captured'} session.
@@ -169,12 +172,8 @@ function SetupDetails({ snapshot, full, fullRef, range, rangeRef }) {
     </ScoreEvidence>
     {entry.observations && <details className="se-observations"><summary>Saved observations</summary><p>{entry.observations}</p></details>}
     {plan && <details><summary>Trade plan details</summary><SavedTradePlan plan={plan} /></details>}
-    {zones.length > 0 && <details><summary>Support &amp; resistance ({zones.length})</summary>
-      <div className="se-zone-results">{zones.map(zone => <div key={zone.id}>
-        <strong>{zone.label} <span className="se-help">· {zone.kind} · {zone.timeframe}</span></strong>
-        <p>{zone.lower}–{zone.upper}</p><p className="se-help">Reference is {zone.price_position} · {zone.distance_pips.toFixed(1)} pips from edge. Last completed close is {zone.last_close_position}.</p>
-      </div>)}</div>
-    </details>}
+    {zoneDetails}
+    {market.candles.length > 0 && <MarketCandleDetails snapshot={market} setup />}
     <details><summary>Missing confirmation &amp; limits ({catalog.limitations.length})</summary>
       <ul>{catalog.limitations.map(text => <li key={text}>{text}</li>)}</ul>
     </details>
@@ -186,6 +185,7 @@ function SetupDetails({ snapshot, full, fullRef, range, rangeRef }) {
 
 export default function SetupReview({ record, active, disabled, onRecordTrade, onDelete, onEvaluate, onCheckStatus, onEdit, onOpenVersion }) {
   const { snapshot, evaluations } = record
+  const calendar = setupCalendar(record)
   const archived = Boolean(record.versions && record.versions[0].id !== record.id)
   const latest = evaluations?.[0]
   const completed = evaluations?.filter(item => item.status === 'completed') ?? []
@@ -199,6 +199,14 @@ export default function SetupReview({ record, active, disabled, onRecordTrade, o
   const [origin, setOrigin] = useState(() => {
     try { return localStorage.getItem(preference) } catch { return null }
   })
+  const candlePreference = `setupFutureCandles:${record.id}`
+  const [showFuture, setShowFuture] = useState(() => {
+    try { return localStorage.getItem(candlePreference) !== 'hidden' } catch { return true }
+  })
+  function toggleFuture() {
+    setShowFuture(!showFuture)
+    try { localStorage.setItem(candlePreference, showFuture ? 'hidden' : 'shown') } catch { /* Keep this view until the setup closes. */ }
+  }
   const [rangeMode, setRangeMode] = useState('closed')
   const picking = rangeMode === 'pick' || rangeMode === 'invalid'
   const candles = full.data?.candles ?? evaluation?.candles
@@ -239,6 +247,7 @@ export default function SetupReview({ record, active, disabled, onRecordTrade, o
   const selectedZone = zones.find(zone => zone.id === zoneId) ?? zones[0]
   const zoneHistory = {
     zones, selectedZone, detailsRef, onZoneChange: setZoneId, allSelected: zoneId === 'all',
+    reference: snapshot.reference_price, lastClose: snapshot.market_data.candles.at(-1)?.close,
   }
 
   return <>
@@ -255,6 +264,7 @@ export default function SetupReview({ record, active, disabled, onRecordTrade, o
         </SetupScore>
       </div>}
       {selectedZone && <ZoneHistoryCard {...zoneHistory} />}
+      <TradeEventCard calendar={calendar} />
       <section className="se-card se-ai" aria-label="AI setup assessment">
         <div className="se-row"><h3>AI setup assessment</h3>
           {!archived && <button type="button" className="se-primary" disabled={disabled || loadingScores || !range}
@@ -265,7 +275,7 @@ export default function SetupReview({ record, active, disabled, onRecordTrade, o
           ? latest ? 'Assessments for this earlier version.' : 'No assessment was requested for this version.'
           : loadingScores ? 'Loading score history…'
           : full.error ? 'Full setup unavailable. Only saved session candles can be assessed.'
-          : 'Reviews the full setup, custom range, session and latest H4 alongside the setup evidence.'}</p>
+          : 'Reviews all four score windows, setup evidence and available events at the cutoff.'}</p>
         {changedRange && !loadingScores && <p className="se-range-notice" role="status">
           The latest assessment used a different start · {rangeLabel(lastRange.start)} ET.
           {summaries[lastRange.start] && <button type="button" onClick={() => changeOrigin(lastRange.start)}>Use saved start</button>}
@@ -281,10 +291,11 @@ export default function SetupReview({ record, active, disabled, onRecordTrade, o
     {range && rangeMode !== 'closed' && <SetupRangeControls range={range} candles={candles} onChange={changeOrigin}
       onClose={closeRange} picking={picking} onTogglePick={() => setRangeMode(picking ? 'edit' : 'pick')}
       invalidPick={rangeMode === 'invalid'} />}
-    {active && <div className="se-market"><MarketReview includeAfter showPriceSummary={false} snapshot={chartSnapshot}
+    {active && <div className="se-market"><MarketReview includeAfter snapshot={chartSnapshot} calendar={calendar.data}
+      futureCandles={{ shown: showFuture, toggle: toggleFuture }}
       evaluation={evaluation} zoneHistory={zoneHistory} onPickRangeStart={picking ? pickOrigin : undefined}
-      rangeStart={range && (rangeMode !== 'closed' || range.candles.length > 1) ? chartTime(range.start) : null}>
-      <SetupDetails snapshot={snapshot} full={full} fullRef={fullRef} range={range} rangeRef={rangeRef} />
-    </MarketReview></div>}
+      rangeStart={range && (rangeMode !== 'closed' || range.candles.length > 1) ? chartTime(range.start) : null}
+      renderSetupDetails={zoneDetails => <SetupDetails snapshot={snapshot} full={full} fullRef={fullRef}
+        range={range} rangeRef={rangeRef} zoneDetails={zoneDetails} />} /></div>}
   </>
 }

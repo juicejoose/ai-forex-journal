@@ -1,11 +1,33 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildChartData, chartTime, chartStamp, chartTick, indicatorSeries } from '../src/marketChartData.js'
+import { buildChartData, chartMarkerDisplay, chartTime, chartStamp, chartTick, formingMarker, indicatorSeries } from '../src/marketChartData.js'
 
 const candle = (hour, indicators = {}) => ({
   open_time: `2026-10-20T${String(hour).padStart(2, '0')}:00:00+00:00`,
   close_time: `2026-10-20T${String(hour + 4).padStart(2, '0')}:00:00+00:00`,
   open: 1.1, high: 1.12, low: 1.09, close: 1.11, indicators,
+})
+
+test('shared bottom markers and candle markers keep their labels without duplicating symbols', () => {
+  const visit = { time: 10, position: 'belowBar', shape: 'circle', color: '#d8a64b' }
+  const economic = { time: 10, position: 'paneBottom', shape: 'circle', color: '#ff4500' }
+  const start = { time: 10, position: 'paneBottom', shape: 'square', color: '#d8a64b' }
+  const arrow = { time: 20, position: 'aboveBar', shape: 'arrowDown', color: '#ab78e5' }
+  const markers = [{ ...arrow, text: '' }, { ...economic, text: 'USD · CPI' }, { ...visit, text: 'V1' }, { ...start, text: 'Zone history' }]
+  const display = chartMarkerDisplay(markers)
+  assert.deepEqual(display.symbols, [visit, arrow])
+  assert.deepEqual(display.bottom, [economic, start])
+  assert.deepEqual(display.labels.get(10), [
+    { color: economic.color, text: 'USD · CPI' }, { color: visit.color, text: 'V1' }, { color: start.color, text: 'Zone history' },
+  ])
+  assert.equal(display.labels.has(20), false)
+  assert.equal(markers[2].text, 'V1')
+})
+
+test('the forming symbol stays hollow and gray independently of its label', () => {
+  const { symbols, labels } = chartMarkerDisplay([formingMarker(10)])
+  assert.deepEqual(symbols, [{ time: 10, position: 'aboveBar', shape: 'circle', size: 0, color: '#84949d', text: '○' }])
+  assert.deepEqual(labels.get(10), [{ color: '#84949d', text: 'Forming' }])
 })
 
 test('chart history is bounded to the period before review and never earns scores', () => {

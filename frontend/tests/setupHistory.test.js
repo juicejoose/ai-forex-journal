@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { allZoneMarkers, setupChartSnapshot, zoneBoundaryLines, zoneChartMarkers, zoneHistoryBands, zoneLineData, zoneEventLabel } from '../src/setupHistory.js'
+import { allZoneMarkers, setupChartSnapshot, zoneBoundaryLines, zoneChartMarkers, zoneHistoryBands, zoneLineData, zoneEventLabel, zonePriceFacts } from '../src/setupHistory.js'
 import { ZoneBands } from '../src/ZoneBands.js'
-import { buildChartData, chartTime } from '../src/marketChartData.js'
+import { buildChartData, chartMarkerDisplay, chartTime } from '../src/marketChartData.js'
 import { setupRequest } from '../src/setupEvaluation.js'
 
 const candle = hour => ({ open_time: `2020-10-20T${String(hour).padStart(2,'0')}:00:00Z`,
@@ -14,6 +14,30 @@ const zone = { id: 'Z1', lower: '1.10000', upper: '1.10100',
     { id: 'Z1-C2', kind: 'close_position', position: 'above', previous_position: 'inside', ...recent },
     { id: 'Z1-C4', kind: 'close_position', position: 'below', ...future },
   ] } }
+
+test('zone summary keeps practice midpoint distance separate from the last H4 close and range', () => {
+  const saved = {price_position:'below', distance_pips:4.34, last_close_position:'above', last_candle_overlaps:true}
+  assert.deepEqual(zonePriceFacts(saved, {basis:'quote_midpoint', value:1.09956}, 1.1012), [
+    ['Practice midpoint · 1.09956', '4.3 pips below'],
+    ['Last H4 close · 1.10120', 'Above zone'],
+    ['Last H4 range', 'Overlapped zone'],
+  ])
+})
+
+test('a close-based reference appears once and an inside price is not presented as distance from an edge', () => {
+  const saved = {price_position:'inside', distance_pips:0, last_close_position:'inside', last_candle_overlaps:true}
+  assert.deepEqual(zonePriceFacts(saved, {basis:'last_completed_close', value:1.1005}, 1.1005), [
+    ['Last H4 close · 1.10050', 'Inside zone'],
+    ['Last H4 range', 'Overlapped zone'],
+  ])
+})
+
+test('zones without a saved origin retain price facts and missing evidence stays unknown', () => {
+  const reference = {basis:'last_completed_close', value:1.1023}
+  const saved = {last_close_position:'above', distance_pips:13, last_candle_overlaps:false}
+  assert.deepEqual(zonePriceFacts(saved, reference, 1.1023).map(([, value])=>value), ['13.0 pips above', 'No overlap'])
+  assert.deepEqual(zonePriceFacts({}, reference, 1.1023).map(([, value])=>value), ['Unavailable', 'Unavailable'])
+})
 
 test('setup charts extend only from saved past candles and preserve recent indicators and scoring scope', () => {
   const market = { candles: [current], chart_context: { candles: [recent] } }
@@ -86,6 +110,25 @@ test('All zones keeps the full single-zone markers when different events share a
   assert.equal(single.length, 4)
   assert.deepEqual(markers, single.map(marker => ({ ...marker, text:marker.text === 'Zone history' ? 'Z1 start' : 'Z1 ' + marker.text })))
 })
+test('only the history start belongs on the bottom in both single and all-zone views', () => {
+  const model = buildChartData({ candles: [old, recent, current] })
+  const level = { ...zone, label: 'Floor', patterns: { events: [
+    { kind: 'rejection', direction: 'bullish', ...old },
+    { kind: 'breakout', direction: 'bearish', ...recent },
+    { kind: 'retest_held', direction: 'bearish', ...current },
+  ] } }
+  const single = zoneChartMarkers(level, model.rows, true, true)
+  const all = allZoneMarkers([level], model, true, true).markers.map(marker => ({ ...marker, text: '' }))
+  for (const markers of [single, all]) {
+    const { symbols, bottom } = chartMarkerDisplay(markers)
+    assert.deepEqual(bottom.map(marker => [marker.time, marker.shape]), [[chartTime(old.open_time), 'square']])
+    assert.deepEqual(symbols.map(marker => [marker.shape, marker.position]), [
+      ['circle', 'belowBar'], ['arrowUp', 'belowBar'], ['square', 'belowBar'],
+      ['arrowDown', 'aboveBar'], ['arrowDown', 'aboveBar'],
+    ])
+  }
+})
+
 test('zone boundaries use the same lines alone and together, including single-price levels', () => {
   const model = buildChartData({ candles:[current], chart_context:{ candles:[old,recent] }, chart_followup:{ candles:[future] } })
   const point = {lower:'1.12000', upper:'1.12000', history:{coverage_start:recent.open_time, coverage_end:future.close_time}}

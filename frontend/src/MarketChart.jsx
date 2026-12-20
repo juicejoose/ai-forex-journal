@@ -1,27 +1,21 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { CandlestickSeries, LineSeries, HistogramSeries, LineStyle, CrosshairMode, createChart, createSeriesMarkers } from 'lightweight-charts'
-import { buildChartData, candleLabel, chartNumber, chartStamp, chartTick, chartTime, indicatorSeries } from './marketChartData.js'
+import { buildChartData, candleLabel, chartMarkerDisplay, chartNumber, chartStamp, chartTick, chartTime, formingColor, formingMarker, indicatorSeries } from './marketChartData.js'
 import { factorDescription } from './strategyDescriptions.js'
 import { formatChange, changeTone } from './journalCalendar.js'
 import { allZoneMarkers, zoneBoundaryLines, zoneChartMarkers, zoneHistoryBands, zoneLineData } from './setupHistory.js'
+import { defaultChartRange, restoreDefaultView, rightOffset, zoomedRange, zoomOutStep } from './chartView.js'
+import { ChartMarkerRows } from './ChartMarkerRows.js'
 import { ZoneBands } from './ZoneBands.js'
 import { draftBands, drawingPoint } from './setupDrawing.js'
 import { eventsByCandle } from './tradeEvents.js'
 import { tradeTimelineMarkers, timelineCandleState } from './tradeTimeline.js'
 import './MarketChart.css'
 
-const colors = { up: '#249c79', down: '#d65e70', ema: '#598cec', sma: '#249c79', ma: '#ab78e5', raw: '#84949d', event: '#c28b34' }
+const colors = { up: '#249c79', down: '#d65e70', ema: '#598cec', sma: '#249c79', ma: '#ab78e5', raw: '#84949d', event: '#ff4500' }
 const momentumColors = { lime: '#2bbf91', green: '#217e68', red: '#e36578', maroon: '#9e4a63' }
 const directions = { bullish: 'Bullish lean', bearish: 'Bearish lean', mixed: 'Mixed', neutral: 'Neutral', insufficient_data: 'Insufficient data' }
 const points = value => Number.isFinite(value) ? String(value) : '—'
-const rightOffset = 2
-const zoomOutStep = 1.4
-
-function zoomedRange(range, multiplier) {
-  const middle = (range.from + range.to) / 2
-  const half = Math.max(3, (range.to - range.from) * multiplier / 2)
-  return { from: middle - half, to: middle + half }
-}
 
 function ChartEvents({byCandle, selectedTime, onSelect}) {
   if (!byCandle.size) return null
@@ -76,7 +70,7 @@ function SelectedCandle({ row, hasEvaluation, tradeTimeline, entryChart }) {
   </div>
 }
 
-export default function MarketChart({ snapshot, evaluation, guideRuleSet, selectedTime, onSelect, rangeStart, zoneOverlay, allZones, showZoneCloses = false, showZonePatterns = false, frozen = false, draftZones, drawing, onDrawingPoint, tradeTimeline = false, controlsAbovePlot = tradeTimeline, priceLevels, entryPosition, exitPosition, compactMarkers = false, calendar }) {
+export default function MarketChart({ snapshot, evaluation, guideRuleSet, selectedTime, defaultTime, onSelect, rangeStart, zoneOverlay, allZones, showZoneCloses = false, showZonePatterns = false, frozen = false, draftZones, drawing, onDrawingPoint, tradeTimeline = false, controlsAbovePlot = tradeTimeline, priceLevels, entryPosition, exitPosition, compactMarkers = false, calendar, futureCandles, headerAction }) {
   const id = useId()
   const hostRef = useRef(null)
   const shadeRef = useRef(null)
@@ -85,6 +79,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   const drawingRef = useRef(null)
   const [rawRsi, setRawRsi] = useState(true)
   const [hovered, setHovered] = useState(null)
+  const showFuture = futureCandles?.shown
   const model = useMemo(() => buildChartData(snapshot, evaluation, guideRuleSet), [snapshot, evaluation, guideRuleSet])
   const combined = useMemo(() => allZones && allZoneMarkers(allZones, model, showZoneCloses, showZonePatterns),
     [allZones, model, showZoneCloses, showZonePatterns])
@@ -98,9 +93,12 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   const formingRow = model.rows.find(row => row.candle.complete === false)
   const formingAsOf = formingRow?.candle.as_of ?? snapshot?.as_of ?? snapshot?.chart_followup?.as_of
   const showRaw = rawRsi || !model.hasRsiMa || model.rsiSource === 'RSI14'
-  const selected = model.rows.find(row => row.time === selectedTime) ?? model.rows.at(-1)
+  const selected = useMemo(() => model.rows.find(row => row.time === selectedTime)
+    ?? model.rows.find(row => row.time === defaultTime) ?? model.rows.at(-1), [model, selectedTime, defaultTime])
   const selectedIndex = model.rows.indexOf(selected)
-  const inspected = (!drawing && model.rows.find(row => row.time === hovered)) || selected
+  const hoveredRow = drawing ? null : model.rows.find(row => row.time === hovered)
+  const inspected = hoveredRow ?? selected
+  const markerTime = drawing ? null : hoveredRow?.time ?? selectedTime
   const entryChart = snapshot?.analysis_kind === 'trade_entry_chart'
   const entryOpen = entryPosition?.time
   const entryAt = entryPosition?.at
@@ -137,7 +135,9 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     })
     const priceFormat = { type: 'price', precision: 5, minMove: 0.00001 }
     const lineOptions = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: true, priceFormat }
+    const markerRows = new ChartMarkerRows()
     const candles = chart.addSeries(CandlestickSeries, { upColor: colors.up, downColor: colors.down,
+      autoscaleInfoProvider: original => markerRows.fit(original()),
       wickUpColor: colors.up, wickDownColor: colors.down, borderVisible: false, priceFormat,
       priceLineVisible: true, priceLineStyle: LineStyle.Dotted })
     const ema = chart.addSeries(LineSeries, { ...lineOptions, color: colors.ema, lineWidth: 2 })
@@ -159,7 +159,8 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     const markers = createSeriesMarkers(candles, [])
     const zoneBands = new ZoneBands()
     candles.attachPrimitive(zoneBands)
-    const state = { chart, candles, ema, sma, zoneOptions, zoneLines: [], rsiMa, rsi, momentum, markers, zoneBands, rows: [], guides: [], levels: [], initialized: false }
+    candles.attachPrimitive(markerRows)
+    const state = { chart, candles, ema, sma, zoneOptions, zoneLines: [], rsiMa, rsi, momentum, markers, markerRows, zoneBands, rows: [], guides: [], levels: [], initialized: false }
     function shade() {
       const overlay = shadeRef.current
       const analyzed = state.rows.filter(row => row.analyzed)
@@ -242,15 +243,14 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       price: guide.value, color: guide.proximity ? '#94808b' : '#78659b', lineWidth: 1,
       lineStyle: guide.proximity ? LineStyle.Dotted : LineStyle.Dashed, axisLabelVisible: true,
     }) }))
-    if (!api.initialized || (expandedContext && !api.contextExpanded)) {
-      // Match All history followed by one Zoom out, without waiting for fitContent's deferred redraw.
-      const fullHistory = { from: 0, to: rows.length - 1 + rightOffset }
-      api.chart.timeScale().setVisibleLogicalRange(zoomedRange(fullHistory, zoomOutStep))
+    if (!api.initialized || (expandedContext && !api.contextExpanded) || api.showFuture !== showFuture) {
+      api.chart.timeScale().setVisibleLogicalRange(defaultChartRange(rows.length))
       api.initialized = true
     } else if (range) api.chart.timeScale().setVisibleLogicalRange({from:range.from+shiftedBy,to:range.to+shiftedBy})
+    api.showFuture = showFuture
     api.contextExpanded = expandedContext
     api.shade()
-  }, [model, identity, snapshot?.chart_context?.reconstructed_context])
+  }, [model, identity, showFuture, snapshot?.chart_context?.reconstructed_context])
 
   useEffect(() => { apiRef.current?.rsi.applyOptions({ visible: showRaw }) }, [showRaw, identity])
 
@@ -274,11 +274,13 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     }))
   }, [priceLevels, identity, hasRows])
 
-  useEffect(() => {
-    const api = apiRef.current
-    if (!api || !selected) return
+  const markerDisplay = useMemo(() => {
+    if (!selected) return chartMarkerDisplay([])
     const first = model.rows[model.startIndex]
-    const markers = tradeTimeline ? tradeTimelineMarkers(snapshot, model.rows) : first ? [{ time: first.time, position: 'belowBar', shape: 'circle', color: colors.ma, text: `${period} start` }] : []
+    const markers = tradeTimeline ? tradeTimelineMarkers(snapshot, model.rows) : []
+    if (period === 'Range' && first) {
+      markers.push({ time: first.time, position: 'belowBar', shape: 'circle', color: colors.ma, text: 'Range start' })
+    }
     if (rangeStart != null && rangeStart !== selected.time) {
       markers.push({ time: rangeStart, position: 'aboveBar', shape: 'arrowDown', color: colors.ema, text: 'Range start' })
     }
@@ -288,20 +290,31 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       color: colors.ema, text: compactMarkers ? 'Entry' : `Entry ${chartTick(entryAt, 3)}` })
     if (exitOpen != null) markers.push({ time: exitOpen, position: 'aboveBar', shape: 'arrowDown',
       color: '#d89a37', text: 'Exit' })
-    if (!tradeTimeline && formingRow) markers.push({time:formingRow.time,position:'aboveBar',shape:'circle',color:'#d8a64b',text:compactMarkers ? '' : 'Forming'})
-    for (const time of calendarMarkers.keys()) {
-      markers.push({time, position:'belowBar', shape:'circle', color:colors.event, size:0.7})
-    }
-    const zoneMarkers = combined?.markers ?? zoneChartMarkers(zoneOverlay, model.rows, showZoneCloses, showZonePatterns)
-    markers.push(...zoneMarkers)
-    api.markers.setMarkers(markers.sort((a, b) => a.time - b.time))
+    if (!tradeTimeline && formingRow) markers.push(formingMarker(formingRow.time))
+    const eventMarkers = Array.from(calendarMarkers, ([time, events]) => ({
+      time, position: 'paneBottom', shape: 'circle', color: colors.event,
+      text: events.map(event => `${event.currency} · ${event.title}`).join(' / '),
+    }))
+    // All zones already lists every event and zone name in the scrollable readout.
+    const zoneMarkers = combined
+      ? combined.markers.map(marker => ({ ...marker, text: '' }))
+      : zoneChartMarkers(zoneOverlay, model.rows, showZoneCloses, showZonePatterns)
+    return chartMarkerDisplay([...markers, ...eventMarkers, ...zoneMarkers])
+  }, [selected, rangeStart, model, period, zoneOverlay, combined, showZoneCloses, showZonePatterns, tradeTimeline, snapshot, formingRow, entryOpen, entryAt, exitOpen, compactMarkers, calendarMarkers])
+  const activeLabels = markerDisplay.labels.get(markerTime)
+
+  useEffect(() => {
+    const api = apiRef.current
+    if (!api || !selected) return
+    api.markers.setMarkers(markerDisplay.symbols)
+    api.markerRows.setMarkers(markerDisplay.bottom)
     const range = api.chart.timeScale().getVisibleLogicalRange()
     if (api.lastSelection !== selected.time && range && (selectedIndex < range.from || selectedIndex > range.to)) {
       const span = range.to - range.from
       api.chart.timeScale().setVisibleLogicalRange({ from: selectedIndex - span / 2, to: selectedIndex + span / 2 })
     }
     api.lastSelection = selected.time
-  }, [selected, selectedIndex, rangeStart, model, identity, period, zoneOverlay, combined, showZoneCloses, showZonePatterns, tradeTimeline, snapshot, formingRow, entryOpen, entryAt, exitOpen, compactMarkers, calendarMarkers])
+  }, [selected, selectedIndex, identity, markerDisplay])
 
   useEffect(() => {
     const api = apiRef.current
@@ -352,9 +365,13 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
 
   const chartControls = (
     <div className="mc-toolbar" role="group" aria-label="Chart view">
-      {!entryChart && <button type="button" onClick={focusPeriod} disabled={model.startIndex >= model.rows.length}>{tradeTimeline ? 'Focus trade' : `${period} only`}</button>}
+      {futureCandles && <button type="button" onClick={() => {
+        setHovered(null)
+        futureCandles.toggle()
+      }}>{showFuture ? 'Hide future candles' : 'Show future candles'}</button>}
+      {!entryChart && !frozen && <button type="button" onClick={focusPeriod} disabled={model.startIndex >= model.rows.length}>{tradeTimeline ? 'Focus trade' : `${period} only`}</button>}
       {(zoneOverlay?.history?.coverage_start || historyBands.length > 0) && <button type="button" onClick={focusZone}>Zone window</button>}
-      <button type="button" onClick={() => apiRef.current?.chart.timeScale().fitContent()}>All history</button>
+      <button type="button" onClick={() => restoreDefaultView(apiRef.current?.chart, model.rows.length)}>Default view</button>
       <span className="mc-zoom">
         <button type="button" aria-label="Zoom in" onClick={() => zoom(0.7)}>+</button>
         <button type="button" aria-label="Zoom out" onClick={() => zoom(zoomOutStep)}>−</button>
@@ -364,9 +381,9 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   const candleDetails = (
     <>
       <p className="mc-readout">{inspected && <>{candleLabel(inspected.candle)}{(tradeTimeline || inspected.candle.complete === false || inspected.candle.timeline_phase === 'after_review') && ` · ${timelineCandleState(inspected.candle)}`} · {inspected.candle.complete === false ? 'Latest' : 'Close'} <b>{chartNumber(inspected.candle.close)}</b> · {model.hasRsiMa ? 'RSI MA' : 'RSI14'} <b>{chartNumber(inspected.candle.indicators?.[model.hasRsiMa ? 'rsi14_sma14' : 'rsi14'], 2)}</b> · Momentum <b>{chartNumber(inspected.candle.indicators?.squeeze?.momentum)}</b></>}</p>
-      {formingRow && <p className="mc-forming-note"><strong>◐ Forming H4</strong> · provisional prices and indicators · no strategy points{formingAsOf && ` · updated ${chartStamp(Date.parse(formingAsOf)/1000)}`}{frozen && ' · live context outside the captured assessment'}</p>}
+      {formingRow && <p className="mc-forming-note"><strong><span aria-hidden="true" style={{ color: formingColor }}>○</span> Forming H4</strong> · provisional prices and indicators · no strategy points{formingAsOf && ` · updated ${chartStamp(Date.parse(formingAsOf)/1000)}`}{frozen && ' · live context outside the captured assessment'}</p>}
       {combined && <div className="mc-zone-readout" role="region" aria-label="Zone events for this candle" tabIndex={0}>
-        {combined.byTime.get(inspected?.time)?.map((event, i) => <span key={i}>{event}</span>) ??
+        {combined.byTime.get(markerTime)?.map((event, i) => <span key={i}>{event}</span>) ??
           (combined.byTime.size ? 'Hover over or select a marked candle to see all its zone events.' : 'No saved zone events in this chart window.')}
       </div>}
     </>
@@ -374,6 +391,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   return <section className={`market-chart${drawing ? ' mc-drawing' : ''}`} aria-labelledby={`${id}-heading`}>
     <header className="mc-header"><div><h3 id={`${id}-heading`}>{tradeTimeline ? 'Trade market chart' : 'Market chart'}</h3>
       <p>EUR/USD · H4 · New York time</p></div>
+      {headerAction}
       {!controlsAbovePlot && chartControls}
     </header>
     <div className="mc-legend"><span style={{ '--series-color': colors.ema }}>EMA20</span><span style={{ '--series-color': colors.sma }}>SMA190</span>
@@ -395,7 +413,10 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     <div className="mc-plot-wrap">
       <div ref={hostRef} className="mc-plot" aria-label="Interactive price, RSI and momentum chart. Use the candle selector below for keyboard access." />
       <div ref={shadeRef} className="mc-period-shade" aria-hidden="true" />
-      <div className="mc-pane-label mc-price-label">PRICE · EMA20 / SMA190</div>
+      {activeLabels ? <div className="mc-pane-label mc-marker-labels">
+        {activeLabels.map(({ color, text }, index) =>
+          <span key={index} style={{ '--marker-color': color }}>{text}</span>)}
+      </div> : <div className="mc-pane-label mc-price-label">PRICE · EMA20 / SMA190</div>}
       <div className="mc-pane-label mc-rsi-label">{model.hasRsiMa ? 'RSI · SMA14 SMOOTHING' : 'RSI14'}</div>
       <div className="mc-pane-label mc-momentum-label">SQUEEZE MOMENTUM</div>
     </div>
@@ -404,8 +425,9 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       <label><input type="checkbox" checked={showRaw} disabled={!model.hasRsiMa || model.rsiSource === 'RSI14'} onChange={event => setRawRsi(event.target.checked)} /> Show raw RSI14</label>
       <span>{model.guides.length ? `${model.rsiSource} levels · ${[...model.guides].sort((a,b) => a.value-b.value).map(guide => `${guide.value} ${guide.label.toLowerCase()}`).join(' · ')}` : 'RSI shown as market context'}</span>
     </div>
-    {!entryChart && <><p className="mc-help">Click or tap a candle to select it. Drag sideways to explore; pinch or use + / − to zoom. The purple band marks {tradeTimeline ? 'candles overlapping the trade' : snapshot.setupScores ? 'the captured session' : 'the reviewed candles'}.</p>
+    {!entryChart && <><p className="mc-help">Hover over a candle to see its marker labels. Click or tap to select it. Drag sideways to explore and pinch or use + / − to zoom. The purple band marks {tradeTimeline ? 'candles overlapping the trade' : snapshot.setupScores ? 'the captured session' : 'the reviewed candles'}.</p>
     <p className="mc-help">{model.historyCount} earlier candles {snapshot.setupScores ? 'in the full setup score' : 'for context'} · {model.reviewedCount} {tradeTimeline ? 'trade candles' : 'reviewed candles'}.{model.followingCount > 0 && ` ${model.followingCount} candles after ${tradeTimeline ? 'exit' : 'review'}.`}
+      {showFuture === false && ' Future candles hidden. The chart ends at the last completed H4 at capture.'}
       {partial && (frozen ? ` ${6 - model.reviewedCount} pending at capture; this saved snapshot stays fixed.`
         : ` ${6 - model.reviewedCount} pending; the chart updates after completed-candle refreshes.`)}
       {!snapshot.chart_context && ' This older snapshot has limited saved history.'}</p></>}

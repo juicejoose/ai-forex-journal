@@ -4,11 +4,13 @@ import { MarketReviewContent } from './MarketReview.jsx'
 import useChartContext from './useChartContext.js'
 import JournalView from './JournalView.jsx'
 import { journalEditsSaved } from './journalNames.js'
+import { formingColor } from './marketChartData.js'
 import { formatDay } from './journalCalendar.js'
 import { validTodayEvidence, summaryIsBehind } from './todaySession.js'
 import useTodayView from './useTodayView.js'
 import './TodayPage.css'
 
+const formingSymbol = <span aria-hidden="true" style={{ color: formingColor }}>○</span>
 const stamp = value => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(value))
 const clock = value => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(value))
 async function responseData(response, fallback) {
@@ -89,13 +91,13 @@ export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, o
         {view.market_state === 'weekend_closed' && <p className="today-notice">Weekend closure · Showing the latest Friday session. The next scheduled opening is {stamp(view.next_open)}.</p>}
         <ol className="today-slots" aria-label="Six session candles">{view.slots.map(slot => <li key={slot.candle_id} className={`today-slot today-${slot.status}`}
           aria-label={`${slot.candle_id} · ${clock(slot.open_time)} – ${clock(slot.close_time)} · ${slot.status === 'completed' ? 'Completed' : slot.status === 'forming' ? 'Forming, score pending' : 'Upcoming, pending'}`}>
-          <span aria-hidden="true">{slot.status === 'completed' ? '✓' : slot.status === 'forming' ? '◐' : '·'}</span><strong aria-hidden="true">{slot.candle_id}</strong>
+          <span aria-hidden="true">{slot.status === 'completed' ? '✓' : slot.status === 'forming' ? formingSymbol : '·'}</span><strong aria-hidden="true">{slot.candle_id}</strong>
         </li>)}</ol>
         <details className="today-details">
           <summary>Session details <span>Updated {clock(view.as_of)} · Every minute</span></summary>
           <div>
             <p>{stamp(view.session.start)} → {stamp(view.session.end)}</p>
-            <p>New York session · 5 PM to 5 PM. ✓ Completed · ◐ Forming · · Upcoming. Pending candles have no score.</p>
+            <p>New York session · 5 PM to 5 PM. ✓ Completed · {formingSymbol} Forming · · Upcoming. Pending candles have no score.</p>
             <ol className="today-slot-times">{view.slots.map(slot => <li key={slot.candle_id}>
               <strong>{slot.candle_id}</strong><span>{clock(slot.open_time)} – {clock(slot.close_time)}</span>
               <span>{slot.status === 'completed' ? 'Completed' : slot.status === 'forming' ? 'Forming · score pending' : 'Upcoming · pending'}</span>
