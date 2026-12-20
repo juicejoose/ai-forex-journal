@@ -35,7 +35,7 @@ def session_context(now):
     return label, start, end, count, closed, next_open
 
 
-def build_today_view(now, *, include_source=False):
+def build_today_view(now, *, include_source=False, source_history=md.WARMUP_COUNT):
     label, start, end, count, closed, next_open = session_context(now)
     slots = []
     for index in range(6):
@@ -53,14 +53,14 @@ def build_today_view(now, *, include_source=False):
         view["chart_rule_set"] = rule_set_definition()
         return view
     cutoff = min(now, end)
-    raw = md._fetch_candles(cutoff)
+    raw = md._fetch_candles(cutoff, count=source_history + 50)
     candles = md._parse_candles(raw, cutoff)
     selected = [c for c in candles if start <= c.open_time < end]
     expected = [start + i * md.CANDLE_DURATION for i in range(count)]
     if [c.open_time for c in selected] != expected:
         raise md.MarketDataError("A candle that should have closed is not available yet. Data may be delayed or trading may have closed early. Retry shortly; future candles are not substituted.", 503)
-    warmup = [c for c in candles if c.close_time <= start][-md.WARMUP_COUNT:]
-    if len(warmup) != md.WARMUP_COUNT:
+    warmup = [c for c in candles if c.close_time <= start][-source_history:]
+    if len(warmup) < md.WARMUP_COUNT:
         raise md.MarketDataError("Not enough earlier candles are available for today's indicators.", 503)
     snapshot = md._build_snapshot(label, start, end, selected, warmup, datetime.now(md.UTC), include_source=include_source)
     snapshot.update(analysis_kind="intraday", as_of=now.isoformat(), data_through=selected[-1].close_time.isoformat())

@@ -39,6 +39,7 @@ class HostedTests(unittest.TestCase):
                                  ("POST", "/api/journal/month/id/stop"), ("POST", "/api/journals/1/summary"),
                                  ("POST", "/api/journal/generate"), ("DELETE", "/api/journals/1"),
                                  ("DELETE", "/api/setup-snapshots/00000000-0000-0000-0000-000000000000"),
+                                 ("GET", "/api/setup-snapshots/00000000-0000-0000-0000-000000000000/full-score"),
                                  ("POST", "/api/setup-previews"), ("GET", "/api/setup-snapshots"), ("POST", "/api/setup-snapshots"),
                                  ("POST", "/api/setup-snapshots/00000000-0000-0000-0000-000000000000/evaluate")]:
                 with self.subTest(path=path):

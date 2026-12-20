@@ -27,7 +27,7 @@ function NetChangeCell({ score, previous }) {
   return <td className={tone}>{signedScore(change)}</td>
 }
 
-export default function TradeCandleScoreTable({ label, caption, candles, average, entryScore }) {
+export default function TradeCandleScoreTable({ label, caption, candles, average, averageLabel = 'Session average', entryScore }) {
   const baseline = entryScore?.covers_latest_scheduled_close ? entryScore.candle : null
   return <div className="trade-score-table" tabIndex={0} role="region" aria-label={label}>
     <table>
@@ -41,7 +41,7 @@ export default function TradeCandleScoreTable({ label, caption, candles, average
         <PointCells score={row} />
         {entryScore && <NetChangeCell score={row} previous={index === 0 ? baseline : candles[index - 1]} />}
       </tr>)}</tbody>
-      {average && <tfoot><tr><th scope="row">Session average</th><PointCells score={average} /></tr></tfoot>}
+      {average && <tfoot><tr><th scope="row">{averageLabel}</th><PointCells score={average} /></tr></tfoot>}
     </table>
   </div>
 }

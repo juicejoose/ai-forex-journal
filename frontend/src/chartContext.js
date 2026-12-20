@@ -34,7 +34,7 @@ export function withChartContext(snapshot, context) {
   // Keep saved price/indicator pairs together. Raw legacy context without
   // indicators uses the newly calculated display row, never mixed price sources.
   const originals = new Map(saved.map(row => [chartTime(row.open_time), row]))
-  const history = (context?.preceding ?? saved).slice(-CONTEXT_CANDLES).map(row => {
+  const history = snapshot.setupScores ? saved : (context?.preceding ?? saved).slice(-CONTEXT_CANDLES).map(row => {
     const original = originals.get(chartTime(row.open_time))
     return original?.indicators && original.close_time === row.close_time ? original : row
   })

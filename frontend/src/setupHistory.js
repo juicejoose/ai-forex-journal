@@ -1,8 +1,13 @@
 import { chartTime } from './marketChartData.js'
 import { patternMarkers } from './setupPatterns.js'
 
-export function setupChartSnapshot(snapshot, extend = false) {
+export function setupChartSnapshot(snapshot, extend = false, fullScore = snapshot?.full_setup_score) {
   const market = snapshot?.market_data
+  if (market && fullScore) {
+    // Pair scores with the same frozen H4 prices used by Python, including legacy reconstructions.
+    const candles = fullScore.preceding ?? market.chart_context.candles
+    return { ...market, setupScores: fullScore.candles, chart_context: { ...market.chart_context, candles } }
+  }
   if (!market || (!extend && !snapshot.zones?.some(zone => zone.history?.origin_at))) return market
   const first = chartTime(market.candles?.[0]?.open_time)
   const cutoff = chartTime(snapshot.cutoff_at)

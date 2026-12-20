@@ -1,13 +1,14 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { API } from './api.js'
-import SetupReview from './SetupReview.jsx'
 import { setupRequest, setupEditForm, setupEditRequest, setupTime, setupZoneOrigin, previewRequest, setupPageOffset, clearCopiedEntry } from './setupEvaluation.js'
 import ZoneCard, { ZoneRow } from './ZoneCard.jsx'
 import SetupChartEditor from './SetupChartEditor.jsx'
+import { assessmentRequest } from './setupRange.js'
 import { TradePlanFields } from './SetupTradePlan.jsx'
 import DeleteSetupDialog from './DeleteSetupDialog.jsx'
 import './SetupEvaluator.css'
 
+const SetupReview = lazy(() => import('./SetupReview.jsx'))
 const SetupZonePicker = lazy(() => import('./SetupZonePicker.jsx'))
 
 const freshForm = () => ({ title: '', direction: 'long', mode: 'live', asOf: '', includeQuote: true, zones: [], observations: '',
@@ -257,13 +258,13 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
     } catch (err) { setDeleteError(err.message) }
     finally { setBusy('') }
   }
-  async function evaluate() {
-    if (busy || !record) return
+  async function evaluate(rangeStart, reconstructionKey) {
+    if (busy || !record || !rangeStart) return
     setError('')
     setBusy('Generating an assessment from this saved snapshot…')
-    aiRequest.current ??= crypto.randomUUID()
+    aiRequest.current = assessmentRequest(aiRequest.current, rangeStart, reconstructionKey)
     try {
-      const attempt = await request(`/setup-snapshots/${record.id}/evaluate`, { request_id: aiRequest.current })
+      const attempt = await request(`/setup-snapshots/${record.id}/evaluate`, aiRequest.current)
       setRecord(current => ({ ...current, evaluations: [attempt, ...current.evaluations.filter(item => item.id !== attempt.id)] }))
       // A network retry reuses the request ID. A completed/failed attempt permits a deliberate new review.
       if (attempt.status !== 'pending') aiRequest.current = null
@@ -379,9 +380,13 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
           </div>
         </fieldset>
       </form>}
-      {!creating && record && <SetupReview key={record.id} record={record} active={active} resultRef={resultRef}
-        disabled={fieldsDisabled} onRecordTrade={onRecordTrade} onDelete={askDelete} onEdit={editSetup} onOpenVersion={openRecord} onEvaluate={evaluate}
-        onCheckStatus={() => openRecord(record.id, { keepHistoryOpen: true })} />}
+      {!creating && record && <div key={record.id} className="se-results" ref={resultRef} tabIndex={-1}>
+        <Suspense fallback={<p role="status">Loading setup review…</p>}>
+          <SetupReview record={record} active={active} disabled={fieldsDisabled} onRecordTrade={onRecordTrade}
+            onDelete={askDelete} onEdit={editSetup} onOpenVersion={openRecord} onEvaluate={evaluate}
+            onCheckStatus={() => openRecord(record.id, { keepHistoryOpen: true })} />
+        </Suspense>
+      </div>}
     </div>
     {creating && reusingZones && <Suspense fallback={<p role="status">Loading zone picker…</p>}>
       <SetupZonePicker existing={form.zones} editingId={editing ? record.id : null}

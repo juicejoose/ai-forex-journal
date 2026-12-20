@@ -39,10 +39,14 @@ export function buildChartData(snapshot, evaluation, guideRuleSet) {
     : Array.isArray(snapshot.previous_candles) ? snapshot.previous_candles
       : snapshot.previous_candle ? [snapshot.previous_candle] : []
   const scores = new Map((timeline ? [] : evaluation?.candles ?? []).map(score => [chartTime(score.open_time), score]))
+  const setupScores = new Map((snapshot.setupScores ?? []).map(score => [chartTime(score.open_time), score]))
   const byTime = new Map()
   for (const candle of history) {
     if (validCandle(candle) && chartTime(candle.close_time) <= first) {
-      byTime.set(chartTime(candle.open_time), { time: chartTime(candle.open_time), candle, analyzed: false })
+      const time = chartTime(candle.open_time)
+      const score = setupScores.get(time)
+      byTime.set(time, { time, candle, analyzed: false,
+        score: chartTime(score?.close_time) === chartTime(candle.close_time) ? score : undefined })
     }
   }
   for (const candle of candles) {

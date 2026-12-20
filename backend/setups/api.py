@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 import json
 import logging
@@ -12,7 +13,7 @@ from market.data import MarketDataError
 from setups.models import SetupInput, SetupEvaluateInput, SetupPreviewInput, SetupEditInput
 from setups.evidence import build_setup_snapshot, capture_preview, revise_snapshot
 from setups import storage as db
-from setups import ai
+from setups import ai, scores
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +43,7 @@ def setup_router(get_client):
             existing = db.find_preview_request(entry.request_id, request)
             if existing:
                 return existing
-            snapshot = build_setup_snapshot(SetupInput(**entry.model_dump(), direction="long"))
+            snapshot = build_setup_snapshot(SetupInput(**entry.model_dump(), direction="long"), include_full_score=True)
             return db.store_preview(entry.request_id, request, snapshot)
         except db.SetupConflict as exc:
             raise HTTPException(409, str(exc)) from None
@@ -51,9 +52,28 @@ def setup_router(get_client):
         except InvalidJournalEvidence:
             raise HTTPException(502, "The chart market evidence could not be validated.") from None
 
+    def review(record, evaluations):
+        # Derived review data stays outside the immutable snapshot and AI evidence.
+        snapshot = record["snapshot"]
+        window = snapshot.get("full_setup_score") or snapshot["rule_evaluation"]
+        return {**record, "evaluations": evaluations, "range_scores": scores.range_scores(window["candles"])}
+
     @router.get("/setup-snapshots/{snapshot_id}")
     def get_snapshot(snapshot_id: UUID):
-        return {**read(snapshot_id), "evaluations": db.list_evaluations(snapshot_id)}
+        return review(read(snapshot_id), db.list_evaluations(snapshot_id))
+
+    @router.get("/setup-snapshots/{snapshot_id}/full-score")
+    def get_full_score(snapshot_id: UUID):
+        """Read frozen results or reconstruct an older setup without changing it."""
+        snapshot = read(snapshot_id)["snapshot"]
+        if "full_setup_score" in snapshot:
+            return snapshot["full_setup_score"]
+        try:
+            result, preceding = scores.calculate(snapshot)
+            return {**result, "preceding": preceding, "range_scores": scores.range_scores(result["candles"]),
+                    "reconstruction_key": scores.reconstruction_key(result)}
+        except MarketDataError as exc:
+            raise HTTPException(exc.status_code, str(exc)) from None
 
     @router.get("/setup-snapshots/{snapshot_id}/chart-context")
     def get_edit_context(snapshot_id: UUID):
@@ -77,9 +97,12 @@ def setup_router(get_client):
             existing = db.find_snapshot_request(entry.request_id, request)
             if existing:
                 return get_snapshot(existing["id"])
-            snapshot = capture_preview(entry, db.fetch_preview(entry.preview_id)) if entry.preview_id else build_setup_snapshot(entry)
+            if entry.preview_id:
+                snapshot = capture_preview(entry, db.fetch_preview(entry.preview_id))
+            else:
+                snapshot = build_setup_snapshot(entry, include_full_score=True)
             snapshot["catalog"] = ai.build_catalog(snapshot)
-            return {**db.store_snapshot(entry.request_id, request, snapshot), "evaluations": []}
+            return review(db.store_snapshot(entry.request_id, request, snapshot), [])
         except db.SetupConflict as exc:
             raise HTTPException(409, str(exc)) from None
         except MarketDataError as exc:
@@ -130,7 +153,20 @@ def setup_router(get_client):
         record = read(snapshot_id)
         model = os.getenv("OPENAI_MODEL", "gpt-6.1-sol")
         try:
-            attempt, created = db.begin_evaluation(snapshot_id, entry.request_id, model, ai.PROMPT_VERSION)
+            context = db.previous_score_context(snapshot_id, entry.request_id) if entry.reconstruction_key else None
+            if context is not None:
+                start = entry.range_start or datetime.fromisoformat(context["latest"]["start"])
+                if (context.get("reconstruction_key") != entry.reconstruction_key
+                        or datetime.fromisoformat(context["custom"]["start"]) != start):
+                    raise db.SetupConflict("This AI request ID belongs to a different score range.")
+            else:
+                context = scores.assessment_context(record["snapshot"], entry.range_start, entry.reconstruction_key)
+                context["facts"] = ai.score_facts(context)
+                if entry.reconstruction_key:
+                    context["reconstruction_key"] = entry.reconstruction_key
+            attempt, created = db.begin_evaluation(snapshot_id, entry.request_id, model, ai.PROMPT_VERSION, context)
+        except MarketDataError as exc:
+            raise HTTPException(exc.status_code, str(exc)) from None
         except db.SetupConflict as exc:
             raise HTTPException(409, str(exc)) from None
         except db.SetupNotFound as exc:
@@ -139,13 +175,14 @@ def setup_router(get_client):
             return attempt
         response = None
         try:
+            evidence = ai.assessment_snapshot(record["snapshot"], attempt["score_context"])
             response = get_client().responses.create(model=model, instructions=ai.INSTRUCTIONS,
-                input=json.dumps(ai.ai_input(record["snapshot"]), allow_nan=False),
+                input=json.dumps(ai.ai_input(evidence), allow_nan=False),
                 text={"format": ai.response_format()}, reasoning={"effort": "medium"},
                 max_output_tokens=6000, service_tier="default", store=False)
             if response.status != "completed":
                 raise InvalidJournalEvidence("The AI response was incomplete.")
-            result = ai.parse_assessment(response.output_text, record["snapshot"])
+            result = ai.parse_assessment(response.output_text, evidence)
         except APIError:
             return finish(attempt["id"], error="The AI request failed. Your snapshot is saved; retry when the connection or API access is available.")
         except InvalidJournalEvidence:

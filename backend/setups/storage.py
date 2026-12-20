@@ -89,6 +89,14 @@ def init_setup_db():
                 UNIQUE(root_id, version))""")
             connection.execute("INSERT INTO setup_schema_migrations VALUES (4, ?)", (datetime.now(timezone.utc).isoformat(),))
 
+        if not connection.execute("SELECT 1 FROM setup_schema_migrations WHERE version=5").fetchone():
+            # Older assessments have no recorded selection. Never infer it from today's UI.
+            connection.execute("ALTER TABLE setup_evaluations ADD COLUMN score_context_json TEXT")
+            connection.execute("""CREATE TRIGGER setup_evaluation_scores_fixed
+                BEFORE UPDATE OF score_context_json ON setup_evaluations
+                BEGIN SELECT RAISE(ABORT, 'Assessment score evidence is immutable'); END""")
+            connection.execute("INSERT INTO setup_schema_migrations VALUES (5, ?)", (datetime.now(timezone.utc).isoformat(),))
+
 
 def _versions(connection, identifier):
     rows = connection.execute("""SELECT s.id, s.created_at, v.version
@@ -221,6 +229,8 @@ def _evaluation(row):
     if row is None:
         return None
     result = dict(row)
+    context = result.pop("score_context_json")
+    result["score_context"] = json.loads(context) if context else None
     raw = result.pop("result_json")
     result["result"] = json.loads(raw) if raw else None
     return result
@@ -232,7 +242,16 @@ def list_evaluations(snapshot_id):
     return [_evaluation(row) for row in rows]
 
 
-def begin_evaluation(snapshot_id, request_id, model, prompt_version):
+def previous_score_context(snapshot_id, request_id):
+    """A retry of a reconstructed assessment must not depend on a new OANDA read."""
+    with db.get_connection() as connection:
+        row = connection.execute("""SELECT score_context_json FROM setup_evaluations
+            WHERE snapshot_id=? AND request_id=?""", (str(snapshot_id), str(request_id))).fetchone()
+    return json.loads(row[0]) if row and row[0] else None
+
+
+def begin_evaluation(snapshot_id, request_id, model, prompt_version, score_context=None):
+    context = canonical(score_context) if score_context else None
     now = datetime.now(timezone.utc)
     with db.get_connection(write=True) as connection:
         # Serialize against deletion before reserving an AI attempt.
@@ -247,13 +266,16 @@ def begin_evaluation(snapshot_id, request_id, model, prompt_version):
         if row:
             if row["snapshot_id"] != str(snapshot_id):
                 raise SetupConflict("This AI request ID belongs to a different snapshot.")
+            if row["score_context_json"] is not None and row["score_context_json"] != context:
+                raise SetupConflict("This AI request ID belongs to different score evidence. Start another assessment.")
             return _evaluation(row), False
         if connection.execute("SELECT 1 FROM setup_evaluations WHERE snapshot_id=? AND status='pending'", (str(snapshot_id),)).fetchone():
             raise SetupConflict("An assessment for this snapshot is already running. Reopen it shortly.")
         identifier = str(uuid4())
         connection.execute("""INSERT INTO setup_evaluations
-            (id,snapshot_id,request_id,status,created_at,requested_model,prompt_version,schema_version)
-            VALUES (?,?,?,'pending',?,?,?,1)""", (identifier,str(snapshot_id),str(request_id),now.isoformat(),model,prompt_version))
+            (id,snapshot_id,request_id,status,created_at,requested_model,prompt_version,schema_version,score_context_json)
+            VALUES (?,?,?,'pending',?,?,?,?,?)""", (identifier, str(snapshot_id), str(request_id), now.isoformat(),
+            model, prompt_version, 2 if context else 1, context))
         return _evaluation(connection.execute("SELECT * FROM setup_evaluations WHERE id=?", (identifier,)).fetchone()), True
 
 
