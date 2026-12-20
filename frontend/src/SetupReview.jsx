@@ -51,10 +51,12 @@ function AssessmentScores({ context, priorSession }) {
   </details>
 }
 
-function AssessmentCard({ snapshot, rangeStart, action, busy, error, children }) {
+function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, help, children }) {
   const dialog = useRef(null)
   const trigger = useRef(null)
   const [expanded, setExpanded] = useState(false)
+  const result = completed[0]?.result
+  const assessmentProps = { catalog: snapshot.catalog, priorSession: snapshot.prior_session_context }
   function expand() {
     setExpanded(true)
     dialog.current.showModal()
@@ -66,15 +68,17 @@ function AssessmentCard({ snapshot, rangeStart, action, busy, error, children })
     trigger.current?.focus({ preventScroll: true })
   }
   return <section className="se-card se-ai" aria-label="AI setup assessment">
-    <div className="se-row">
-      <div className="se-row se-ai-title">
-        <h3>AI setup assessment</h3>
-        <button type="button" ref={trigger} aria-haspopup="dialog" aria-label="Expand AI setup assessment"
-          onClick={expand}>Expand <span aria-hidden="true">↗</span></button>
-      </div>
-      {action}
+    <div className="se-row se-ai-title">
+      <h3>AI setup assessment</h3>
+      <button type="button" ref={trigger} aria-haspopup="dialog" aria-label="Expand AI setup assessment"
+        onClick={expand}>Expand <span aria-hidden="true">↗</span></button>
     </div>
+    {result ? <div className="se-ai-preview">
+      <strong className={`se-verdict se-${result.assessment}`}>{labels[result.assessment]}</strong>
+      <p>{result.explanation}</p>
+    </div> : help}
     {children}
+    {action}
     <dialog ref={dialog} className="coach-dialog se-ai-dialog" aria-label="AI setup assessment" onClose={handleClose}>
       <header className="se-row">
         <h3>AI setup assessment</h3>
@@ -91,7 +95,12 @@ function AssessmentCard({ snapshot, rangeStart, action, busy, error, children })
         </div>
         {busy && <p className="se-notice" role="status">{busy}</p>}
         {error && <p className="se-error" role="alert">{error}</p>}
+        {help}
         {children}
+        {result && <section className="se-ai-reviews" aria-label="Saved AI assessments">
+          <Assessment key={completed[0].id} attempt={completed[0]} {...assessmentProps} />
+          {completed.length > 1 && <details><summary>Earlier assessments ({completed.length - 1})</summary>{completed.slice(1).map(item => <Assessment key={item.id} attempt={item} {...assessmentProps} />)}</details>}
+        </section>}
       </div>}
     </dialog>
   </section>
@@ -264,7 +273,6 @@ export default function SetupReview({ record, active, disabled, busy, error, onR
   const loadingScores = !full.data && !full.error
   const lastRange = completed[0]?.score_context?.custom
   const changedRange = lastRange && range && lastRange.start !== range.start
-  const assessmentProps = { catalog: snapshot.catalog, priorSession: snapshot.prior_session_context }
   function changeOrigin(time) {
     setOrigin(time)
     setRangeMode('edit')
@@ -314,28 +322,24 @@ export default function SetupReview({ record, active, disabled, busy, error, onR
       </div>}
       {selectedZone && <ZoneHistoryCard {...zoneHistory} />}
       <TradeEventCard calendar={calendar} />
-      <AssessmentCard snapshot={snapshot} rangeStart={range?.start} busy={busy} error={error}
+      <AssessmentCard snapshot={snapshot} rangeStart={range?.start} busy={busy} error={error} completed={completed}
         action={!archived && <button type="button" className="se-primary" disabled={disabled || loadingScores || !range}
           onClick={() => onEvaluate(range.start, full.data?.reconstruction_key)}>
           {latest ? 'Request another assessment' : 'Generate AI assessment'}
-        </button>}>
-        <p className="se-help">{archived
+        </button>}
+        help={!full.error || archived ? <p className="se-help">{archived
           ? latest ? 'Assessments for this earlier version.' : 'No assessment was requested for this version.'
           : loadingScores ? 'Loading score history…'
-          : full.error ? 'Full setup unavailable. Only saved session candles can be assessed.'
           : snapshot.zones?.some(zone => zone.origin_at && zone.patterns)
             ? 'Compares zone reactions before and within your custom range, using saved scores and events at capture.'
-            : 'Reviews all four score windows, setup evidence and available events at the cutoff.'}</p>
+            : 'Reviews all four score windows, setup evidence and available events at the cutoff.'}</p> : null}>
+        {!archived && full.error && <p className="se-help">Full setup unavailable. Only saved session candles can be assessed.</p>}
         {changedRange && !loadingScores && <p className="se-range-notice" role="status">
-          The latest assessment used a different start · {rangeLabel(lastRange.start)} ET.
+          Reviewed from {rangeLabel(lastRange.start)} ET{' '}
           {summaries[lastRange.start] && <button type="button" onClick={() => changeOrigin(lastRange.start)}>Use saved start</button>}
         </p>}
         {latest?.status === 'failed' && <p className="se-error" role="alert">{latest.error_message}</p>}
         {latest?.status === 'pending' && <p className="se-notice">An assessment is pending. <button type="button" disabled={disabled} onClick={onCheckStatus}>Check status</button> If interrupted, a new attempt is available after five minutes.</p>}
-        {completed.length > 0 && <div className="se-ai-reviews" role="region" aria-label="Saved AI assessments" tabIndex={0}>
-          <Assessment key={completed[0].id} attempt={completed[0]} {...assessmentProps} />
-          {completed.length > 1 && <details><summary>Earlier assessments ({completed.length - 1})</summary>{completed.slice(1).map(item => <Assessment key={item.id} attempt={item} {...assessmentProps} />)}</details>}
-        </div>}
       </AssessmentCard>
     </div>
     {range && rangeMode !== 'closed' && <SetupRangeControls range={range} candles={candles} onChange={changeOrigin}
