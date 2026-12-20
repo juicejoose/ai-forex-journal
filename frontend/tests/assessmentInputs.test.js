@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { assessmentInputs, independentEvidence } from '../src/assessmentInputs.js'
+import { assessmentInputs, independentEvidence, overallEvidence } from '../src/assessmentInputs.js'
 
 const rules = { factors: [{ id: 'rsi_extreme', source: 'rsi14_sma14' }, { id: 'momentum', slowdown: {} }] }
 const describe = (review, snapshot) => assessmentInputs(review, snapshot).flat().join(' ')
@@ -72,5 +72,53 @@ test('older, failed and incomplete reviews cannot display a new opinion without 
     { perspective: { explanation: 'Unverified', fact_ids: ['F1', 'F2'] } }]) {
     const review = { result: { independent_review: { ...independent, ...change } } }
     assert.equal(independentEvidence(review, snapshot), null)
+  }
+})
+
+test('the guide compares the three methods and limits a legacy guide to its saved methods', () => {
+  const result = { independent_review: { ...independent, market_read: 'A broader view.' }, overall_assessment: {} }
+  const roles = (record, context) => Object.fromEntries(
+    assessmentInputs({ result: record }, context).map(([name, , cells]) => [name, cells]))
+  for (const context of [snapshot, { ...snapshot, trade: {} }]) {
+    const matrix = roles(result, context)
+    assert.deepEqual(matrix['Four factors'], ['Signal', 'Signal', 'Signal'])
+    assert.deepEqual(matrix['H4 structure'], ['—', 'Signal', 'Signal'])
+    assert.deepEqual(matrix['Daily & weekly'], ['—', 'Signal', 'Signal'])
+    assert.deepEqual(matrix['Scheduled events'], ['Timing', '—', 'Timing'])
+    assert.deepEqual(matrix.Volatility, ['—', 'Context', 'Context'])
+    assert.deepEqual(matrix['Official releases'], ['—', 'Context', 'Context'])
+    assert.deepEqual(roles({ independent_review: independent }, context)['Price action'], ['Signal', 'Signal'])
+    assert.deepEqual(roles({}, context)['Price action'], ['Signal'])
+    assert.equal(roles({}, context)['Official releases'], undefined)
+  }
+})
+
+test('overall setup evidence follows the selected assessment and keeps the primary verdict', () => {
+  const result = {
+    assessment: 'supported', independent_review: independent,
+    overall_assessment: { verdict: 'mixed', explanation: 'The latest momentum conflicts with the range.',
+      fact_ids: ['score_custom', 'F1'], context_ids: ['counterargument'] },
+  }
+  for (const text of ['First assessment', 'Changed range']) {
+    const evidence = overallEvidence({ result, score_context: { facts: [{ id: 'score_custom', text }] } }, snapshot)
+    assert.equal(evidence.label, 'Mixed evidence')
+    assert.deepEqual(evidence.cited.map(f => f.text), [text, 'Momentum is falling.'])
+    assert.equal(evidence.readings[0][1], independent.counterargument.explanation)
+    assert.equal(result.assessment, 'supported')
+  }
+  assert.equal(overallEvidence({ result }, snapshot), null)
+  assert.equal(overallEvidence({ result: { independent_review: independent } }, snapshot), null)
+})
+
+test('pending trade reviews preserve their status and cannot display missing or unknown citations', () => {
+  const trade = { ...snapshot, trade: {}, catalog: { ...snapshot.catalog, readout: { hold_closes: 0 } } }
+  const overall = { verdict: 'insufficient_evidence', explanation: 'There has been no close since entry.',
+    fact_ids: ['F1'], context_ids: ['blind_spots'] }
+  const result = { assessment: 'no_new_close', independent_review: independent, overall_assessment: overall }
+  assert.equal(overallEvidence({ result }, trade).label, 'Awaiting H4 close')
+  for (const fields of [{ fact_ids: ['missing'] }, { context_ids: ['weekly'] }, { context_ids: ['news'] },
+    { context_ids: ['invalid'] }, { explanation: '' }, { verdict: 'buy' }]) {
+    const review = { result: { ...result, overall_assessment: { ...overall, ...fields } } }
+    assert.equal(overallEvidence(review, trade), null)
   }
 })

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { assessmentInputs, independentEvidence } from './assessmentInputs.js'
+import { assessmentInputs, independentEvidence, overallEvidence } from './assessmentInputs.js'
 import { setupTime } from './setupEvaluation.js'
 import { patternLabel } from './setupPatterns.js'
 import ReviewMarketContext from './ReviewMarketContext.jsx'
@@ -68,32 +68,82 @@ export function IndependentReview({ review, snapshot }) {
   </section>
 }
 
+export function OverallAssessment({ review, snapshot, compact = false, children }) {
+  const overall = overallEvidence(review, snapshot)
+  if (!overall) return <div className="coach-overall-missing">
+    <span>Overall assessment unavailable · Check saved evidence</span>{children}
+  </div>
+  return <section className={compact ? 'coach-overall is-compact' : 'coach-overall'} aria-label="Overall AI assessment">
+    <div className="coach-overall-top">
+      <div className="coach-verdict-line">
+        {compact ? <b>Overall</b> : <h4>Overall AI assessment</h4>}
+        <span className={`coach-verdict is-${overall.verdict}`}>{overall.label}</span>
+      </div>
+      {children}
+    </div>
+    <p className={compact ? 'coach-excerpt' : undefined}>{overall.explanation}</p>
+    {!compact && <details>
+      <summary>What shaped this verdict</summary>
+      <ul>{overall.cited.map(fact => <li key={fact.id}>{fact.text}</li>)}</ul>
+      <dl className="coach-fields">{overall.readings.map(([label, value]) =>
+        <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    </details>}
+  </section>
+}
+
+function AssessmentGuide({ review, snapshot }) {
+  const primary = snapshot.trade ? 'Trade' : 'Setup'
+  const columns = [[primary, primary + ' assessment']]
+  if (review.result.independent_review) columns.push(['Market', 'Independent perspective'])
+  if (review.result.overall_assessment) columns.push(['Overall', 'Overall AI assessment'])
+  return <details className="coach-guide">
+    <summary>What the AI considers</summary>
+    <p className="coach-record-note">This table shows how each analysis can use the evidence saved at the cutoff.
+      {columns.length === 3 && ' The overall verdict weighs both analyses without adding points.'}</p>
+    <table className="coach-inputs">
+      <caption>Inputs by assessment type</caption>
+      <thead><tr><th scope="col">Input</th>{columns.map(([short, full]) =>
+        <th key={short} scope="col" aria-label={full}><span>{full}</span><span>{short}</span></th>
+      )}</tr></thead>
+      {assessmentInputs(review, snapshot).map(([topic, description, roles]) =>
+        <tbody key={topic}>
+          <tr>
+            <th scope="row">{topic}</th>
+            {roles.map((role, i) => <td key={columns[i][0]} data-role={role}>{role}</td>)}
+          </tr>
+          <tr><td colSpan={roles.length + 1}>{description}</td></tr>
+        </tbody>
+      )}
+    </table>
+    <p className="coach-record-note">Signals can support or oppose your direction. Context can qualify the interpretation.
+      Timing flags scheduled events. A dash means the analysis excludes that input.</p>
+    {review.result.independent_review && <p className="coach-record-note">Market refers to the independent market perspective.</p>}
+  </details>
+}
+
 export function AssessmentRecord({ review, snapshot, ruleSet }) {
   const completed = review.status === 'completed'
   // Trade reviews freeze updated_at when they finish. Setups store completed_at separately.
   const timestamp = completed ? review.completed_at ?? review.updated_at : review.created_at
   const requested = review.requested_model
   const model = review.provider_model
-  return <details>
-    <summary>Assessment record</summary>
-    <dl className="coach-fields">
-      <div><dt>{completed ? 'Assessed' : 'Requested'}</dt><dd>{timestamp ? setupTime(timestamp) : 'Not recorded'}</dd></div>
-      <div><dt>Evidence cutoff</dt><dd>{setupTime(snapshot.cutoff_at)}</dd></div>
-      <div><dt>Last completed H4</dt><dd>{setupTime(snapshot.data_through)}</dd></div>
-      {ruleSet && <div><dt>Four factors</dt><dd>v{ruleSet.version}, revision {ruleSet.revision}</dd></div>}
-      {model && <div><dt>Model</dt><dd>{model}</dd></div>}
-      {(!model || (requested && requested !== model)) &&
-        <div><dt>Requested model</dt><dd>{requested || 'Not recorded'}</dd></div>}
-      <div><dt>Prompt</dt><dd>{review.prompt_version || 'Not recorded'}</dd></div>
-      {completed && <div className="coach-inputs">
-        <dt>What the AI considers</dt>
-        <dd>{assessmentInputs(review, snapshot).map(([topic, description]) =>
-          <div key={topic}><b>{topic}</b>{description}</div>
-        )}</dd>
-      </div>}
-    </dl>
-    {completed && <p className="coach-record-note">This interpretation uses the saved snapshot. It does not change your strategy scores.</p>}
-  </details>
+  return <>
+    <details>
+      <summary>Assessment record</summary>
+      <dl className="coach-fields">
+        <div><dt>{completed ? 'Assessed' : 'Requested'}</dt><dd>{timestamp ? setupTime(timestamp) : 'Not recorded'}</dd></div>
+        <div><dt>Evidence cutoff</dt><dd>{setupTime(snapshot.cutoff_at)}</dd></div>
+        <div><dt>Last completed H4</dt><dd>{setupTime(snapshot.data_through)}</dd></div>
+        {ruleSet && <div><dt>Four factors</dt><dd>v{ruleSet.version}, revision {ruleSet.revision}</dd></div>}
+        {model && <div><dt>Model</dt><dd>{model}</dd></div>}
+        {(!model || (requested && requested !== model)) &&
+          <div><dt>Requested model</dt><dd>{requested || 'Not recorded'}</dd></div>}
+        <div><dt>Prompt</dt><dd>{review.prompt_version || 'Not recorded'}</dd></div>
+      </dl>
+      {completed && <p className="coach-record-note">This interpretation uses the saved snapshot. It does not change your strategy scores.</p>}
+    </details>
+    {completed && review.result && <AssessmentGuide review={review} snapshot={snapshot} />}
+  </>
 }
 
 const patternNames = { rejection: 'Rejections', breakout: 'Breakouts', retest_held: 'Held retests',

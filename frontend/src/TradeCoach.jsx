@@ -4,6 +4,7 @@ import { API } from './api.js'
 import { setupTime } from './setupEvaluation.js'
 import { coachLabels,coachReadoutLabels,holdAlignmentText,coachZones,coachRequest,newerCoachEvidence,runningReview,validCoachReview } from './tradeCoach.js'
 import TradeCoachReview, { CoachSignals } from './TradeCoachReview.jsx'
+import { OverallAssessment } from './CoachEvidence.jsx'
 import './TradeCoach.css'
 
 async function api(path,options={}) {
@@ -117,9 +118,10 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
       {generating || running ? <strong>Review in progress</strong> :
         previousVersion ? <><strong>Trade edited since review</strong><p>Expand to see the earlier review.</p></> :
         result ? <>
+          {result.overall_assessment && <OverallAssessment review={review} snapshot={snapshot} compact />}
           {labels || alignment ? <CoachSignals review={review} labels={labels} alignment={alignment} compact /> :
             <strong>{coachLabels[result.assessment]}</strong>}
-          <p className="coach-excerpt">{result.summary}</p>
+          {!result.overall_assessment && <p className="coach-excerpt">{result.summary}</p>}
           <div className="coach-card-meta">
             {review.cutoff_at && <small>As of {setupTime(review.cutoff_at)}</small>}
             {result.premise_checks && <button type="button" className="trade-score-evidence-link" aria-haspopup="dialog"

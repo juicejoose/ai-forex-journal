@@ -148,6 +148,7 @@ class AssessmentScoreTests(unittest.TestCase):
         old = valid_assessment(self.snap)
         old.pop('score_comparison')
         old.pop('independent_review')
+        old.pop('overall_assessment')
         storage.finish_evaluation(attempt['id'], result=old)
         with database.get_connection(write=True) as con:
             con.execute('DROP TRIGGER setup_evaluation_scores_fixed')

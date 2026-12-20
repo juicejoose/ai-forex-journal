@@ -5,12 +5,13 @@ from typing import Literal
 
 from pydantic import Field, ValidationError
 import independent_review as independent
+import overall_assessment as overall
 from journals.grounding import StrictModel, InvalidJournalEvidence, _check_explanation
 from market.zone_history import history_summary, history_description
 from market.zone_patterns import pattern_summary, pattern_description
 from setups.trade_plan import trade_plan_description
 
-PROMPT_VERSION = "setup_review_v10_market_context"
+PROMPT_VERSION = "setup_review_v11_overall"
 
 
 class SetupAssessment(StrictModel):
@@ -23,6 +24,7 @@ class SetupAssessment(StrictModel):
     watch_conditions: list[str] = Field(max_length=8)
     invalidation_conditions: list[str] = Field(max_length=8)
     independent_review: independent.IndependentReview
+    overall_assessment: overall.OverallAssessment
 
 
 class SetupZoneAssessment(SetupAssessment):
@@ -175,7 +177,7 @@ score windows or related indicators, whether a zone has a relevant rule match
 or only proximity, and which confirmation is still missing. Focus on the most
 material issue. Only discuss plan placement in planned_trade mode. Never assume
 a fill, suggest a trade or judge a historical setup by the outcome.
-"""
+""" + overall.INSTRUCTIONS
 
 
 def build_catalog(snapshot):
@@ -357,6 +359,7 @@ def parse_assessment(raw, snapshot):
         facts = {f["id"]: f for f in snapshot["catalog"]["facts"]}
         conditions = {c["id"]: c for c in snapshot["catalog"]["conditions"]}
         independent.validate_independent_review(parsed.independent_review, facts, conditions, snapshot.get("market_context"))
+        overall.validate(parsed.overall_assessment, snapshot, facts)
         for name, allowed in (("supporting_facts", {"supports"}), ("conflicting_facts", {"conflicts"}),
                               ("context_facts", {"context", "missing"})):
             identifiers = getattr(parsed, name)
@@ -396,6 +399,7 @@ def ai_input(snapshot):
         "prior_session_context": snapshot["prior_session_context"],
         "score_windows": snapshot.get("score_windows"),
         "market_context": snapshot.get("market_context"),
+        "overall_basis": overall.basis(snapshot),
         "strategy": snapshot["rule_evaluation"]["rule_set"],
         "price_action_version": snapshot.get("price_action_version", "zone_geometry_v1"),
         "zone_pattern_version": snapshot.get("zone_pattern_version"),

@@ -4,6 +4,7 @@ import re
 from datetime import datetime
 from pydantic import Field, ValidationError
 import independent_review as independent
+import overall_assessment as overall
 from journals.grounding import StrictModel, InvalidJournalEvidence, _check_explanation
 from market.zone_history import history_description
 from market.zone_patterns import pattern_description
@@ -11,7 +12,7 @@ from trades.coach.zone_context import coach_zone_context
 from trades.coach.readout import build_readout, current_zone_events
 from trades.coach.premise import PremiseCheck, validate_premise
 
-PROMPT_VERSION='trade_coach_v10_market_context'
+PROMPT_VERSION='trade_coach_v11_overall'
 
 
 class CoachAssessment(StrictModel):
@@ -25,6 +26,7 @@ class CoachAssessment(StrictModel):
     watch_conditions: list[str] = Field(max_length=4)
     invalidation_conditions: list[str] = Field(max_length=4)
     independent_review: independent.IndependentReview
+    overall_assessment: overall.OverallAssessment
 
 
 INSTRUCTIONS='''You are a technical review copilot for an already-open, manually recorded EUR/USD H4 trade.
@@ -40,7 +42,8 @@ by bullish factors; a short by bearish ones. Include every required fact in its 
 change_facts describe Python's entry-versus-latest comparisons, not a continuous trend.
 The readout supplies Python's strategy alignment from the weighted latest H4 score, the
 independent price-action label from the supplied zones, and each factor's most recent change.
-Explain agreement and conflict without issuing another overall verdict. A zone event or P&L
+Explain agreement and conflict in the individual summary. Reserve the combined
+opinion for overall_assessment. A zone event or P&L
 cannot change strategy alignment. Use factor_history for timing and persistence, including
 changes in point weight. When hold_closes is zero, describe entry context only and explicitly
 say that a new completed candle is pending. If current coverage is missing, acknowledge it.
@@ -128,7 +131,7 @@ any tension between factor alignment and observed price action. Focus on the
 most material issue. With no new close, use the entry baseline only and keep
 later confirmation pending. Never use current profit or loss to judge the
 entry, assume current management levels, or tell the trader how to manage it.
-'''
+''' + overall.INSTRUCTIONS
 
 
 def build_catalog(snapshot):
@@ -213,6 +216,7 @@ def ai_input(snapshot):
             'entry_zones_corrected':snapshot.get('entry_zones_corrected', False),
             'cutoff_at':snapshot['cutoff_at'],'data_through':snapshot['data_through'],'rule_set':snapshot['rule_set'],
             'market_context':snapshot.get('market_context'),
+            'overall_basis':overall.basis(snapshot),
             **snapshot['catalog']}
 
 
@@ -236,6 +240,7 @@ def parse(raw,snapshot):
             if re.search(r'\b(guaranteed|guarantees|certain profit|buy now|sell now|close the trade|hold the trade)\b|\bconfirmed (breakout|retest|rejection|reversal)\b',text,re.I):raise ValueError('Unsupported instruction or certainty')
         catalog=snapshot['catalog'];facts={f['id']:f for f in catalog['facts']};conditions={c['id']:c for c in catalog['conditions']}
         independent.validate_independent_review(result.independent_review, facts, conditions, snapshot.get('market_context'))
+        overall.validate(result.overall_assessment, snapshot, facts)
         selected=[]
         for name,roles in (('supporting_facts',{'supports'}),('conflicting_facts',{'conflicts'}),('change_facts',{'change'}),('context_facts',{'context','missing'})):
             ids=getattr(result,name);selected+=ids

@@ -1,4 +1,4 @@
-import { AssessmentRecord, CapturedEvidence, CoachZoneHistory, EvidenceDisclosure, EvidenceList, IndependentReview } from './CoachEvidence.jsx'
+import { AssessmentRecord, CapturedEvidence, CoachZoneHistory, EvidenceDisclosure, EvidenceList, IndependentReview, OverallAssessment } from './CoachEvidence.jsx'
 import { setupTime } from './setupEvaluation.js'
 import { alignmentChange, coachLabels, premiseStatus } from './tradeCoach.js'
 import { scoreDirection, scoreDirectionColor, signedScore } from './tradeScores.js'
@@ -116,8 +116,9 @@ export default function TradeCoachReview({ review, labels, alignment, premiseSec
   const { snapshot, result } = review
   const readout = labels && snapshot.catalog.readout
   return <>
+    {result?.overall_assessment && <OverallAssessment review={review} snapshot={snapshot} />}
     {result && <section className="coach-takeaway">
-      <h4>{labels ? 'Coach interpretation' : coachLabels[result.assessment] + ' · earlier review method'}</h4>
+      <h4>{result.overall_assessment ? 'Trade assessment' : labels ? 'Coach interpretation' : coachLabels[result.assessment] + ' · earlier review method'}</h4>
       <p>{result.summary}</p>
       <div className="coach-concern"><h4>Main concern</h4><p>{result.main_concern}</p></div>
     </section>}
