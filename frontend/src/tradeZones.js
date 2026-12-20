@@ -26,6 +26,21 @@ export function chartZones(zones) {
   return zones.map(zone => ({...zone, originAt:zone.origin_at ?? ''}))
 }
 
+// A linked setup can carry older history. Only the current timeline supplies trade observations.
+export function tradeZoneSelection(saved, history, zoneId) {
+  const zones = Array.isArray(history?.zones) && history.zones.length === saved.length &&
+    history.zones.every((zone, i) => zone.label === saved[i].label && zone.history?.status)
+    ? history.zones : []
+  const selectedZone = zones.find(zone => zone.id === zoneId) ?? zones[0]
+  const allSelected = zones.length > 1 && zoneId === 'all'
+  const visible = allSelected ? zones : selectedZone ? [selectedZone] : saved
+  return {
+    zones, selectedZone, allSelected,
+    bands: chartZones(visible),
+    overlays: selectedZone ? visible.filter(zone => zone.history?.coverage_start) : [],
+  }
+}
+
 function zoneInput(z, cutoff, cutoffLabel) {
   const lower=z.lower.trim(),upper=z.upper.trim()
   if(!z.label.trim() || !/^\d+(\.\d{1,5})?$/.test(lower) || !/^\d+(\.\d{1,5})?$/.test(upper) || Number(lower)<=0 || Number(upper)>100 || Number(lower)>Number(upper)) throw new Error('Each zone needs a name and positive lower/upper prices in order, with up to five decimals.')

@@ -56,6 +56,67 @@ class TimelineTests(unittest.TestCase):
         with patch.object(md, '_fetch_candles', side_effect=provider(now)):
             return tl.build_timeline(rec or record(), now)
 
+    def test_history_rebuilds_linked_corrected_and_edit_zones_without_changing_entry(self):
+        rec = record()
+        level = dict(label='Base', kind='support', lower='1.12630', upper='1.12638',
+                     origin_at='2026-11-09T10:00:00Z')
+        rec['context'] = {
+            'setup': {'snapshot': {'zones': [dict(level, label='Linked', history={'visit_count': 99})]}},
+            'entry_zones': [level, dict(level, label='Removed')],
+            'entry_zone_corrections': [dict(level, label='Corrected', lower='1.10000', upper='1.10000'), None],
+            'review_zones': [dict(level, label='Ceiling', kind='resistance')],
+        }
+        original = deepcopy(rec)
+        view = self.build(rec)
+        result = view['zone_history']
+        self.assertEqual(rec, original)
+        self.assertEqual(result['data_through'], view['candles'][-2]['close_time'])
+        self.assertEqual([z['label'] for z in result['zones']], ['Linked', 'Corrected', 'Ceiling'])
+        self.assertEqual([z['provenance'] for z in result['zones']], ['entry_record', 'entry_correction', 'trade_edit'])
+        linked, corrected, edit = result['zones']
+        self.assertEqual(linked['history']['visit_count'], 1)
+        self.assertEqual(linked['history']['candle_count'], 7)  # one before entry, six after
+        self.assertEqual(corrected['history']['visit_count'], 0)
+        self.assertEqual(edit['history']['coverage_end'], result['data_through'])
+        self.assertEqual(edit['history']['visits'][0]['id'], 'Z3-V1')
+        self.assertTrue(any(e['kind'] == 'breakout' for e in edit['patterns']['events']))
+        self.assertTrue(all(at(e['close_time']) <= NOW for z in result['zones']
+                            for e in z['history']['events'] + z['patterns']['events']))
+
+    def test_zone_cutoff_excludes_exit_bar_and_after_exit_context_including_later_zones(self):
+        level = dict(label='Floor', kind='support', lower='1.12630', upper='1.12638',
+                     origin_at='2026-11-09T10:00:00Z')
+        rec = record('2026-11-09T14:30:00-05:00')
+        rec['context'] = {'entry_zones': [level], 'review_zones': [
+            dict(level, label='Later', origin_at='2026-11-09T22:00:00Z'),
+            dict(level, label='Late observation', observed_at='2026-11-10T00:00:00Z')]}
+        result = self.build(rec)['zone_history']
+        self.assertEqual(result, self.build(rec, NOW + timedelta(days=5))['zone_history'])
+        self.assertEqual(at(result['data_through']), at('2026-11-09T13:00:00-05:00'))
+        zone = result['zones'][0]
+        self.assertEqual(zone['history']['candle_count'], 2)
+        self.assertEqual(zone['patterns']['coverage_end'], result['data_through'])
+        self.assertIsNone(zone['history']['visits'][-1]['followup']['last_candle'])
+        for later in result['zones'][1:]:
+            self.assertEqual(later['history']['status'], 'after_cutoff')
+            self.assertNotIn('patterns', later)
+            self.assertNotIn('last_close_position', later)
+        rec['exit'] = full_exit(exit_at='2026-11-09T17:00:00-05:00')
+        self.assertEqual(self.build(rec)['zone_history']['zones'][0]['history']['candle_count'], 3)
+
+    def test_zone_window_is_limited_to_chart_and_no_origin_never_implies_zero_visits(self):
+        self.assertIsNone(self.build()['zone_history'])
+        rec = record()
+        level = dict(label='Floor', kind='support', lower='1.12630', upper='1.12638')
+        rec['context'] = {'entry_zones': [level, dict(level, label='Old', origin_at='2025-01-01T00:00:00Z')]}
+        view = self.build(rec)
+        missing, old = view['zone_history']['zones']
+        self.assertEqual(missing['history']['status'], 'not_requested')
+        self.assertIsNone(missing['history']['visit_count'])
+        self.assertEqual(old['history']['status'], 'partial_history')
+        self.assertEqual(old['history']['coverage_start'], view['chart_context']['candles'][0]['open_time'])
+        self.assertEqual(old['history']['candle_count'], 160 + 6)
+
     def test_open_trade_includes_post_entry_and_current_forming_candle(self):
         view = self.build()
         self.assertEqual(len(view['chart_context']['candles']), 160)

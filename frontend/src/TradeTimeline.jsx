@@ -1,47 +1,57 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { chartZones, tradeZoneGroups } from './tradeZones.js'
+import { tradeZoneSelection, tradeZoneGroups } from './tradeZones.js'
+import { ZoneHistoryCard, ZoneHistoryContent } from './SetupZoneHistory.jsx'
+import { patternLabel } from './setupPatterns.js'
 import { API } from './api.js'
 import { chartStamp, chartTime } from './marketChartData.js'
 import TradeSessionScore, { TradeSessionEvidence } from './TradeSessionScore.jsx'
 import useTodayView from './useTodayView.js'
 import TradeEventCard from './TradeEventCard.jsx'
-import TradeCoach from './TradeCoach.jsx'
+import { zonePriceFacts } from './setupHistory.js'
 import useTradeScores from './useTradeScores.js'
 import { TradeScoreCards,TradeScoreDetails } from './TradeScores.jsx'
 import { validTradeTimeline,timelinePriceResult } from './tradeTimeline.js'
 import { tradePriceLevels } from './tradeEntryChart.js'
 
+const TradeCoach = lazy(() => import('./TradeCoach.jsx'))
 const MarketChart = lazy(() => import('./MarketChart.jsx'))
 const stamp = value => chartStamp(chartTime(value))
 
 const zoneSources = {setup: 'Linked setup', entry: 'Trade entry', edits: 'Trade edit'}
 
-function TradeChartZones({groups, count, editButton, corrected}) {
-  return <details className="trade-chart-details">
-    <summary>Support &amp; resistance zones ({count})</summary>
+function TradeChartZones({groups, count, editButton, corrected, history, selection, controls, closed, detailsRef}) {
+  return <details className="trade-chart-details zone-history" ref={detailsRef}>
+    <summary>Support &amp; resistance · Zone history ({count})</summary>
     {editButton}
     {corrected && <p className="trade-help">Entry zone corrections are applied here. Original levels are under Entry reasoning &amp; observations.</p>}
     {count ? <div className="trade-score-table" tabIndex={0} role="region" aria-label="Saved chart zones">
       <table><thead><tr>
-        {['Zone', 'Type', 'Price range', 'Timeframe', 'Source', 'Origin (New York)'].map(label =>
+        {['Zone', 'Type', 'Price range', 'Timeframe', 'Source', 'Origin (New York)', 'Last H4 close', 'Last H4 range'].map(label =>
           <th key={label} scope="col">{label}</th>)}
       </tr></thead><tbody>
-        {Object.entries(groups).flatMap(([source, zones]) => zones.map(zone =>
-          <tr key={source + ':' + zone.label}>
-            <th scope="row">{zone.label}</th>
+        {Object.entries(groups).flatMap(([source, zones]) => zones.map(zone => {
+          const current = selection.zones.find(item => item.label === zone.label)
+          const facts = current?.last_close_position && zonePriceFacts(current, {basis:'last_completed_close'}, history.last_close)
+          return <tr key={source + ':' + zone.label}>
+            <th scope="row">{current && current.id + ' · '}{zone.label}</th>
             <td>{zone.kind === 'support' ? 'Support' : 'Resistance'}</td>
             <td>{zone.lower}–{zone.upper}</td>
-            <td>{zone.timeframe}</td><td>{zoneSources[source]}</td>
+            <td>{zone.timeframe}</td><td>{current?.provenance === 'entry_correction' ? 'Entry correction' : zoneSources[source]}</td>
             <td>{zone.origin_at ? <time dateTime={zone.origin_at}>{stamp(zone.origin_at)}</time> : 'Unspecified'}</td>
-          </tr>))}
+            <td>{facts?.[0][1] ?? '—'}</td><td>{facts?.[1][1] ?? '—'}</td>
+          </tr>
+        }))}
       </tbody></table>
     </div> : <p className="trade-help">No support or resistance zones are saved for this trade.</p>}
+    {selection.selectedZone && <>
+      <p className="trade-help">{closed ? 'Last H4 close by exit' : 'Latest H4 close'} · {history.last_close.toFixed(5)} · {stamp(history.data_through)}. History includes up to 160 candles before entry and completed candles during the trade. Later edits apply retrospectively.</p>
+      <ZoneHistoryContent {...selection} {...controls} trade />
+    </>}
   </details>
 }
 
 export default function TradeTimeline({ record, active, calendar, zoneEditButton, onPriceResult, onCoachBusyChange, onCoachDirtyChange, onOpenTodayBreakdown, children }) {
   const zoneGroups = useMemo(() => tradeZoneGroups(record.context), [record.context])
-  const zones = useMemo(() => chartZones(Object.values(zoneGroups).flat()), [zoneGroups])
   const scores=useTradeScores(record,active)
   const priceCallback=useRef(onPriceResult)
   useEffect(()=>{priceCallback.current=onPriceResult},[onPriceResult])
@@ -58,6 +68,20 @@ export default function TradeTimeline({ record, active, calendar, zoneEditButton
   }
   const [view, setView] = useState(null)
   const [selected, setSelected] = useState(null)
+  const [zoneId, setZoneId] = useState('all')
+  const [showCloses, setShowCloses] = useState(false)
+  const [showPatterns, setShowPatterns] = useState(true)
+  const detailsRef = useRef(null)
+  const chartRef = useRef(null)
+  const savedZones = useMemo(() => Object.values(zoneGroups).flat(), [zoneGroups])
+  const {zones, selectedZone, allSelected, bands, overlays} = useMemo(
+    () => tradeZoneSelection(savedZones, view?.zone_history, zoneId), [savedZones, view, zoneId])
+  const selection = {zones, selectedZone, allSelected, onZoneChange: setZoneId}
+  const latestMatch = !allSelected && selectedZone?.patterns?.events?.at(-1)
+  function selectZoneCandle(time) {
+    setSelected(time)
+    chartRef.current?.scrollIntoView({block:'start', behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})
+  }
   const [error, setError] = useState('')
   const [fetching, setFetching] = useState(false)
   const [reload, setReload] = useState(0)
@@ -107,14 +131,29 @@ export default function TradeTimeline({ record, active, calendar, zoneEditButton
     {!view && !error && <p role="status">Loading the trade’s candles and indicators…</p>}
     <TradeScoreCards scores={scores} record={record} evidenceIds={evidenceIds} onShowEvidence={showEvidence}
       sessionCard={isOpen && <TradeSessionScore session={session} evidenceId={evidenceIds.session} onShowEvidence={()=>showEvidence('session')} />}
+      zoneCard={<ZoneHistoryCard detailsRef={detailsRef} {...selection} actionLabel="Evidence"
+        emptyMessage={!savedZones.length ? 'No zones saved. Open Evidence to add support or resistance.'
+          : !view && !error ? 'Loading zone history…' : 'Zone history unavailable. Refresh the chart to retry.'}>
+        {latestMatch && <p><strong>Latest match</strong> · {patternLabel(latestMatch)}<br />{stamp(latestMatch.close_time)}</p>}
+        {selectedZone && <p className="trade-zone-cutoff">{error ? 'Last successful chart' : isOpen ? 'Through' : 'Last close by exit'} · {stamp(view.zone_history.data_through)}</p>}
+      </ZoneHistoryCard>}
       eventCard={isOpen && <TradeEventCard calendar={calendar} />}
-      coach={<TradeCoach record={record} active={active} latestClose={scores.error ? null : scores.value?.full_trade?.data_through ?? scores.value?.entry_score?.data_through} onBusyChange={onCoachBusyChange} onDirtyChange={onCoachDirtyChange} />}>
+      coach={<Suspense fallback={<div className="trade-coach-card" role="status">Loading AI Coach…</div>}>
+        <TradeCoach record={record} active={active} latestClose={scores.error ? null : scores.value?.full_trade?.data_through ?? scores.value?.entry_score?.data_through} onBusyChange={onCoachBusyChange} onDirtyChange={onCoachDirtyChange} />
+      </Suspense>}>
       {children}
     </TradeScoreCards>
     {view && <>
       {view.coverage.missing_candle_count > 0 && <p className="trade-error" role="status">{view.coverage.missing_candle_count} scheduled H4 candle(s) unavailable. See chart details below.</p>}
       {!view.candles.length && <p className="trade-help">No candle is available from entry onward yet. Showing earlier context.</p>}
-      <Suspense fallback={<p role="status">Loading chart…</p>}><MarketChart snapshot={view} guideRuleSet={scores.value?.rule_set} selectedTime={selected} onSelect={setSelected} priceLevels={levels} draftZones={zones} calendar={isOpen ? calendar.data : null} tradeTimeline /></Suspense>
+      <div ref={chartRef} className="trade-chart-anchor">
+        <Suspense fallback={<p role="status">Loading chart…</p>}>
+          <MarketChart snapshot={view} guideRuleSet={scores.value?.rule_set} selectedTime={selected} onSelect={setSelected}
+            priceLevels={levels} draftZones={bands} calendar={isOpen ? calendar.data : null} tradeTimeline
+            zoneOverlay={!allSelected ? overlays[0] : undefined} allZones={allSelected && overlays.length ? overlays : undefined}
+            showZoneCloses={showCloses} showZonePatterns={showPatterns} />
+        </Suspense>
+      </div>
       <details className="trade-chart-details"><summary>Chart details & timing</summary>
         <dl className="trade-metrics">{view.events.map(event => <div key={event.kind}><dt>{event.kind === 'entry' ? 'Entry' : 'Exit'} · actual fill</dt><dd>{event.price}<small>{stamp(event.at)}</small></dd></div>)}</dl>
         <p className="trade-help">Arrows mark the H4 candles containing each fill. Exact fill times are shown here and in the trade overview. Midpoint prices may differ from your broker fills. A full entry candle may include prices from before entry.</p>
@@ -126,7 +165,9 @@ export default function TradeTimeline({ record, active, calendar, zoneEditButton
         {view.events.some(event => !event.candle_open_time) && <p className="trade-help">An entry or exit occurred outside available candles; no marker is placed on an unrelated candle.</p>}
       </details>
     </>}
-    <TradeChartZones groups={zoneGroups} count={zones.length} editButton={zoneEditButton} corrected={Boolean(record.context?.entry_zone_corrections)} />
+    <TradeChartZones groups={zoneGroups} count={savedZones.length} editButton={zoneEditButton} corrected={Boolean(record.context?.entry_zone_corrections)}
+      detailsRef={detailsRef} history={view?.zone_history} selection={selection} closed={!isOpen}
+      controls={{showCloses, onShowCloses:setShowCloses, showPatterns, onShowPatterns:setShowPatterns, onSelect:selectZoneCandle}} />
     <TradeScoreDetails value={scores.value} entryRef={entryEvidenceRef} fullRef={fullEvidenceRef} evidenceIds={evidenceIds} />
     {isOpen && session.view && !session.dataError &&
       <TradeSessionEvidence view={session.view} evidenceId={evidenceIds.session} headingRef={sessionEvidenceRef} onOpenTodayBreakdown={onOpenTodayBreakdown} />}
