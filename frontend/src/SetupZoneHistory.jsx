@@ -77,7 +77,7 @@ function ZoneSummary({ zone }) {
   </>
 }
 
-export default function SetupZoneHistory({ zones, selectedZone: zone, allSelected, onZoneChange, detailsRef, onSelect, showAllZones, onShowAllZones, showCloses, onShowCloses, showPatterns, onShowPatterns }) {
+export default function SetupZoneHistory({ zones, selectedZone: zone, allSelected, onZoneChange, detailsRef, onSelect, showCloses, onShowCloses, showPatterns, onShowPatterns }) {
   const shown = allSelected ? zones : [zone]
   return <details className="zone-history" ref={detailsRef}>
     <summary>Zone history · {allSelected ? 'All zones' : zone.label}</summary>
@@ -86,8 +86,6 @@ export default function SetupZoneHistory({ zones, selectedZone: zone, allSelecte
       <label>Selected zone<ZonePicker zones={zones} zone={zone} allSelected={allSelected} onZoneChange={onZoneChange} /></label>
     </div>
     <div className="zh-controls">
-      {zones.length > 1 && <label className="zh-toggle"><input type="checkbox" checked={showAllZones}
-        onChange={event => onShowAllZones(event.target.checked)} />Show all zones on chart</label>}
       {shown.some(item => item.history?.coverage_start) && <label className="zh-toggle"><input type="checkbox" checked={showCloses}
         onChange={event => onShowCloses(event.target.checked)} />Show close-position changes on chart</label>}
       {shown.some(item => item.patterns?.counts) && <label className="zh-toggle"><input type="checkbox" checked={showPatterns}

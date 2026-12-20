@@ -52,7 +52,8 @@
 .se-zone-fields ~ .se-help { margin-top: .6rem; }
 .se-empty { padding: .85rem; border: 1px dashed var(--border); border-radius: 8px; font-size: .7rem; margin: .7rem 0 1rem; }
 .se-notes { margin-top: 1rem; }
-.se-submit { margin-top: 1.25rem; gap: 1rem; }
+.se-submit { display: grid; gap: .5rem; margin-top: .75rem; }
+.se-submit .se-help { margin: 0; }
 
 /* Saved setup history */
 .se-history-toggle { display: inline-flex; align-items: center; gap: .6rem; }
@@ -171,7 +172,6 @@
 @media (max-width: 600px) {
   .setup-evaluator { padding-bottom: 1.2rem; }
   .se-fields, .se-history ul { grid-template-columns: minmax(0, 1fr); }
-  .se-submit .se-primary { width: 100%; }
   .se-plan-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 

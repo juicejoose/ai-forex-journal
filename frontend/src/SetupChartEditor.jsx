@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { setupChartSnapshot } from './setupHistory.js'
-import { setupTime } from './setupEvaluation.js'
+import { setupChartZones, setupTime } from './setupEvaluation.js'
 import { drawnZone, localInputTime } from './setupDrawing.js'
 import useChartContext from './useChartContext.js'
 import ChartContextStatus from './ChartContextStatus.jsx'
@@ -9,6 +9,7 @@ const MarketChart = lazy(() => import('./MarketChart.jsx'))
 export default function SetupChartEditor({ preview, editing = false, zones, onZonesChange, drawing, onDrawingChange, disabled, onRefresh, refreshing }) {
   const [selectedTime, setSelectedTime] = useState(null)
   const market = useMemo(() => setupChartSnapshot(preview.snapshot, true), [preview.snapshot])
+  const visibleZones = useMemo(() => setupChartZones(zones, preview.snapshot.cutoff_at), [zones, preview.snapshot.cutoff_at])
   const extra = useChartContext(market, {
     setupId: editing ? preview.id : undefined,
     formingAt: !editing && preview.snapshot.mode === 'live' ? preview.snapshot.cutoff_at : null,
@@ -43,6 +44,9 @@ export default function SetupChartEditor({ preview, editing = false, zones, onZo
       : drawing.first === undefined ? 'Select the first price boundary.'
         : `First boundary ${drawing.first.toFixed(5)} · Select the second boundary.`)}</p>
     {preview.snapshot.prior_session_context && <p className="se-help">No candle has closed in this session. The chart and scores show the previous completed session.</p>}
+    {visibleZones.length < zones.length && <p className="se-error" role="alert">
+      Zones copied from later setups are hidden. Remove those zones or choose a later cutoff before saving.
+    </p>}
     {editing && extra.loading && <p className="se-help" role="status">Loading earlier indicators…</p>}
     {editing && extra.error && !extra.loading && <div className="se-row">
       <p className="se-help" role="alert">{extra.error} Showing saved candles with limited indicator history.</p>
@@ -50,7 +54,7 @@ export default function SetupChartEditor({ preview, editing = false, zones, onZo
     </div>}
     <Suspense fallback={<p role="status">Loading chart…</p>}>
       <MarketChart snapshot={extra.chart} evaluation={preview.snapshot.rule_evaluation} selectedTime={selectedTime} onSelect={setSelectedTime}
-        frozen draftZones={zones} drawing={disabled ? null : drawing} onDrawingPoint={point} />
+        frozen controlsAbovePlot draftZones={visibleZones} drawing={disabled ? null : drawing} onDrawingPoint={point} />
     </Suspense>
     {!editing && <ChartContextStatus {...extra} onRefresh={extra.refresh} />}
   </section>

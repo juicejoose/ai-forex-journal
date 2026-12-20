@@ -34,9 +34,8 @@ export function MarketReviewContent({ snapshot, chart, contextStatus, evaluation
       <Suspense fallback={<p className="ss-help" role="status">Loading market chart…</p>}>
         <MarketChart snapshot={chart} evaluation={evaluation} guideRuleSet={guideRuleSet} selectedTime={selectedTime} onSelect={setChosenTime}
           zoneOverlay={zoneHistory?.allSelected ? undefined : zoneHistory?.selectedZone}
-          allZones={zoneHistory?.showAllZones ? zoneHistory.zones : undefined}
-          onShowAllZones={zoneHistory?.zones.length > 1 ? zoneHistory.onShowAllZones : undefined}
-          showZoneCloses={showCloses} showZonePatterns={showPatterns} frozen={isSetup} />
+          allZones={zoneHistory?.allSelected ? zoneHistory.zones : undefined}
+          showZoneCloses={showCloses} showZonePatterns={showPatterns} frozen={isSetup} controlsAbovePlot={isSetup} />
       </Suspense>
     </div>
     {children}

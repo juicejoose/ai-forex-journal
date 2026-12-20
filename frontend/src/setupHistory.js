@@ -56,12 +56,13 @@ export function allZoneMarkers(zones, model, showCloses, showPatterns) {
       const { time, position, text } = marker
       if (!byTime.has(time)) byTime.set(time, [])
       byTime.get(time).push(`${zone.id} · ${zone.label} · ${text}`)
-      const key = `${time}-${position}`
+      // Never let a visit hide a close, rejection, breakout or retest on the same bar.
+      const key = `${time}-${position}-${marker.shape}-${marker.color}-${text}`
       if (!groups.has(key)) groups.set(key, [])
       groups.get(key).push({ ...marker, text: `${zone.id} ${text === 'Zone history' ? 'start' : text}` })
     }
   }
-  // Limit vertical stacking on busy candles. The readout keeps every event.
+  // Only collapse repeated, identical markers. The readout keeps every zone ID.
   const markers = [...groups.values()].flatMap(group => group.length <= 2 ? group : [
     { ...group[0], text: `${group[0].text} +${group.length - 1}` },
   ])
@@ -73,6 +74,17 @@ export function zoneLineData(zone, rows, boundary) {
   const window = observedWindow(zone, rows)
   if (!window || !Number.isFinite(price) || price <= 0) return []
   return [...new Set([window.start, window.end])].map(index => ({ time: rows[index].time, value: price }))
+}
+
+export function zoneBoundaryLines(zones, model) {
+  if (!zones?.length) return []
+  const saved = model.rows.slice(0, model.endIndex + 1)
+  return zones.flatMap(zone => {
+    const lower = zoneLineData(zone, saved, 'lower')
+    const upper = zoneLineData(zone, saved, 'upper')
+    if (!lower.length || !upper.length) return []
+    return lower[0].value === upper[0].value ? [lower] : [lower, upper]
+  })
 }
 
 export function zoneHistoryBands(zones, { rows, startIndex, endIndex }) {

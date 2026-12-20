@@ -7,6 +7,9 @@
   background: var(--social-bg);
 }
 .zone-card-header { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+.se-form .zone-card-header { flex-wrap: wrap; }
+.se-form .zone-card-header h3 { flex: 1 1 10rem; }
+.zone-card-actions { display: flex; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; margin-inline-start: auto; }
 .zone-card .zone-card-header h3 { margin: 0; font-size: .78rem; line-height: 1.4; font-weight: 600; text-wrap: balance; }
 .zone-card-header h3 span { white-space: nowrap; }
 .zone-card .zone-card-header button { flex: none; padding-inline: .6rem; }

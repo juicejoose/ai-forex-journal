@@ -2,12 +2,15 @@ import { useId } from 'react'
 import { setupTime } from './setupEvaluation.js'
 import './ZoneCard.css'
 
-export default function ZoneCard({count, onAdd, disabled, children}) {
+export default function ZoneCard({count, onAdd, onReuse, disabled, children}) {
   const headingId = useId()
   return <fieldset className="zone-card" aria-labelledby={headingId} disabled={disabled}>
     <div className="zone-card-header">
       <h3 id={headingId}>Support &amp; resistance zones <span>· {count}/8</span></h3>
-      <button type="button" disabled={count >= 8} onClick={onAdd}>Add zone</button>
+      <div className="zone-card-actions">
+        {onReuse && <button type="button" aria-haspopup="dialog" disabled={count >= 8} onClick={onReuse}>Reuse zones</button>}
+        <button type="button" disabled={count >= 8} onClick={onAdd}>Add zone</button>
+      </div>
     </div>
     <ul className="zone-list">{children}</ul>
   </fieldset>
