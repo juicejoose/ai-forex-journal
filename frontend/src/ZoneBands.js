@@ -53,10 +53,14 @@ export class ZoneBands {
         ctx.lineWidth = 1
         if (band.referenceOnly) ctx.setLineDash([3, 3])
         ctx.strokeRect(left, top, right-left, Math.max(1,bottom-top))
-        const y = Math.max(13, top-5)
+        // Keep the label outside its zone, clamping to the pane edge when zoomed in.
+        const y = band.kind === 'support'
+          ? Math.min(bottom + 10, mediaSize.height - 8)
+          : Math.max(top - 10, 8)
         if (!this.history || (right-left >= 50 && !labels.some(other => Math.abs(other-y) < 14))) {
           ctx.fillStyle = color
           ctx.font = '11px sans-serif'
+          ctx.textBaseline = 'middle'
           ctx.fillText(band.label, left+5, y, Math.max(1, right-left-10))
           labels.push(y)
         }

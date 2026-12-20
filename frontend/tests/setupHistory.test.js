@@ -202,7 +202,7 @@ test('saved setup boxes match the editor and trades, with dashed borders for uno
   const context = {
     save() {}, restore() {}, fillRect() { fills.push(this.fillStyle) },
     strokeRect() { colors.push(this.strokeStyle) },
-    fillText(label) { labels.push(label) },
+    fillText(label, x, y) { labels.push({ label, x, y }) },
     setLineDash(pattern) { dashes.push(pattern) },
   }
   renderer.attached({ chart:{timeScale:()=>({logicalToCoordinate:index=>index*10})},
@@ -214,12 +214,30 @@ test('saved setup boxes match the editor and trades, with dashed borders for uno
   renderer.draw(target)
   assert.deepEqual(fills, ['#249c7924','#d65e7024'])
   assert.deepEqual(colors, ['#249c79','#d65e70'])
-  assert.deepEqual(labels, ['Floor']) // Overlapping labels are suppressed.
+  assert.deepEqual(labels.map(item => item.label), ['Floor', 'Ceiling'])
+  assert.ok(labels[0].y > 200 - floor.lower * 100)
+  assert.ok(labels[1].y < 200 - ceiling.upper * 100)
+  assert.ok(labels.every(item => item.x === 5))
   assert.deepEqual(dashes, [[3,3]])
   fills.length = 0
+  const savedLabels = labels.splice(0)
   renderer.setBands([floor, ceiling])
   renderer.draw(target)
   assert.deepEqual(fills, ['#249c7924','#d65e7024'])
+  assert.deepEqual(labels, savedLabels)
+})
+test('zoomed zone labels stay inside the pane and nearby support labels do not overlap in history', () => {
+  const renderer = new ZoneBands()
+  const labels = []
+  const context = { save() {}, restore() {}, fillRect() {}, strokeRect() {},
+    fillText(label, x, y) { labels.push({label, x, y}) } }
+  renderer.attached({ chart:{timeScale:()=>({logicalToCoordinate:index=>index*10})},
+    series:{priceToCoordinate:price=>200-price*100}, requestUpdate() {} })
+  const floor = { kind:'support', label:'Floor', start:3, end:15, lower:0.01, upper:0.1 }
+  renderer.setBands([floor, { ...floor, label:'Nearby', lower:0.02 },
+    { ...floor, kind:'resistance', label:'Ceiling', lower:1.9, upper:1.99 }], { history:true })
+  renderer.draw({useMediaCoordinateSpace:draw=>draw({context,mediaSize:{width:300,height:200}})})
+  assert.deepEqual(labels, [{label:'Floor', x:30, y:192}, {label:'Ceiling', x:30, y:8}])
 })
 test('event descriptions distinguish initial states and gaps from a close-position change', () => {
   assert.equal(zoneEventLabel(zone.history.events[0]), 'Visit V1 · boundary group')
