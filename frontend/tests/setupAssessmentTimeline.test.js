@@ -1,0 +1,74 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { assessmentTimeline } from '../src/assessmentTimeline.js'
+
+const price = { open: 1.121, high: 1.125, low: 1.119, close: 1.122 }
+const at = hours => new Date(Date.UTC(2026, 9, 16, 17 + hours)).toISOString()
+// Friday's last H4, then three closes after the market reopened on Sunday.
+const candles = [0, 52, 56, 60].map(hour => ({ ...price, open_time: at(hour), close_time: at(hour + 4) }))
+const snapshot = {
+  mode: 'live', cutoff_at: at(65), data_through: at(64), source_candles: candles,
+  rule_evaluation: { candles: candles.slice(1) },
+  forming_candle: { ...price, complete: false, open_time: at(64), as_of: at(65), scheduled_close: at(68),
+    last: 1.123, indicators: {}, if_closed_now: {}, zone_reads: [] },
+}
+const saved = first => ({ complete: true, start: candles[first].open_time, end: at(64), candle_count: candles.length - first })
+const scores = { full: saved(0), custom: saved(2), session: saved(1), latest: saved(3) }
+const review = { score_context: scores, result: { overall_assessment: {} } }
+
+test('saved score windows share a close, skip weekends and use the selected assessment origin', () => {
+  const { rows, candles: prices } = assessmentTimeline(review, snapshot)
+  assert.deepEqual(rows.map(({ id, first, last }) => [id, first, last]), [
+    ['full', 0, 3], ['custom', 2, 3], ['session', 1, 3], ['latest', 3, 3], ['forming', 4, 4],
+  ])
+  assert.equal(prices.at(-1).close_time, snapshot.cutoff_at)
+  assert.equal(prices.at(-1).close, snapshot.forming_candle.last)
+  const other = { ...review, score_context: { ...scores, custom: saved(0) } }
+  assert.equal(assessmentTimeline(other, snapshot).rows[1].first, 0)
+  assert.equal(rows[1].first, 2)
+  assert.equal(candles.length, 4)
+})
+
+test('later prices, mismatched live observations and historical forming candles stay out', () => {
+  const future = { ...price, open_time: at(64), close_time: at(68) }
+  const data = { ...snapshot, source_candles: [...candles, future], market_data: { chart_followup: { candles: [future] } } }
+  for (const change of [
+    { mode: 'historical' },
+    { forming_candle: { ...snapshot.forming_candle, as_of: at(66) } },
+    { forming_candle: { ...snapshot.forming_candle, last: 1.15 } },
+    { forming_candle: null },
+  ]) {
+    assert.deepEqual(assessmentTimeline(review, { ...data, ...change }).candles, candles)
+  }
+  assert.equal(assessmentTimeline(review, { ...data, cutoff_at: at(62) }), null)
+})
+
+test('a missing close or incompatible saved window cannot silently shift a highlight', () => {
+  const incomplete = { ...snapshot, source_candles: candles.map((c, i) => i === 3 ? { ...c, complete: false } : c) }
+  assert.equal(assessmentTimeline(review, incomplete), null)
+  const bad = { ...scores, full: { ...scores.full, complete: false },
+    session: { ...scores.session, end: at(68) }, custom: { ...scores.custom, candle_count: 3 } }
+  const model = assessmentTimeline({ ...review, score_context: bad }, snapshot)
+  assert.deepEqual(model.missing, ['Full setup', 'Custom range', 'Session'])
+  assert.deepEqual(model.rows.map(item => item.id), ['latest', 'forming'])
+})
+
+test('an older review can show prior session prices without inventing ranges or a live observation', () => {
+  const old = { ...snapshot, prior_session_context: true, source_candles: undefined,
+    market_data: { candles: candles.slice(1) } }
+  const model = assessmentTimeline({ result: {} }, old)
+  assert.deepEqual(model.rows.map(item => item.label), ['Prior session', 'Latest H4'])
+  assert.deepEqual(model.candles, candles.slice(1))
+})
+
+test('zone coverage and confirmed structure are separate context with their own time limits', () => {
+  const zone = { id: 'Z1', label: 'Floor', kind: 'support', history: { coverage_start: at(0), coverage_end: at(60) } }
+  const market = { version: 'review_context_v1', through: at(64), structure: { bars: 2, highs: [], lows: [] },
+    daily: { periods: [] }, weekly: { periods: [] } }
+  const attempt = { result: { independent_review: { market_read: 'Saved read' } },
+    score_context: { ...scores, full: null, zone_reviews: { Z1: zone }, market_context: market } }
+  const model = assessmentTimeline(attempt, snapshot)
+  assert.deepEqual(model.rows.filter(item => item.context).map(({ id, first, last }) => [id, first, last]),
+    [['structure', 2, 3], ['zone-Z1', 0, 2]])
+  assert.equal(model.rows.find(row => row.id === 'session').first, 1)
+})

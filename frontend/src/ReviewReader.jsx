@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { formingEvidence, independentEvidence, overallEvidence } from './assessmentInputs.js'
 import { savedMarketContext } from './reviewMarketContext.js'
+import AssessmentTimeline from './AssessmentTimeline.jsx'
 import { reviewNavigation, reviewTabIndex } from './reviewNavigation.js'
 import { AssessmentGuide, AssessmentRecord, Counterargument, FormingObservation, OverallAssessment, VerdictEvidence } from './CoachEvidence.jsx'
 import { NewsContext, TechnicalContext } from './ReviewMarketContext.jsx'
@@ -72,6 +73,8 @@ export default function ReviewReader({ review, snapshot, sections, children, ini
         content: <AssessmentRecord review={review} snapshot={snapshot} ruleSet={snapshot.rule_set} /> },
       review.status === 'completed' && result && { id: 'guide', label: 'What the AI considers',
         content: <AssessmentGuide review={review} snapshot={snapshot} /> },
+      review.status === 'completed' && result && { id: 'timeline', label: 'Where the AI looks',
+        content: <AssessmentTimeline review={review} snapshot={snapshot} /> },
     ] },
   ], selected)
 
