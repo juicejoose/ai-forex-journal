@@ -137,7 +137,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
         textColor: style.getPropertyValue('--text').trim() }
     }
     const chart = createChart(host, {
-      autoSize: true, height: 650, layout: { ...theme(), fontSize: 11, attributionLogo: true,
+      autoSize: true, layout: { ...theme(), fontSize: 11, attributionLogo: true,
         panes: { enableResize: false, separatorColor: 'rgba(130,130,150,0.15)' } },
       grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(130,130,150,0.12)' } },
       crosshair: { mode: CrosshairMode.Normal },
@@ -168,7 +168,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     // Set price padding after creating the panes so the indicators keep their own scales.
     candles.priceScale().applyOptions({ scaleMargins: { top: 0.14, bottom: 0.08 } })
     momentum.createPriceLine({ price: 0, color: '#87919d', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false })
-    chart.panes()[0].setStretchFactor(2.6)
+    chart.panes()[0].setStretchFactor(3)
     chart.panes()[1].setStretchFactor(1)
     chart.panes()[2].setStretchFactor(1)
     const markers = createSeriesMarkers(candles, [])
