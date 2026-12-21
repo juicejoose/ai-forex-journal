@@ -179,12 +179,7 @@
   font: inherit;
   font-size: .74rem;
 }
-.se-assessment .se-explanation { margin: .55rem 0; font-size: .87rem; line-height: 1.6; white-space: pre-line; color: var(--text-h); }
-.se-assessment .coach-concern { color: var(--text-h); }
 .se-assessment h4 { font-size: .85rem; }
-.se-assessed-scores { margin: .7rem 0; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .55rem; }
-.se-assessed-scores dt { font-size: .73rem; }
-.se-assessed-scores dd { margin: 0; font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .se-assessment .coach-review-details > details > summary { min-height: 44px; }
 .se-zone-comparison > p, .se-assessment-scores p { margin: 0 0 .55rem; }
 .se-assessment-scores p span { margin-left: .7rem; color: var(--text); font-size: .74rem; font-weight: 400; }
@@ -201,7 +196,6 @@
 .se-evidence-group li, .se-details li { margin-bottom: .4rem; }
 .se-details ul { font-size: .71rem; margin: .45rem 0; }
 @media(max-width: 670px) {
-  .se-assessed-scores { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .se-assessment-scores p span { display: block; margin-left: 0; }
   .se-ai-reviews select { min-height: 44px; }
 }

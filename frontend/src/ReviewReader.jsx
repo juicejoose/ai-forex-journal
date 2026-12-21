@@ -1,9 +1,11 @@
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { formingEvidence, independentEvidence, overallEvidence } from './assessmentInputs.js'
 import { savedMarketContext } from './reviewMarketContext.js'
+import ReviewOverview from './ReviewOverview.jsx'
 import AssessmentTimeline from './AssessmentTimeline.jsx'
 import { reviewNavigation, reviewTabIndex } from './reviewNavigation.js'
-import { AssessmentGuide, AssessmentRecord, Counterargument, FormingObservation, OverallAssessment, VerdictEvidence } from './CoachEvidence.jsx'
+import { AssessmentGuide, AssessmentRecord, Counterargument, FormingObservation } from './CoachEvidence.jsx'
+import VerdictEvidence from './VerdictEvidence.jsx'
 import { NewsContext, TechnicalContext } from './ReviewMarketContext.jsx'
 
 function SectionPicker({ groups, current, onSelect, panelId }) {
@@ -35,28 +37,31 @@ function SectionPicker({ groups, current, onSelect, panelId }) {
   </>
 }
 
-export default function ReviewReader({ review, snapshot, sections, children, initialSection = 'overview' }) {
+export default function ReviewReader({ review, snapshot, sections, windows, children, initialSection = 'overview' }) {
   const panelId = useId()
+  const panel = useRef(null)
+  const focusDetail = useRef(false)
   const [selected, setSelected] = useState(initialSection)
   const { result } = review
   const independent = independentEvidence(review, snapshot)
   const overall = overallEvidence(review, snapshot)
   const forming = result?.overall_assessment && formingEvidence(snapshot)
   const market = independent && savedMarketContext(review, snapshot)
-  const overview = <>
-    {result?.overall_assessment && <OverallAssessment review={review} snapshot={snapshot} />}
+  function openDetail(id) {
+    focusDetail.current = true
+    setSelected(id)
+  }
+
+  const overview = <ReviewOverview review={review} snapshot={snapshot} windows={windows}
+    overall={overall} forming={forming} independent={independent} onOpen={openDetail}>
     {children}
-    {independent ? <section className="independent-review" aria-label="Independent market perspective">
-      <h4>Independent market perspective <small>Unscored</small></h4>
-      <p>{independent.perspective.explanation}</p>
-    </section> : result?.independent_review && <p>Independent perspective unavailable because some saved evidence is missing.</p>}
-  </>
+  </ReviewOverview>
 
   const { groups, active } = reviewNavigation([
     { name: 'Review', items: [
       { id: 'overview', label: 'Overview', content: overview },
       (overall || independent) && { id: 'verdict', label: overall ? 'What shaped this verdict' : 'Cited facts',
-        content: <VerdictEvidence overall={overall} independent={independent} /> },
+        content: <VerdictEvidence overall={overall} independent={independent} snapshot={snapshot} onOpen={openDetail} /> },
       forming && { id: 'forming', label: 'Forming H4 candle', title: 'Unconfirmed price action', content: <FormingObservation saved={forming} /> },
     ] },
     { name: snapshot.trade ? 'Trade evidence' : 'Setup evidence', items: sections },
@@ -78,11 +83,18 @@ export default function ReviewReader({ review, snapshot, sections, children, ini
     ] },
   ], selected)
 
+  // Shortcuts replace the button that held focus. Normal tab navigation keeps focus on the tab.
+  useLayoutEffect(() => {
+    if (!focusDetail.current) return
+    focusDetail.current = false
+    panel.current.focus({ preventScroll: true })
+  }, [active.id])
+
   return <div className="review-reader">
     <SectionPicker groups={groups} current={active} onSelect={setSelected} panelId={panelId} />
-    <section className="review-content coach-review-details" key={active.id} id={panelId}
+    <section ref={panel} className="review-content coach-review-details" key={active.id} id={panelId}
       role="tabpanel" aria-label={active.label} tabIndex={0}>
-      {active.id !== 'overview' && <h4 className="review-title">{active.title ?? active.label}</h4>}
+      {active.id !== 'overview' && active.id !== 'verdict' && <h4 className="review-title">{active.title ?? active.label}</h4>}
       {active.content}
     </section>
   </div>

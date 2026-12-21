@@ -10,7 +10,8 @@ import { chartStamp, chartTime } from './marketChartData.js'
 import './TradeCoach.css'
 import './TradeScores.css'
 import { ZoneHistoryCard } from './SetupZoneHistory.jsx'
-import { OverallAssessment } from './CoachEvidence.jsx'
+import { ReviewAnalysis } from './ReviewOverview.jsx'
+import { OverallPreview } from './CoachEvidence.jsx'
 import ReviewReader from './ReviewReader.jsx'
 import SetupZoneEvidence from './SetupZoneEvidence.jsx'
 import { MarketCandleDetails } from './MarketEvidence.jsx'
@@ -30,11 +31,11 @@ function EvidenceList({ title, items }) {
   </div>
 }
 
-function ScoreValue({ score, showDirection = false }) {
+function ScoreValue({ score }) {
   if (!score?.complete || !Number.isFinite(score.net_score)) return 'Unavailable'
   const tone = { bullish: 'se-supported', bearish: 'se-contradicted' }[score.direction]
   return <span className={tone}>
-    {showDirection && scoreDirection(score.direction) + ' · '}{signedScore(score.net_score)}
+    {signedScore(score.net_score)}
   </span>
 }
 
@@ -84,21 +85,13 @@ function Assessment({ attempt, snapshot }) {
     },
     context.length > 0 && { id: 'context', label: 'Price & setup context', content: <EvidenceList items={context} /> },
   ]
-  return <ReviewReader review={attempt} snapshot={snapshot} sections={sections}>
-    <div className="coach-takeaway">
-      {result.overall_assessment && <div className="coach-verdict-line">
-        <h4>Setup assessment</h4><Verdict result={result} />
-      </div>}
-      <p className="se-explanation">{result.explanation}</p>
-      {result.score_comparison && <div className="coach-concern">
-        <h4>Score comparison</h4><p>{result.score_comparison}</p>
-      </div>}
-    </div>
-    {scores ? <dl className="se-assessed-scores" aria-label="Saved four-factor net scores">
-      {windows.map(([name, score]) => <div key={name}>
-        <dt>{name}</dt><dd><ScoreValue score={score} showDirection /></dd>
-      </div>)}
-    </dl> : <p className="se-help">Earlier assessment · No custom range was recorded.</p>}
+  const scoresForOverview = windows.map(([name, score]) => [name, score?.complete ? score : null])
+  return <ReviewReader review={attempt} snapshot={snapshot} sections={sections} windows={scoresForOverview}>
+    <ReviewAnalysis title="Setup assessment" badge={result.overall_assessment && <Verdict result={result} />}
+      noteTitle="Score comparison" note={result.score_comparison}>
+      <p>{result.explanation}</p>
+      {!scores && <p className="se-help">Earlier assessment · No custom range was recorded.</p>}
+    </ReviewAnalysis>
   </ReviewReader>
 }
 
@@ -147,9 +140,9 @@ function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, 
     </div>
     {latest ? <div className="se-ai-preview">
       {latest.result.overall_assessment ?
-        <OverallAssessment review={latest} snapshot={snapshot} compact>
+        <OverallPreview review={latest} snapshot={snapshot}>
           <span className="se-help">{setupTime(latest.completed_at)}</span>
-        </OverallAssessment> : <>
+        </OverallPreview> : <>
           <div className="se-row">
             <Verdict result={latest.result} />
             <span className="se-help">{setupTime(latest.completed_at)}</span>

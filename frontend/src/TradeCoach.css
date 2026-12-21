@@ -88,28 +88,7 @@
 .trade-review-dialog .trade-form { overflow: auto; padding-block: .5rem 1rem; min-height: 12rem; }
 .trade-review-dialog .trade-form button[type=submit] { margin-top: .65rem; }
 .trade-coach-card .trade-review-dialog .coach-stale { font-size: .75rem; margin: .4rem 0; }
-.trade-review-dialog .coach-takeaway h4, .trade-review-dialog .coach-history h4 { font-weight: 600; margin: 0; }
-.trade-review-dialog .coach-takeaway p { font-size: .87rem; line-height: 1.6; color: var(--text-h); white-space: pre-line; }
-.coach-concern { padding: .6rem .85rem; margin: .8rem 0; background: color-mix(in srgb, #e7a53d 9%, var(--bg)); border-left: 3px solid #d99a35; border-radius: 0 7px 7px 0; }
-.coach-takeaway .coach-concern p { font-size: .81rem; margin: .1rem 0 0; }
-.trade-review-dialog .coach-signals { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap: .5rem 1rem; margin-top: .7rem; }
-.trade-review-dialog .coach-signals > div { display: block; }
-.trade-review-dialog .coach-signals dt { font-size: .73rem; }
-.trade-review-dialog .coach-signals dd { text-align: left; font-size: .84rem; line-height: 1.4; }
-.trade-review-dialog .coach-coverage { font-size: .78rem; }
-.independent-review {
-  margin-block: .8rem;
-  padding: .65rem .85rem .35rem;
-  background: color-mix(in srgb, var(--accent) 5%, var(--bg));
-  border-left: 3px solid var(--accent);
-  border-radius: 0 7px 7px 0;
-  overflow-wrap: anywhere;
-  color: var(--text-h);
-}
-.coach-dialog .independent-review h4 { font-size: .82rem; margin: 0; font-weight: 600; }
-.independent-review h4 { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .1rem .6rem; }
-.independent-review h4 small { font-size: .7rem; color: var(--text); font-weight: 400; }
-.coach-dialog .independent-review p { margin: .15rem 0; font-size: .81rem; line-height: 1.55; color: var(--text-h); }
+.trade-review-dialog .coach-history h4 { font-weight: 600; margin: 0; }
 .coach-challenge > div { margin: .6rem 0 .3rem; }
 .coach-observation + .coach-observation, .coach-next-check { padding-top: .65rem; border-top: 1px solid var(--border); }
 .coach-observation li { color: var(--text); font-size: .76rem; }
@@ -130,16 +109,12 @@
 .coach-overall-top, .coach-verdict-line { display: flex; align-items: center; flex-wrap: wrap; gap: .28rem .55rem; }
 .coach-overall-top { justify-content: space-between; }
 .coach-overall.is-compact .coach-verdict-line { gap: .3rem; font-size: .73rem; }
-.coach-dialog .coach-overall { margin-bottom: .95rem; padding-bottom: .5rem; border-bottom: 1px solid var(--border); }
-.coach-dialog .coach-verdict-line h4 { font-size: .9rem; margin: 0; font-weight: 600; }
-.coach-dialog .coach-verdict-line .se-verdict { font-size: .73rem; padding: .12rem .4rem; }
 .coach-verdict { font-size: .78rem; line-height: 1.4; font-weight: 650; padding: .14rem .48rem; border-radius: 5px;
   background: color-mix(in srgb, currentColor 9%, var(--bg)); color: var(--text); }
 .is-compact .coach-verdict { font-size: .72rem; }
 .coach-verdict.is-supported { color: #12704c; }
 .coach-verdict.is-contradicted { color: #b91c1c; }
 .coach-verdict.is-mixed { color: #805308; }
-.coach-dialog .coach-overall p { font-size: .88rem; margin: .45rem 0 .25rem; line-height: 1.6; }
 .coach-overall-missing { color: var(--text); font-size: .75rem; }
 .coach-forming { margin: .4rem 0 .2rem; border-left: 3px solid #ca8c26; padding: .1rem .65rem .2rem; background: color-mix(in srgb, #ca8c26 7%, var(--bg)); border-radius: 4px; }
 .coach-forming h4 { color: var(--text-h); font-weight: 600; }

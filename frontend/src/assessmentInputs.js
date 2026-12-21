@@ -109,7 +109,7 @@ export function overallEvidence(review, snapshot) {
       !item.context_ids.every(id => Object.hasOwn(readings, id))) return null
   const pending = snapshot.catalog.readout?.hold_closes === 0
   return { verdict: item.verdict, label: pending ? 'Awaiting H4 close' : overallLabels[item.verdict],
-    explanation: item.explanation, cited, readings: item.context_ids.map(id => readings[id]) }
+    explanation: item.explanation, cited, readings: item.context_ids.map(id => [...readings[id], id]) }
 }
 
 // A saved setup can have several assessments that reuse the same fact IDs for different ranges.

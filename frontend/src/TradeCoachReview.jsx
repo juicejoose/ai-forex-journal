@@ -1,4 +1,6 @@
 import { CapturedEvidence, EvidenceDisclosure, EvidenceList, ZoneComparison } from './CoachEvidence.jsx'
+import { ReviewAnalysis } from './ReviewOverview.jsx'
+import { tradeReviewWindows } from './reviewScores.js'
 import ReviewReader from './ReviewReader.jsx'
 import { setupTime } from './setupEvaluation.js'
 import { alignmentChange, coachLabels, premiseStatus } from './tradeCoach.js'
@@ -122,16 +124,17 @@ export default function TradeCoachReview({ review, labels, alignment, initialSec
     { id: 'facts', label: 'All captured facts', title: 'All captured facts and original review inputs',
       content: <CapturedEvidence snapshot={snapshot} /> },
   ]
-  return <ReviewReader review={review} snapshot={snapshot} sections={sections} initialSection={initialSection}>
-    {!result && <p>This review has no AI assessment. The captured evidence is available in the section menu.</p>}
-    {result && <section className="coach-takeaway">
-      <h4>{result.overall_assessment ? 'Trade assessment' : labels ? 'Coach interpretation' : coachLabels[result.assessment] + ' · earlier review method'}</h4>
+  const windows = tradeReviewWindows(snapshot)
+  const title = result?.overall_assessment ? 'Trade assessment' : labels ? 'Coach interpretation'
+    : coachLabels[result?.assessment] + ' · earlier review method'
+  return <ReviewReader review={review} snapshot={snapshot} sections={sections} initialSection={initialSection} windows={windows}>
+    {result && <ReviewAnalysis title={title} noteTitle="Main concern" note={result.main_concern}>
       <p>{result.summary}</p>
-      <div className="coach-concern"><h4>Main concern</h4><p>{result.main_concern}</p></div>
-    </section>}
-    <CoachSignals review={review} labels={labels} alignment={alignment} />
-    {labels?.atEntry && <p>{labels.headline}</p>}
-    {!alignment && Number.isFinite(readout?.market_net_score) && <p className="coach-coverage">Market net {signedScore(readout.market_net_score)}</p>}
-    {readout?.price_action.partial_coverage && !labels.atEntry && <p className="coach-stale">Some zones have incomplete history.</p>}
+      <CoachSignals review={review} labels={labels} alignment={alignment} />
+      {labels?.atEntry && <p className="coach-coverage">{labels.headline}</p>}
+      {!alignment && !snapshot.latest_summary && Number.isFinite(readout?.market_net_score) &&
+        <p className="coach-coverage">Market net {signedScore(readout.market_net_score)}</p>}
+      {readout?.price_action.partial_coverage && !labels.atEntry && <p className="coach-stale">Some zones have incomplete history.</p>}
+    </ReviewAnalysis>}
   </ReviewReader>
 }

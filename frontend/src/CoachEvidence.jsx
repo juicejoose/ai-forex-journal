@@ -56,18 +56,6 @@ export function Counterargument({ evidence }) {
   </div>
 }
 
-export function VerdictEvidence({ overall, independent }) {
-  return <>
-    {overall && <>
-      <h4>Evidence cited for the overall assessment</h4>
-      <ul>{overall.cited.map(fact => <li key={fact.id}>{fact.text}</li>)}</ul>
-      <dl className="coach-fields">{overall.readings.map(([label, value]) =>
-        <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    </>}
-    {independent && <Observation item={independent.perspective} label="Independent market perspective" />}
-  </>
-}
-
 function formingZoneText(zone) {
   const side = zone.kind === 'support' ? 'below' : 'above'
   const distance = `${decimal.format(zone.beyond_pips)} ${zone.beyond_pips === 1 ? 'pip' : 'pips'} ${side} ${zone.kind}`
@@ -113,24 +101,22 @@ export function FormingObservation({ saved }) {
   </div>
 }
 
-export function OverallAssessment({ review, snapshot, compact = false, children }) {
+export function OverallPreview({ review, snapshot, children }) {
   const overall = overallEvidence(review, snapshot)
   const forming = formingEvidence(snapshot)
   if (!overall) return <div className="coach-overall-missing">
     <span>Overall assessment unavailable · Check saved evidence</span>{children}
   </div>
-  return <section className={compact ? 'coach-overall is-compact' : 'coach-overall'} aria-label="Overall AI assessment">
+  return <section className="coach-overall is-compact" aria-label="Overall AI assessment">
     <div className="coach-overall-top">
       <div className="coach-verdict-line">
-        {compact ? <b>Overall</b> : <h4>Overall AI assessment</h4>}
+        <b>Overall</b>
         <span className={`coach-verdict is-${overall.verdict}`}>{overall.label}</span>
       </div>
       {children}
     </div>
-    <p className={compact ? 'coach-excerpt' : undefined}>{overall.explanation}</p>
+    <p className="coach-excerpt">{overall.explanation}</p>
     {forming?.hasAlert && <small className="coach-forming-alert">{forming.headline} · Unconfirmed</small>}
-    {!compact && snapshot.forming_candle === null &&
-      <small className="coach-record-note">No fresh forming H4 candle was available at capture.</small>}
   </section>
 }
 
