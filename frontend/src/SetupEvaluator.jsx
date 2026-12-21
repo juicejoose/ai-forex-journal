@@ -332,7 +332,7 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
                     </label>
                     {form.mode === 'historical' ? <label>Cutoff · {timezone}
                       <input type="datetime-local" required value={form.asOf} onChange={e => edit({ asOf: e.target.value })} />
-                    </label> : <label className="se-checkbox"><input type="checkbox" checked={form.includeQuote} onChange={e => edit({ includeQuote: e.target.checked })} />Include a fresh practice quote</label>}
+                    </label> : <label className="se-checkbox"><input type="checkbox" checked={form.includeQuote} onChange={e => edit({ includeQuote: e.target.checked })} />Include a fresh practice quote and forming H4 candle</label>}
                   </>}
                 </div>
                 {form.mode === 'historical' && <p className="se-help">Market data ends at the cutoff. Your zones, notes and trade plan are retrospective.</p>}

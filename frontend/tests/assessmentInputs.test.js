@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { assessmentInputs, independentEvidence, overallEvidence } from '../src/assessmentInputs.js'
+import { assessmentInputs, formingEvidence, independentEvidence, overallEvidence } from '../src/assessmentInputs.js'
 
 const rules = { factors: [{ id: 'rsi_extreme', source: 'rsi14_sma14' }, { id: 'momentum', slowdown: {} }] }
 const describe = (review, snapshot) => assessmentInputs(review, snapshot).flat().join(' ')
@@ -34,6 +34,28 @@ const snapshot = { catalog: {
   facts: [{ id: 'F1', text: 'Momentum is falling.' }],
   conditions: [{ id: 'I1', kind: 'invalidation', text: 'A later close below support would challenge this premise.' }],
 } }
+const live = {
+  ...snapshot, mode: 'live', cutoff_at: '2026-11-10T16:00:00Z',
+  forming_candle: {
+    as_of: '2026-11-10T16:00:00Z', open_time: '2026-11-10T14:00:00Z', scheduled_close: '2026-11-10T18:00:00Z',
+    complete: false, low: 1.125, high: 1.127, open: 1.1268, last: 1.1256, indicators: {}, if_closed_now: {},
+    zone_reads: [{ kind: 'support', state: 'possible_break' }],
+  },
+}
+
+test('forming alerts separate live breaks, wicks and previously broken levels on either side', () => {
+  const read = (state, kind) => formingEvidence({ ...live, forming_candle: { ...live.forming_candle,
+    zone_reads: [{ state, kind }] } })
+  assert.equal(read('possible_break', 'support').headline, 'Possible break below support')
+  assert.equal(read('possible_break', 'resistance').headline, 'Possible break above resistance')
+  assert.match(read('wick_back', 'support').headline, /retraced/)
+  for (const state of ['testing', 'no_test', 'already_beyond', 'opened_beyond', 'moved_away']) {
+    assert.equal(read(state, 'support').hasAlert, false)
+  }
+  assert.equal(formingEvidence({ ...live, mode: 'historical' }), null)
+  assert.equal(formingEvidence({ ...live, cutoff_at: '2026-11-10T15:00:00Z' }), null)
+  assert.equal(formingEvidence({ ...live, forming_candle: { ...live.forming_candle, complete: true } }), null)
+})
 const independent = {
   perspective: { explanation: 'Support may be weakening.', fact_ids: ['F1'] },
   counterargument: { explanation: 'A brief pause could explain the slowdown.', fact_ids: ['F1'] },
@@ -50,6 +72,20 @@ test('a trade interpretation resolves saved facts and a separate optional condit
   assert.match(describe(review, trade), /general trading principles/)
   const noCheck = { result: { independent_review: { ...independent, check_id: null } } }
   assert.equal(independentEvidence(noCheck, trade).check, undefined)
+})
+
+test('live trade and setup verdicts can cite the frozen candle as context only', () => {
+  const result = { independent_review: independent, overall_assessment: {
+    verdict: 'supported', explanation: 'A move below support remains unconfirmed.',
+    fact_ids: ['F1'], context_ids: ['forming'],
+  } }
+  for (const snap of [live, { ...live, mode: undefined, trade: {} }]) {
+    const rows = assessmentInputs({ result }, snap)
+    assert.deepEqual(rows.find(row => row[0] === 'Forming H4 candle')[2], ['—', '—', 'Context'])
+    assert.match(overallEvidence({ result }, snap).readings[0][1], /Possible break below support · Unconfirmed/)
+  }
+  assert.equal(overallEvidence({ result }, snapshot), null)
+  assert.doesNotMatch(describe({ result }, snapshot), /Forming H4/)
 })
 
 test('two assessments of the same setup resolve their own custom range', () => {

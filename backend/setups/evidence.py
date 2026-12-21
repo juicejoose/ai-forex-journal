@@ -12,7 +12,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from market import data as md
-from market import chart_context, indicators, strategy_rules, today, zone_history, zone_patterns
+from market import chart_context, forming, indicators, strategy_rules, today, zone_history, zone_patterns
 from setups import scores, trade_plan
 
 
@@ -54,7 +54,7 @@ def _version_hash():
     sources = (
         indicators.__file__, md.__file__, strategy_rules.__file__, today.__file__,
         __file__, zone_history.__file__, zone_patterns.__file__, trade_plan.__file__,
-        scores.__file__, chart_context.__file__,
+        scores.__file__, chart_context.__file__, forming.__file__,
     )
     return hashlib.sha256(b"".join(Path(source).read_bytes() for source in sources)).hexdigest()
 
@@ -97,6 +97,7 @@ def build_setup_snapshot(entry, *, include_full_score=False):
             raw_quote = fetch_quote()
         except md.MarketDataError as exc:
             quote_error = str(exc)
+    partial = forming.fetch(datetime.now(md.UTC)) if entry.mode == "live" and raw_quote is not None else None
     cutoff = entry.as_of.astimezone(md.UTC) if entry.mode == "historical" else datetime.now(md.UTC)
     if any(zone.observed_at and zone.observed_at > cutoff for zone in entry.zones):
         raise md.MarketDataError("A zone's observation time cannot be after the evaluation cutoff.", 422)
@@ -139,6 +140,9 @@ def build_setup_snapshot(entry, *, include_full_score=False):
         "source_candles": source, "market_data": market, "rule_evaluation": evaluation,
         "quote": quote_data, "reference_price": reference,
         "zones": zones, "trade_plan": trade_plan.calculate_trade_plan(entry.trade_plan, entry.direction, zones)}
+    if entry.mode == "live" and entry.include_quote:
+        snapshot["forming_candle"] = forming.observation(
+            partial, cutoff, quote_data, source, evaluation["rule_set"], zones)
     if include_full_score and len(seeds) == chart_context.CONTEXT_CANDLES:
         snapshot["score_warmup"] = seeds
         full_score, preceding = scores.calculate(snapshot)
@@ -173,6 +177,9 @@ def _apply_inputs(snapshot, entry):
         raise md.MarketDataError("Zone times cannot be after the evidence cutoff.", 422)
     zones = _analyze_zones(entry, snapshot["reference_price"], snapshot["market_data"]["candles"][-1],
                            snapshot["source_candles"], cutoff)
+    if bar := snapshot.get("forming_candle"):
+        # Annotations can change. Never fetch a later candle to evaluate them.
+        bar["zone_reads"] = forming.zone_reads(bar, zones)
     snapshot["entry"].update(entry.model_dump(mode="json", exclude={"request_id"}))
     snapshot.update(zones=zones, trade_plan=trade_plan.calculate_trade_plan(entry.trade_plan, entry.direction, zones),
                     finalized_at=datetime.now(md.UTC).isoformat())

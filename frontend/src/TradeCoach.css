@@ -140,6 +140,10 @@
 .coach-overall summary { cursor: pointer; font-size: .76rem; font-weight: 500; padding-block: .35rem; color: var(--text); }
 .coach-overall ul { font-size: .78rem; padding-left: 1.1rem; margin: .2rem 0 .5rem; }
 .coach-overall-missing { color: var(--text); font-size: .75rem; }
+.coach-forming { margin: .4rem 0 .2rem; border-left: 3px solid #ca8c26; padding: .1rem .65rem .2rem; background: color-mix(in srgb, #ca8c26 7%, var(--bg)); border-radius: 4px; }
+.coach-forming summary { color: var(--text-h); font-weight: 600; }
+.coach-forming summary span, .coach-forming small { color: var(--text); font-size: .72rem; font-weight: 400; }
+.coach-forming-alert { display: block; border-left: 2px solid #ca8c26; padding-left: .4rem; font-size: .7rem; font-weight: 600; }
 .coach-guide { container: guide / inline-size; }
 .coach-inputs { border-collapse: collapse; table-layout: fixed; width: 100%; margin: .7rem 0; line-height: 1.4; }
 .coach-inputs caption { font-size: .75rem; color: var(--text); text-align: left; padding-bottom: .45rem; }

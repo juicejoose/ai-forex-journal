@@ -4,6 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import uuid4
 from market import data as md
+from market import forming
 from trades import storage as trades
 from trades import scores
 from setups import evidence as setup_evidence
@@ -21,7 +22,7 @@ from events.releases import release_context
 from market.review_context import market_context
 from database import get_connection
 
-VERSION='trade_coach_evidence_v6'
+VERSION='trade_coach_evidence_v7'
 
 
 def build_snapshot(identifier,request):
@@ -35,6 +36,7 @@ def build_snapshot(identifier,request):
     raw_quote=None
     try: raw_quote=setup_evidence.fetch_quote()
     except md.MarketDataError: pass
+    partial = forming.fetch(datetime.now(md.UTC)) if raw_quote is not None else None
     cutoff=datetime.now(md.UTC)
     quote=setup_evidence.validated_quote(raw_quote,cutoff) if raw_quote is not None else {'status':'unavailable','reason':'A fresh practice quote was unavailable.'}
     calculated=scores.build_scores(record,saved,cutoff)
@@ -97,6 +99,8 @@ def build_snapshot(identifier,request):
             'zones':zones,'zone_source':zone_source,'zone_history_version':HISTORY_VERSION,'zone_pattern_version':PATTERN_VERSION,
             'review_observations':request.observations,'annotation_provenance':'user_input_at_review_not_entry'}
     entry_time = datetime.fromisoformat(entry['entry_at'])
+    snapshot['forming_candle'] = forming.observation(
+        partial, cutoff, quote, source, calculated['rule_set'], zones, entry_at=entry_time)
     with get_connection() as con:
         original_calendar = record['context'].get('original_entry_calendar')
         snapshot['entry_calendar'] = (original_calendar if original_calendar and

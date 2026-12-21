@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { assessmentInputs, independentEvidence, overallEvidence } from './assessmentInputs.js'
+import { assessmentInputs, formingEvidence, independentEvidence, overallEvidence } from './assessmentInputs.js'
 import { setupTime } from './setupEvaluation.js'
 import { patternLabel } from './setupPatterns.js'
 import ReviewMarketContext from './ReviewMarketContext.jsx'
@@ -68,6 +68,55 @@ export function IndependentReview({ review, snapshot }) {
   </section>
 }
 
+function formingZoneText(zone) {
+  const side = zone.kind === 'support' ? 'below' : 'above'
+  const distance = `${decimal.format(zone.beyond_pips)} ${zone.beyond_pips === 1 ? 'pip' : 'pips'} ${side} ${zone.kind}`
+  switch (zone.state) {
+    case 'possible_break': return `${distance} · Waiting for an H4 close`
+    case 'wick_back': return `Wick ${side} ${zone.kind} · Price returned to or through the zone`
+    case 'opened_beyond': return `Opened outside · Now ${distance}`
+    case 'already_beyond': return `${distance} · Earlier break or prior close outside`
+    case 'returned_to_zone': return 'Returned to the zone from outside'
+    case 'testing': return 'Testing the zone or its edge'
+    case 'moved_away': return 'Touched the zone and moved away'
+    default: return 'No interaction recorded'
+  }
+}
+
+const fixed = (value, digits = 5) => Number.isFinite(value) ? value.toFixed(digits) : '—'
+
+function FormingObservation({ snapshot, compact }) {
+  const saved = formingEvidence(snapshot)
+  if (!saved) return !compact && snapshot.forming_candle === null
+    ? <small className="coach-record-note">No fresh forming H4 candle was available at capture.</small> : null
+  const { bar, zones, headline, hasAlert } = saved
+  if (compact) return hasAlert && <small className="coach-forming-alert">{headline} · Unconfirmed</small>
+  const { indicators, if_closed_now: score } = bar
+  return <details className="coach-forming">
+    <summary>{headline} <span>· Unconfirmed</span></summary>
+    <small>Captured {setupTime(bar.as_of)} · Scheduled close {setupTime(bar.scheduled_close)}</small>
+    {zones.length > 0 && <dl className="coach-fields">
+      {zones.map(zone => <div key={zone.id}>
+        <dt>{zone.label}<br />{fixed(+zone.lower)} – {fixed(+zone.upper)}</dt>
+        <dd>{formingZoneText(zone)}</dd>
+      </div>)}
+    </dl>}
+    <dl className="coach-fields">
+      <div><dt>Open → last</dt><dd>{fixed(bar.open)} → {fixed(bar.last)}</dd></div>
+      <div><dt>Low – high</dt><dd>{fixed(bar.low)} – {fixed(bar.high)}</dd></div>
+      <div><dt>Body &amp; wicks</dt><dd>{bar.body_pips} pips · Upper {bar.upper_wick_pips} · Lower {bar.lower_wick_pips}</dd></div>
+      <div><dt>EMA20 / SMA190</dt><dd>{fixed(indicators.ema20)} / {fixed(indicators.sma190)}</dd></div>
+      <div><dt>RSI14 / RSI MA</dt><dd>{fixed(indicators.rsi14, 2)} / {fixed(indicators.rsi14_sma14, 2)}</dd></div>
+      <div><dt>Momentum</dt><dd>{fixed(bar.previous_momentum)} → {fixed(bar.momentum)}
+        {bar.momentum_change?.pace && <> · {label(bar.momentum_change.pace)}</>}</dd></div>
+      <div><dt>If closed here</dt><dd>{score.net_score == null ? 'Insufficient data' :
+        <>{label(score.direction)} · Net {score.net_score > 0 && '+'}{score.net_score}</>}</dd></div>
+    </dl>
+    <small>Excluded from official scores and confirmed zone history.
+      {bar.overlaps_entry && ' Some of this candle formed before entry.'}</small>
+  </details>
+}
+
 export function OverallAssessment({ review, snapshot, compact = false, children }) {
   const overall = overallEvidence(review, snapshot)
   if (!overall) return <div className="coach-overall-missing">
@@ -82,6 +131,7 @@ export function OverallAssessment({ review, snapshot, compact = false, children 
       {children}
     </div>
     <p className={compact ? 'coach-excerpt' : undefined}>{overall.explanation}</p>
+    <FormingObservation snapshot={snapshot} compact={compact} />
     {!compact && <details>
       <summary>What shaped this verdict</summary>
       <ul>{overall.cited.map(fact => <li key={fact.id}>{fact.text}</li>)}</ul>

@@ -75,7 +75,7 @@ export function validCoachReview(value,tradeId) {
   if (value.status !== 'completed') return ['capturing','pending','failed'].includes(value.status)
   const snapshot = value.snapshot
   if (snapshot?.schema_version !== 1 || snapshot.trade_id !== tradeId || !Array.isArray(snapshot.catalog?.facts)) return false
-  const hasPremise = ['trade_coach_evidence_v3','trade_coach_evidence_v4','trade_coach_evidence_v5','trade_coach_evidence_v6'].includes(snapshot.version)
+  const hasPremise = ['trade_coach_evidence_v3','trade_coach_evidence_v4','trade_coach_evidence_v5','trade_coach_evidence_v6','trade_coach_evidence_v7'].includes(snapshot.version)
   if (hasPremise) {
     const checks = value.result?.premise_checks
     if (!Array.isArray(snapshot.premise_evidence) || !Array.isArray(checks) || !checks.length ||

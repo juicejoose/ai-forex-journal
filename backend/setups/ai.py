@@ -11,7 +11,7 @@ from market.zone_history import history_summary, history_description
 from market.zone_patterns import pattern_summary, pattern_description
 from setups.trade_plan import trade_plan_description
 
-PROMPT_VERSION = "setup_review_v11_overall"
+PROMPT_VERSION = "setup_review_v12_forming"
 
 
 class SetupAssessment(StrictModel):
@@ -399,6 +399,7 @@ def ai_input(snapshot):
         "prior_session_context": snapshot["prior_session_context"],
         "score_windows": snapshot.get("score_windows"),
         "market_context": snapshot.get("market_context"),
+        "forming_candle": snapshot.get("forming_candle"),
         "overall_basis": overall.basis(snapshot),
         "strategy": snapshot["rule_evaluation"]["rule_set"],
         "price_action_version": snapshot.get("price_action_version", "zone_geometry_v1"),

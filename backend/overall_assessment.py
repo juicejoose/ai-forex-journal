@@ -11,7 +11,7 @@ class OverallAssessment(StrictModel):
     verdict: Literal["supported", "contradicted", "mixed", "insufficient_evidence"]
     explanation: str = Field(min_length=1, max_length=420)
     fact_ids: list[str] = Field(min_length=1, max_length=4)
-    context_ids: list[Literal["structure", "daily", "weekly", "volatility", "news",
+    context_ids: list[Literal["structure", "daily", "weekly", "volatility", "news", "forming",
                               "counterargument", "blind_spots"]] = Field(min_length=1, max_length=5)
 
 
@@ -27,6 +27,22 @@ independent perspective, H4 structure, daily and weekly context, volatility, and
 any official release context. For an open trade, address whether the premise
 still holds given changes since entry. For a setup, evaluate the proposed idea
 without assuming a fill. Do not grade performance or issue trading instructions.
+
+Only in overall_assessment, also consider forming_candle if supplied. This is a
+frozen, provisional snapshot, never a completed signal. Weigh its body, wicks,
+developing momentum and if_closed_now bias against completed evidence. Cite
+"forming" in context_ids if used. A possible_break in zone_reads REQUIRES
+that citation. Briefly explain its risk or relevance for the user's direction
+and explicitly call it unconfirmed until the candle closes. Below support is a
+possible downside break, above resistance a possible upside break. wick_back
+means price went beyond the edge but is no longer beyond it. Contact, recovery,
+an open beyond the edge or a previously broken level is not a new breakout.
+Use only the supplied zone states. The last candle price and the separate
+quote may differ. Never infer an exact path, order of extremes, or time of
+contact. When overlaps_entry is true the range can include pre-entry movement.
+Never use a forming observation to confirm a pattern, decide direction, add
+points, establish a premise, or override a pending close. If absent, never
+reconstruct it from a quote, chart or later price.
 
 Explain the decisive agreement or tension between the original evidence and
 the independent reading in one or two short sentences. Prefer specific implications
@@ -79,6 +95,8 @@ def basis(snapshot):
         roles["volatility"] = "context"
     if context.get("news", {}).get("reports"):
         roles["news"] = "context"
+    if snapshot.get("forming_candle"):
+        roles["forming"] = "context"
     return {"context_roles": roles, "limitation": limitation}
 
 
@@ -88,6 +106,10 @@ def validate(overall, snapshot, facts):
     if allowed["limitation"] and overall.verdict != "insufficient_evidence":
         raise ValueError("Incomplete evidence cannot support a current verdict")
     roles = allowed["context_roles"]
+    bar = snapshot.get("forming_candle")
+    if (bar and any(z["state"] == "possible_break" for z in bar["zone_reads"])
+            and "forming" not in overall.context_ids):
+        raise ValueError("The potential break requires a forming candle citation")
     if (len(set(overall.fact_ids)) != len(overall.fact_ids)
             or len(set(overall.context_ids)) != len(overall.context_ids)
             or not set(overall.context_ids) <= roles.keys()):
