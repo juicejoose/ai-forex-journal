@@ -20,7 +20,7 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
   const [dirty,setDirty]=useState(false),[generating,setGenerating]=useState(false),[loading,setLoading]=useState(false)
   const [error,setError]=useState(''),[notice,setNotice]=useState(''),[reload,setReload]=useState(0),[offset,setOffset]=useState(0)
   const [editing,setEditing]=useState(false)
-  const premiseSection = useRef(null)
+  const [opened, setOpened] = useState(null)
   const dialog=useRef(null),returnFocus=useRef(null),controller=useRef(null),request=useRef(null)
   const selectSequence=useRef(0),alive=useRef(true)
   const id=record.id,isOpen=record.status==='open',running=runningReview(review)
@@ -54,22 +54,15 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
     const timer=setInterval(()=>{if(document.visibilityState==='visible')setReload(n=>n+1)},5000)
     return()=>clearInterval(timer)
   },[active,running,generating])
-  function show(event,edit=false){
+  function show(event, edit=false, section='overview'){
+    setOpened({ section, reviewId:review?.id })
     returnFocus.current=event.currentTarget
     setEditing(edit)
     dialog.current.showModal()
     dialog.current.scrollTop=0
   }
-  function showPremise(event){
-    show(event)
-    const section=premiseSection.current
-    if(section){
-      section.open=true
-      section.querySelector('summary').focus({preventScroll:true})
-      section.scrollIntoView({block:'start'})
-    }
-  }
-  function closeDialog(){setEditing(false);dialog.current.close();returnFocus.current?.focus()}
+  function showPremise(event){show(event, false, 'premise')}
+  function closeDialog(){setOpened(null);setEditing(false);dialog.current.close();returnFocus.current?.focus()}
   function edit(patch){setForm(current=>({...current,...patch}));setDirty(true);setNotice('')}
   async function select(reviewId){
     const sequence=++selectSequence.current;setLoading(true);setError('')
@@ -78,6 +71,8 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
       if(!validCoachReview(value,id))throw new Error('The review response is unsupported.')
       if(alive.current && sequence===selectSequence.current){
         setReview(value)
+        setEditing(false)
+        setOpened(current => current && { section: 'overview', reviewId: value.id })
         dialog.current.scrollTop=0
       }
     }
@@ -124,8 +119,8 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
           {!result.overall_assessment && <p className="coach-excerpt">{result.summary}</p>}
           <div className="coach-card-meta">
             {review.cutoff_at && <small>As of {setupTime(review.cutoff_at)}</small>}
-            {result.premise_checks && <button type="button" className="trade-score-evidence-link" aria-haspopup="dialog"
-              onClick={showPremise}>Your trade premise ↓</button>}
+            {result.premise_checks?.length > 0 && <button type="button" className="trade-score-evidence-link" aria-haspopup="dialog"
+              onClick={showPremise}>Your trade premise ↗</button>}
           </div>
         </> : <>
           <strong>{loading ? 'Loading review…' : review?.status==='failed' ? 'Review unavailable' : 'No review yet'}</strong>
@@ -167,13 +162,14 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
         </fieldset></form>}
       {running && !generating && <p role="status">Review in progress</p>}
       {review?.error_message && <p className="trade-error">{review.error_message}</p>}
-      {snapshot && <>
+      {snapshot && opened && !editing && <>
         {!isOpen && <p className="coach-stale">This trade has closed. The coach reviewed it while it was marked open.</p>}
         {previousVersion && <p className="coach-stale">Earlier trade details · {snapshot.trade.direction} · revision {snapshot.trade_revision ?? 0}</p>}
         {stale && <p className="coach-stale">Newer completed candles are available. This review does not cover them.</p>}
         {dirty && <p className="coach-stale">Draft inputs differ from the saved review.</p>}
         {afterExit && <p className="coach-stale">This review was captured after the recorded exit. Its evidence includes post-exit context.</p>}
-        <TradeCoachReview key={review.id} review={review} labels={labels} alignment={alignment} premiseSection={premiseSection} />
+        <TradeCoachReview key={review.id} review={review} labels={labels} alignment={alignment}
+          initialSection={opened.reviewId === review.id ? opened.section : undefined} />
       </>}
       <section className="coach-history">
         <div className="trade-row">

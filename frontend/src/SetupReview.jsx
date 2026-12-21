@@ -10,7 +10,8 @@ import { chartStamp, chartTime } from './marketChartData.js'
 import './TradeCoach.css'
 import './TradeScores.css'
 import { ZoneHistoryCard } from './SetupZoneHistory.jsx'
-import { AssessmentRecord, IndependentReview, OverallAssessment } from './CoachEvidence.jsx'
+import { OverallAssessment } from './CoachEvidence.jsx'
+import ReviewReader from './ReviewReader.jsx'
 import SetupZoneEvidence from './SetupZoneEvidence.jsx'
 import { MarketCandleDetails } from './MarketEvidence.jsx'
 import SavedTradePlan from './SetupTradePlan.jsx'
@@ -39,10 +40,10 @@ function ScoreValue({ score, showDirection = false }) {
 
 function AssessmentScores({ context, windows }) {
   const { custom } = context
-  return <details className="se-assessment-scores">
-    <summary>Saved range · {custom.candle_count} H4 {custom.candle_count === 1 ? 'candle' : 'candles'}
+  return <div className="se-assessment-scores">
+    <p>Saved range · {custom.candle_count} H4 {custom.candle_count === 1 ? 'candle' : 'candles'}
       <span>{rangeLabel(custom.start)} – {rangeLabel(custom.end)} ET</span>
-    </summary>
+    </p>
     <p>All windows end {chartStamp(chartTime(custom.end))}.</p>
     <div className="se-score-scroll" role="region" aria-label="Saved score windows" tabIndex={0}>
       <table aria-label="Scores used for this assessment">
@@ -57,13 +58,33 @@ function AssessmentScores({ context, windows }) {
       </table>
     </div>
     {context.source === 'reconstructed' && <p>Earlier scores were reconstructed for this assessment.</p>}
-  </details>
+  </div>
 }
 
 function Assessment({ attempt, snapshot }) {
   const { result, score_context: scores } = attempt
   const { windows, supporting, conflicting, context, watch, invalidations } = savedAssessmentEvidence(attempt, snapshot)
-  return <article className="se-assessment">
+  const sections = [
+    scores && { id: 'range', label: 'Saved range', content: <AssessmentScores context={scores} windows={windows} /> },
+    Object.keys(scores?.zone_reviews ?? {}).length > 0 && { id: 'zones', label: 'Zone comparison',
+      content: <SetupZoneEvidence context={scores} comparison={result.zone_comparison} priorSession={snapshot.prior_session_context} /> },
+    (supporting.length > 0 || conflicting.length > 0) && {
+      id: 'support', label: 'Support & conflict', title: 'Supporting and conflicting evidence',
+      content: <>
+        <EvidenceList title="Supporting evidence" items={supporting} />
+        <EvidenceList title="Conflicting evidence" items={conflicting} />
+      </>,
+    },
+    (watch.length > 0 || invalidations.length > 0) && {
+      id: 'watch', label: 'Watch & invalidation', title: 'What to watch and possible invalidation',
+      content: <>
+        <EvidenceList title="Conditions to monitor" items={watch} />
+        <EvidenceList title="Possible invalidation scenarios" items={invalidations} />
+      </>,
+    },
+    context.length > 0 && { id: 'context', label: 'Price & setup context', content: <EvidenceList items={context} /> },
+  ]
+  return <ReviewReader review={attempt} snapshot={snapshot} sections={sections}>
     <div className="coach-takeaway">
       {result.overall_assessment && <div className="coach-verdict-line">
         <h4>Setup assessment</h4><Verdict result={result} />
@@ -78,27 +99,7 @@ function Assessment({ attempt, snapshot }) {
         <dt>{name}</dt><dd><ScoreValue score={score} showDirection /></dd>
       </div>)}
     </dl> : <p className="se-help">Earlier assessment · No custom range was recorded.</p>}
-    <IndependentReview review={attempt} snapshot={snapshot} />
-    <div className="coach-review-details">
-      {scores && <AssessmentScores context={scores} windows={windows} />}
-      <SetupZoneEvidence context={scores} comparison={result.zone_comparison} priorSession={snapshot.prior_session_context} />
-      {(supporting.length > 0 || conflicting.length > 0) && <details>
-        <summary>Supporting and conflicting evidence</summary>
-        <EvidenceList title="Supporting evidence" items={supporting} />
-        <EvidenceList title="Conflicting evidence" items={conflicting} />
-      </details>}
-      {(watch.length > 0 || invalidations.length > 0) && <details>
-        <summary>What to watch and possible invalidation</summary>
-        <EvidenceList title="Conditions to monitor" items={watch} />
-        <EvidenceList title="Possible invalidation scenarios" items={invalidations} />
-      </details>}
-      {context.length > 0 && <details>
-        <summary>Price and setup context</summary>
-        <EvidenceList items={context} />
-      </details>}
-      <AssessmentRecord review={attempt} snapshot={snapshot} />
-    </div>
-  </article>
+  </ReviewReader>
 }
 
 function Verdict({ result }) {
@@ -108,7 +109,7 @@ function Verdict({ result }) {
 function SavedAssessments({ completed, snapshot, renderRangeNotice }) {
   const [selectedId, setSelectedId] = useState(completed[0].id)
   const attempt = completed.find(item => item.id === selectedId) ?? completed[0]
-  return <section className="se-ai-reviews" aria-label="Saved AI assessments">
+  return <section className="se-ai-reviews se-assessment" aria-label="Saved AI assessments">
     <div className="se-row">
       {attempt.result.overall_assessment ? <span className="se-help">Saved assessment</span> : <Verdict result={attempt.result} />}
       {completed.length > 1 ?
@@ -119,7 +120,6 @@ function SavedAssessments({ completed, snapshot, renderRangeNotice }) {
         </select> :
         <span className="se-help">Assessed {setupTime(attempt.completed_at)}</span>}
     </div>
-    {attempt.result.overall_assessment && <OverallAssessment key={`overall-${attempt.id}`} review={attempt} snapshot={snapshot} />}
     {renderRangeNotice(attempt)}
     <Assessment key={attempt.id} attempt={attempt} snapshot={snapshot} />
   </section>
@@ -135,7 +135,6 @@ function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, 
     dialog.current.showModal()
   }
   function handleClose(event) {
-    // Zone evidence can open a second dialog inside the expanded assessment.
     if (event.target !== dialog.current || dialog.current.open) return
     setExpanded(false)
     trigger.current?.focus({ preventScroll: true })

@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import { assessmentInputs, formingEvidence, independentEvidence, overallEvidence } from './assessmentInputs.js'
+import { assessmentInputs, formingEvidence, overallEvidence } from './assessmentInputs.js'
 import { setupTime } from './setupEvaluation.js'
 import { patternLabel } from './setupPatterns.js'
-import ReviewMarketContext from './ReviewMarketContext.jsx'
 
 const names = { ema20: 'EMA20', sma190: 'SMA190', rsi14: 'RSI14', rsi14_sma14: 'RSI14 SMA14', entry_reason: 'Reason for entry',
   ema_sma_distance: 'EMA/SMA distance', rsi_signal: 'RSI signal', factor_id: 'Factor ID',
@@ -36,36 +35,37 @@ export function EvidenceDisclosure({summary, children}) {
   </details>
 }
 
-function Observation({ item, label, lead = false }) {
+function Observation({ item, label }) {
   return <div className="coach-observation">
-    <h4>{label}{lead && <small>Unscored</small>}</h4>
+    <h4>{label}</h4>
     <p>{item.explanation}</p>
-    <details>
-      <summary aria-label={`Cited facts for ${label}`}>Cited facts ({item.cited.length})</summary>
-      <ul>{item.cited.map(fact => <li key={fact.id}>{fact.text}</li>)}</ul>
-    </details>
+    <ul aria-label={`Cited facts for ${label}`}>{item.cited.map(fact => <li key={fact.id}>{fact.text}</li>)}</ul>
   </div>
 }
 
-export function IndependentReview({ review, snapshot }) {
-  if (!review.result?.independent_review) return null
-  const evidence = independentEvidence(review, snapshot)
-  if (!evidence) return <p>Independent perspective unavailable because some saved evidence is missing.</p>
-  const { perspective, counterargument, blindSpots, check } = evidence
-  return <section className="independent-review" aria-label="Independent market perspective">
-    <Observation label="Independent market perspective" item={perspective} lead />
-    <ReviewMarketContext review={review} snapshot={snapshot} />
-    <details className="coach-challenge">
-      <summary>Counterargument &amp; blind spots</summary>
-      <Observation label="Counterargument" item={counterargument} />
-      {blindSpots.map((item, index) => <Observation key={index} item={item}
-        label={blindSpots.length === 1 ? 'Blind spot' : `Blind spot ${index + 1}`} />)}
-      {check && <div className="coach-next-check">
-        <h4>{check.kind === 'invalidation' ? 'Possible invalidation' : 'What to monitor'}</h4>
-        <p>{check.text}</p>
-      </div>}
-    </details>
-  </section>
+export function Counterargument({ evidence }) {
+  const { counterargument, blindSpots, check } = evidence
+  return <div className="coach-challenge">
+    <Observation label="Counterargument" item={counterargument} />
+    {blindSpots.map((item, index) => <Observation key={index} item={item}
+      label={blindSpots.length === 1 ? 'Blind spot' : `Blind spot ${index + 1}`} />)}
+    {check && <div className="coach-next-check">
+      <h4>{check.kind === 'invalidation' ? 'Possible invalidation' : 'What to monitor'}</h4>
+      <p>{check.text}</p>
+    </div>}
+  </div>
+}
+
+export function VerdictEvidence({ overall, independent }) {
+  return <>
+    {overall && <>
+      <h4>Evidence cited for the overall assessment</h4>
+      <ul>{overall.cited.map(fact => <li key={fact.id}>{fact.text}</li>)}</ul>
+      <dl className="coach-fields">{overall.readings.map(([label, value]) =>
+        <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    </>}
+    {independent && <Observation item={independent.perspective} label="Independent market perspective" />}
+  </>
 }
 
 function formingZoneText(zone) {
@@ -85,15 +85,11 @@ function formingZoneText(zone) {
 
 const fixed = (value, digits = 5) => Number.isFinite(value) ? value.toFixed(digits) : '—'
 
-function FormingObservation({ snapshot, compact }) {
-  const saved = formingEvidence(snapshot)
-  if (!saved) return !compact && snapshot.forming_candle === null
-    ? <small className="coach-record-note">No fresh forming H4 candle was available at capture.</small> : null
-  const { bar, zones, headline, hasAlert } = saved
-  if (compact) return hasAlert && <small className="coach-forming-alert">{headline} · Unconfirmed</small>
+export function FormingObservation({ saved }) {
+  const { bar, zones, headline } = saved
   const { indicators, if_closed_now: score } = bar
-  return <details className="coach-forming">
-    <summary>{headline} <span>· Unconfirmed</span></summary>
+  return <div className="coach-forming">
+    <h4>{headline} <span>· Unconfirmed</span></h4>
     <small>Captured {setupTime(bar.as_of)} · Scheduled close {setupTime(bar.scheduled_close)}</small>
     {zones.length > 0 && <dl className="coach-fields">
       {zones.map(zone => <div key={zone.id}>
@@ -114,11 +110,12 @@ function FormingObservation({ snapshot, compact }) {
     </dl>
     <small>Excluded from official scores and confirmed zone history.
       {bar.overlaps_entry && ' Some of this candle formed before entry.'}</small>
-  </details>
+  </div>
 }
 
 export function OverallAssessment({ review, snapshot, compact = false, children }) {
   const overall = overallEvidence(review, snapshot)
+  const forming = formingEvidence(snapshot)
   if (!overall) return <div className="coach-overall-missing">
     <span>Overall assessment unavailable · Check saved evidence</span>{children}
   </div>
@@ -131,23 +128,18 @@ export function OverallAssessment({ review, snapshot, compact = false, children 
       {children}
     </div>
     <p className={compact ? 'coach-excerpt' : undefined}>{overall.explanation}</p>
-    <FormingObservation snapshot={snapshot} compact={compact} />
-    {!compact && <details>
-      <summary>What shaped this verdict</summary>
-      <ul>{overall.cited.map(fact => <li key={fact.id}>{fact.text}</li>)}</ul>
-      <dl className="coach-fields">{overall.readings.map(([label, value]) =>
-        <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    </details>}
+    {forming?.hasAlert && <small className="coach-forming-alert">{forming.headline} · Unconfirmed</small>}
+    {!compact && snapshot.forming_candle === null &&
+      <small className="coach-record-note">No fresh forming H4 candle was available at capture.</small>}
   </section>
 }
 
-function AssessmentGuide({ review, snapshot }) {
+export function AssessmentGuide({ review, snapshot }) {
   const primary = snapshot.trade ? 'Trade' : 'Setup'
   const columns = [[primary, primary + ' assessment']]
   if (review.result.independent_review) columns.push(['Market', 'Independent perspective'])
   if (review.result.overall_assessment) columns.push(['Overall', 'Overall AI assessment'])
-  return <details className="coach-guide">
-    <summary>What the AI considers</summary>
+  return <div className="coach-guide">
     <p className="coach-record-note">This table shows how each analysis can use the evidence saved at the cutoff.
       {columns.length === 3 && ' The overall verdict weighs both analyses without adding points.'}</p>
     <table className="coach-inputs">
@@ -168,7 +160,7 @@ function AssessmentGuide({ review, snapshot }) {
     <p className="coach-record-note">Signals can support or oppose your direction. Context can qualify the interpretation.
       Timing flags scheduled events. A dash means the analysis excludes that input.</p>
     {review.result.independent_review && <p className="coach-record-note">Market refers to the independent market perspective.</p>}
-  </details>
+  </div>
 }
 
 export function AssessmentRecord({ review, snapshot, ruleSet }) {
@@ -178,21 +170,17 @@ export function AssessmentRecord({ review, snapshot, ruleSet }) {
   const requested = review.requested_model
   const model = review.provider_model
   return <>
-    <details>
-      <summary>Assessment record</summary>
-      <dl className="coach-fields">
-        <div><dt>{completed ? 'Assessed' : 'Requested'}</dt><dd>{timestamp ? setupTime(timestamp) : 'Not recorded'}</dd></div>
-        <div><dt>Evidence cutoff</dt><dd>{setupTime(snapshot.cutoff_at)}</dd></div>
-        <div><dt>Last completed H4</dt><dd>{setupTime(snapshot.data_through)}</dd></div>
-        {ruleSet && <div><dt>Four factors</dt><dd>v{ruleSet.version}, revision {ruleSet.revision}</dd></div>}
-        {model && <div><dt>Model</dt><dd>{model}</dd></div>}
-        {(!model || (requested && requested !== model)) &&
-          <div><dt>Requested model</dt><dd>{requested || 'Not recorded'}</dd></div>}
-        <div><dt>Prompt</dt><dd>{review.prompt_version || 'Not recorded'}</dd></div>
-      </dl>
-      {completed && <p className="coach-record-note">This interpretation uses the saved snapshot. It does not change your strategy scores.</p>}
-    </details>
-    {completed && review.result && <AssessmentGuide review={review} snapshot={snapshot} />}
+    <dl className="coach-fields">
+      <div><dt>{completed ? 'Assessed' : 'Requested'}</dt><dd>{timestamp ? setupTime(timestamp) : 'Not recorded'}</dd></div>
+      <div><dt>Evidence cutoff</dt><dd>{setupTime(snapshot.cutoff_at)}</dd></div>
+      <div><dt>Last completed H4</dt><dd>{setupTime(snapshot.data_through)}</dd></div>
+      {ruleSet && <div><dt>Four factors</dt><dd>v{ruleSet.version}, revision {ruleSet.revision}</dd></div>}
+      {model && <div><dt>Model</dt><dd>{model}</dd></div>}
+      {(!model || (requested && requested !== model)) &&
+        <div><dt>Requested model</dt><dd>{requested || 'Not recorded'}</dd></div>}
+      <div><dt>Prompt</dt><dd>{review.prompt_version || 'Not recorded'}</dd></div>
+    </dl>
+    {completed && <p className="coach-record-note">This interpretation uses the saved snapshot. It does not change your strategy scores.</p>}
   </>
 }
 
@@ -265,15 +253,6 @@ export function ZoneComparison({zone, matches, reviewOnly, entryAt, rangeStart})
   </EvidenceDisclosure>
 }
 
-export function CoachZoneHistory({snapshot}) {
-  const zones = snapshot.catalog.facts.map(fact => fact.evidence?.zone).filter(zone => zone?.patterns?.windows)
-  if (!zones.length) return null
-  return <EvidenceDisclosure summary="Zone history · before and since entry">
-    {zones.map(zone => <ZoneComparison key={zone.id} zone={zone} entryAt={snapshot.trade.entry_at} matches={snapshot.catalog.readout.price_action.matches}
-      reviewOnly={snapshot.zone_source === 'review_annotations'} />)}
-  </EvidenceDisclosure>
-}
-
 function EvidenceFields({value}) {
   if (Array.isArray(value)) {
     if (!value.length) return <p className="trade-help">None recorded</p>
@@ -329,7 +308,7 @@ export function CapturedEvidence({snapshot}) {
   const entryProximity = snapshot.premise_evidence?.filter(fact => fact.kind === 'entry_zone_proximity')
   const zones = { saved_entry_setup: 'Saved entry setup', trade_entry_zones: 'Recorded with the trade',
     setup_and_trade_entry_zones: 'Linked setup and trade entry', saved_trade_zones: 'Saved trade zones, including later edits', review_annotations: 'Supplied at this review' }
-  return <EvidenceDisclosure summary="All captured facts and original review inputs">
+  return <>
     <h4>Review inputs</h4>
     <EvidenceFields value={{ entry_reason: snapshot.trade.entry_reason, entry_observations: snapshot.trade.entry_observations,
       review_observations: snapshot.review_observations, zones: zones[snapshot.zone_source] ?? snapshot.zone_source }} />
@@ -347,5 +326,5 @@ export function CapturedEvidence({snapshot}) {
       <EvidenceFields value={metadata} /></EvidenceDisclosure>)}
     {Object.keys(other).length > 0 && <EvidenceFields value={other} />}
     {limitations?.length > 0 && <EvidenceDisclosure summary="Saved limitations"><ul>{limitations.map(text => <li key={text}>{text}</li>)}</ul></EvidenceDisclosure>}
-  </EvidenceDisclosure>
+  </>
 }

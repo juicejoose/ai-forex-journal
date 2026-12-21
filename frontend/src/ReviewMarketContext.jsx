@@ -1,5 +1,4 @@
 import { chartStamp, chartTime } from './marketChartData.js'
-import { savedMarketContext } from './reviewMarketContext.js'
 
 const stamp = value => chartStamp(chartTime(value))
 const price = value => value.toFixed(5)
@@ -13,11 +12,10 @@ function Closes({ label, group }) {
   </div>
 }
 
-function TechnicalContext({ context }) {
+export function TechnicalContext({ context }) {
   const { structure, volatility, daily, weekly, through, marketRead } = context
   const swing = pair => pair.length === 2 ? pair.map(item => price(item.price)).join(' → ') : 'Awaiting a pair'
-  return <details className="coach-challenge">
-    <summary>Structure, volatility &amp; timeframes</summary>
+  return <div className="coach-challenge">
     <p>{marketRead}</p>
     <dl className="coach-market-readings">
       <div>
@@ -37,14 +35,13 @@ function TechnicalContext({ context }) {
     </dl>
     <p className="coach-context-note">Through {stamp(through)} · Each swing needs two closed candles on each side
       within the last {structure.bars} H4 candles. Daily and weekly direction use three consecutive complete closes.</p>
-  </details>
+  </div>
 }
 
-function NewsContext({ news, newsRead, entryAt }) {
+export function NewsContext({ news, newsRead, entryAt }) {
   const reports = news?.reports ?? []
   const gaps = Object.entries(news?.coverage ?? {}).filter(([, status]) => status !== 'current').map(([name]) => name)
-  return <details className="coach-challenge">
-    <summary>Official releases <span>· {reports.length || 'No saved figures'}</span></summary>
+  return <div className="coach-challenge">
     {newsRead && <p>{newsRead.explanation}</p>}
     {!reports.length && <p>No verified figures were available at this cutoff. Scheduled events are shown separately.</p>}
     {reports.map(report => <div key={report.id} className="coach-report">
@@ -58,14 +55,5 @@ function NewsContext({ news, newsRead, entryAt }) {
     {news && <p className="coach-context-note">Latest available figures per source over {news.days} days.
       Source links can show later revisions.
       {gaps.length > 0 && ' Limited coverage for ' + gaps.join(', ') + '.'}</p>}
-  </details>
-}
-
-export default function ReviewMarketContext({ review, snapshot }) {
-  const context = savedMarketContext(review, snapshot)
-  if (!context) return null
-  return <>
-    <TechnicalContext context={context} />
-    <NewsContext news={context.news} newsRead={context.newsRead} entryAt={snapshot.trade?.entry_at} />
-  </>
+  </div>
 }
