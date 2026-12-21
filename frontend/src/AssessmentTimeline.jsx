@@ -4,6 +4,7 @@ import { chartShadeBounds } from './chartView.js'
 import { chartStamp, chartTick, chartTime } from './marketChartData.js'
 import { rangeLabel } from './setupRange.js'
 import { assessmentTimeline } from './assessmentTimeline.js'
+import { ZoneBands, zoneColor } from './ZoneBands.js'
 import './AssessmentTimeline.css'
 
 function EvidenceChart({ candles, active, focused, entryPosition, trade }) {
@@ -31,6 +32,8 @@ function EvidenceChart({ candles, active, focused, entryPosition, trade }) {
       borderVisible: false, priceLineVisible: false, lastValueVisible: false,
       priceFormat: { type: 'price', precision: 5, minMove: 0.00001 },
     })
+    const zones = new ZoneBands()
+    series.attachPrimitive(zones)
     const entryPrice = Number(trade?.entry_price)
     if (Number.isFinite(entryPrice) && entryPrice > 0) {
       series.createPriceLine({ price: entryPrice, color: trade.direction === 'short' ? '#d65e70' : '#598cec',
@@ -39,7 +42,7 @@ function EvidenceChart({ candles, active, focused, entryPosition, trade }) {
     const preference = window.matchMedia('(prefers-color-scheme: dark)')
     const updateTheme = () => chart.applyOptions({ layout: theme() })
     preference.addEventListener('change', updateTheme)
-    api.current = { chart, series }
+    api.current = { chart, series, zones, margins: series.priceScale().options().scaleMargins }
     return () => {
       preference.removeEventListener('change', updateTheme)
       chart.remove()
@@ -48,7 +51,7 @@ function EvidenceChart({ candles, active, focused, entryPosition, trade }) {
   }, [trade])
 
   useEffect(() => {
-    const { chart, series } = api.current
+    const { chart, series, zones, margins } = api.current
     const scale = chart.timeScale()
     const rows = candles.map(({ open_time, open, high, low, close, complete }, index) => {
       const inside = index >= active.first && index <= active.last
@@ -68,6 +71,11 @@ function EvidenceChart({ candles, active, focused, entryPosition, trade }) {
         left: review.left + 'px', width: review.width + 'px', height,
       })
     }
+    // Leave room below support for the zone label and the chart attribution.
+    series.priceScale().applyOptions({
+      scaleMargins: active.band?.kind === 'support' ? { top: 0.12, bottom: 0.3 } : margins,
+    })
+    zones.setBands(active.band ? [active.band] : [], { history: true })
     series.setData(rows)
     // Keep a few neighbors visible so even a single H4 has a readable scale.
     const start = focused ? Math.max(0, Math.min(active.first - 2, active.last - 10)) : 0
@@ -114,6 +122,7 @@ export default function AssessmentTimeline({ review, snapshot }) {
   if (!model) return <p>There are no matching saved candles for this review.</p>
   const { rows, candles, through, cutoff, missing } = model
   const active = rows.find(row => row.id === selected) ?? rows[0]
+  const { band } = active
   const forming = active.id === 'forming'
   function pick(id, event) {
     setSelected(id)
@@ -132,6 +141,10 @@ export default function AssessmentTimeline({ review, snapshot }) {
       <div className="se-map-heading">
         <div aria-live="polite">
           <strong>{active.label}</strong> · EUR/USD H4
+          {band && <b className="se-map-zone" style={{ '--zone-color': zoneColor(band.kind) }}>
+            {band.kind === 'support' ? 'Support' : 'Resistance'} · {band.lower.toFixed(5)}
+            {band.upper !== band.lower && <>–{band.upper.toFixed(5)}</>}
+          </b>}
           <span>{rangeLabel(candles[active.first].open_time)} – {rangeLabel(candles[active.last].close_time)} ET{forming && ' · Partial'}</span>
         </div>
         <button type="button" aria-pressed={focused} onClick={() => setFocused(value => !value)}>

@@ -1,5 +1,6 @@
 import { chartNumber, chartTime } from './marketChartData.js'
 import { patternMarkers } from './setupPatterns.js'
+import { zonePriceBand } from './ZoneBands.js'
 
 export function setupChartSnapshot(snapshot, extend = false, fullScore = snapshot?.full_setup_score) {
   const market = snapshot?.market_data
@@ -120,10 +121,8 @@ export function zoneHistoryBands(zones, { rows, startIndex, endIndex }) {
   // The later review candles are never part of a saved zone's history.
   const saved = rows.slice(0, endIndex + 1)
   return zones.flatMap(zone => {
-    const lower = Number(zone.lower), upper = Number(zone.upper)
-    if (!['support', 'resistance'].includes(zone.kind) || !Number.isFinite(lower) ||
-        !Number.isFinite(upper) || lower <= 0 || upper < lower) return []
-    const band = { lower, upper, label: zone.label, kind: zone.kind }
+    const band = zonePriceBand(zone)
+    if (!band) return []
     if (zone.history?.coverage_start || zone.history?.coverage_end) {
       const window = observedWindow(zone, saved)
       return window ? [{ ...band, ...window }] : []

@@ -71,6 +71,20 @@ test('zone-only history can extend the time axis without affecting the scored ca
   assert.equal(model.rows.find(row => row.id === 'hold').first, 3)
 })
 
+test('trade timeline bands use the coach catalog and stop before the forming candle', () => {
+  const zone = { id: 'Z', label: 'Low', kind: 'support', lower: '1.12000', upper: '1.12100',
+    patterns: { windows: {} }, history: { coverage_start: at(4), coverage_end: at(36) } }
+  const data = { ...snapshot, zones: [{ ...zone, upper: '1.15000' }],
+    catalog: { ...snapshot.catalog, facts: [{ evidence: { zone } }] } }
+  const model = assessmentTimeline(review, data)
+  assert.deepEqual(model.rows.find(row => row.id === 'zone-Z').band,
+    { kind: 'support', label: 'Low', lower: 1.12, upper: 1.121, start: 2, end: 9 })
+  assert.equal(model.rows.at(-1).id, 'forming')
+  assert.ok(model.rows.filter(row => row.id !== 'zone-Z').every(row => !row.band))
+  zone.upper = '1.11000'
+  assert.equal(assessmentTimeline(review, data).rows.find(row => row.id === 'zone-Z').band, null)
+})
+
 test('unmatched timestamps, stale observations and unavailable averages cannot become valid scores', () => {
   const data = { ...snapshot, recent_candles: [bar(36)], covers_latest_close: false,
     full_trade: { ...snapshot.full_trade, summary: { candle_count: 9, complete: false } },

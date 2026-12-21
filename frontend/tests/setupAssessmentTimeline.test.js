@@ -72,3 +72,16 @@ test('zone coverage and confirmed structure are separate context with their own 
     [['structure', 2, 3], ['zone-Z1', 0, 2]])
   assert.equal(model.rows.find(row => row.id === 'session').first, 1)
 })
+
+test('each setup zone uses its own saved prices and only its covered candles on the trimmed chart', () => {
+  const history = { coverage_start: at(56), coverage_end: at(64) }
+  const ceiling = { id: 'R', label: 'Ceiling', kind: 'resistance', lower: '1.12830', upper: '1.12890', history }
+  const floor = { id: 'S', label: 'Floor', kind: 'support', lower: '1.12100', upper: '1.12100',
+    history: { ...history, coverage_end: at(60) } }
+  const attempt = { ...review, score_context: { ...scores, full: null, zone_reviews: { ceiling, floor } } }
+  const { rows } = assessmentTimeline(attempt, { ...snapshot, zones: [{ ...ceiling, upper: '1.20000' }] })
+  assert.deepEqual(rows.flatMap(row => row.band ? [row.band] : []), [
+    { label: 'Ceiling', kind: 'resistance', lower: 1.1283, upper: 1.1289, start: 1, end: 2 },
+    { label: 'Floor', kind: 'support', lower: 1.121, upper: 1.121, start: 1, end: 1 },
+  ])
+})

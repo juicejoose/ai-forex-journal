@@ -1,5 +1,12 @@
 export const zoneColor = kind => kind === 'support' ? '#249c79' : '#d65e70'
 
+export function zonePriceBand({ lower, upper, label, kind }) {
+  const low = Number(lower), high = Number(upper)
+  if (!['support', 'resistance'].includes(kind) || !Number.isFinite(low) ||
+      !Number.isFinite(high) || low <= 0 || high < low) return null
+  return { lower: low, upper: high, label, kind }
+}
+
 // A series primitive keeps zone boundaries aligned during pan, zoom and resize.
 export class ZoneBands {
   constructor() {

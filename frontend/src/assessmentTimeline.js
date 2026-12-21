@@ -2,6 +2,7 @@ import { addTradeWindows, entryPosition } from './tradeCoachTimeline.js'
 import { formingEvidence } from './assessmentInputs.js'
 import { chartTime, validCandle } from './marketChartData.js'
 import { savedMarketContext } from './reviewMarketContext.js'
+import { zonePriceBand } from './ZoneBands.js'
 
 const h4 = 4 * 3600
 
@@ -59,7 +60,7 @@ export function assessmentTimeline(review, snapshot) {
   const missing = []
 
   // Match both ends and the saved count. A weekend is a gap in time, not extra candles.
-  function add(id, label, window, detail, context = false) {
+  function add(id, label, window, detail, context = false, zone = null) {
     if (!window) return
     const first = opens.get(chartTime(window.start)) ?? -1
     const last = closes.get(chartTime(window.end)) ?? -1
@@ -70,7 +71,7 @@ export function assessmentTimeline(review, snapshot) {
       missing.push(label)
       return
     }
-    windows.push({ id, label, first, last, detail, context })
+    windows.push({ id, label, first, last, detail, context, band: zone && zonePriceBand(zone) })
   }
 
   if (trade) addTradeWindows(snapshot, closed, add, missing)
@@ -93,13 +94,18 @@ export function assessmentTimeline(review, snapshot) {
       (history.status === 'partial_history' ? 'Partial history. ' : '') +
       (retrospective ? 'This level was added or corrected later. ' : '') +
       (trade ? 'The coach received ' + zone.kind + ' visits and patterns grouped by closes through entry and after entry.'
-        : 'The assessment compared visits and patterns at this ' + zone.kind + ' zone before and during the saved custom range.'), true)
+        : 'The assessment compared visits and patterns at this ' + zone.kind + ' zone before and during the saved custom range.'), true, zone)
   }
   if (!windows.length) return null
 
   const offset = Math.min(...windows.map(item => item.first))
   const candles = closed.slice(offset)
-  const rows = windows.map(item => ({ ...item, first: item.first - offset, last: item.last - offset }))
+  const rows = windows.map(item => {
+    const first = item.first - offset, last = item.last - offset
+    // Restrict the price band to the same saved history as the highlighted H4 candles.
+    const band = item.band && { ...item.band, start: first, end: last }
+    return { ...item, first, last, band }
+  })
   const bar = review.result?.overall_assessment && formingEvidence(snapshot)?.bar
   if (bar && chartTime(bar.open_time) >= through && validCandle({ ...bar, close_time: bar.scheduled_close, close: bar.last })) {
     const index = candles.length

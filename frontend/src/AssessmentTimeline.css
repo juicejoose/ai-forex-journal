@@ -19,10 +19,12 @@
 .se-map-chart[data-context=true] { --tint: var(--context-color); }
 .se-map-chart[data-forming=true] { --tint: var(--partial-color); }
 .se-map-heading { padding: .4rem .65rem; background: var(--social-bg); }
+.se-map-zone { display: inline-flex; align-items: center; gap: .35rem; margin-left: .65rem; font-weight: 550; }
+.se-map-zone::before { content: ''; width: .55rem; height: .55rem; border-radius: 2px; background: var(--zone-color); }
 .se-map .se-map-heading strong { display: inline; font-size: .83rem; }
 .se-map-heading span { display: block; color: var(--text); font-size: .69rem; }
 .se-map-heading button { min-height: 34px; padding: .3rem .55rem; }
-.se-map-plot { position: relative; height: clamp(168px, 22dvh, 252px); }
+.se-map-plot { position: relative; height: clamp(200px, 26dvh, 300px); }
 .se-map-plot > :first-child { height: 100%; }
 .se-map-highlight {
   position: absolute; top: 0; z-index: 2; pointer-events: none;
@@ -58,6 +60,7 @@
 .se-map-date, .se-map-tag { color: var(--text); font-size: .68rem; }
 .se-map-count, .se-map-tag { text-align: right; }
 @container assessment-map (max-width: 29rem) {
+  .se-map-zone { display: flex; margin-left: 0; }
   .se-map .se-map-window { grid-template-columns: minmax(0,1fr) 3.3rem 3.4rem; row-gap: .2rem; min-height: 44px; }
   .se-map-date { grid-row: 2; }
   .se-map-track { grid-area: 2 / 2 / 3 / 4; }
