@@ -23,10 +23,17 @@ export function assessmentInputs(review, snapshot) {
   add('Four factors', `Python scores completed H4 candles using two closes vs EMA20, EMA20 vs SMA190, ${rsiLabel}, and ${momentum}.`,
     technical, technical, technical)
   if (trade) {
+    const expanded = snapshot.version === 'trade_coach_evidence_v8'
     add('Trade alignment', atEntry
       ? 'Until a new H4 candle closes, the coach uses the entry score and your reason for entering.'
-      : 'The latest H4 score sets alignment with your direction. The coach compares it with the entry score, up to six recent closes and the trade-to-date average.',
+      : expanded
+        ? 'The latest H4 score sets alignment with your direction. The coach compares it with entry and the full trade-to-date average.'
+        : 'The latest H4 score sets alignment with your direction. The coach compares it with the entry score, up to six recent closes and the trade-to-date average.',
     technical, technical, technical)
+    if (expanded && !atEntry) {
+      add('Score history', 'Up to 30 individual H4 scores and factor points, with detailed indicators for the latest six. Earlier closes are grouped into up to five summaries. Full-trade counts, streaks and factor changes show persistence.',
+        'Context', 'Context', 'Context')
+    }
     add('Trade premise', 'Your entry reasoning and notes, price, estimated pips, and any initial stop and target.',
       'Context', 'Context', 'Context')
   } else {
@@ -35,6 +42,12 @@ export function assessmentInputs(review, snapshot) {
     const windows = [scores?.full && 'full setup', scores?.custom && 'custom range', session, 'latest completed H4'].filter(Boolean)
     add('Score windows', `The AI checks your proposed direction against the ${new Intl.ListFormat('en').format(windows)} scores.`,
       'Signal', 'Signal', 'Signal')
+    if (scores?.history?.version === 1) {
+      const scope = scores.full ? 'full setup' : session
+      const earlier = scores.history.earlier_score_blocks?.length ? ' Earlier closes are grouped into up to five summaries.' : ''
+      add('Score history', `The AI uses up to 30 individual H4 scores and factor points through capture, with detailed indicators for up to the latest six.${earlier} It compares alignment counts and streaks for the ${scope} and custom range, and tracks factor changes across the ${scope}.`,
+        'Context', 'Context', 'Context')
+    }
     add('Setup notes & plan', 'Your chart notes, reference price and any planned entry, stop, target and reward-to-risk ratio.',
       'Context', 'Context', 'Context')
   }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { assessmentInputs } from './assessmentInputs.js'
-import { guideRows, reviewRecord, reviewStamp } from './reviewDetails.js'
+import { guideLegend, guideRows, reviewRecord, reviewStamp } from './reviewDetails.js'
 
 export function AssessmentGuide({ review, snapshot }) {
   const [selected, setSelected] = useState(null)
@@ -16,8 +16,17 @@ export function AssessmentGuide({ review, snapshot }) {
       {columns.map(([short, full], i) => <button type="button" key={short} aria-pressed={selected === i}
         onClick={() => setSelected(i)}>{full}</button>)}
     </div>}
-    <p className="rd-help">Signals can support or challenge your direction. Context qualifies the interpretation. Timing marks scheduled events.
-      {selected === null && columns.length > 1 && ' A dash means the input is excluded.'}</p>
+    <section className="rd-legend">
+      <h5>Legend</h5>
+      <dl>
+        {guideLegend(rows).map(([role, meaning]) =>
+          <div key={role}>
+            <dt data-role={role} aria-label={role === '—' ? 'Dash' : undefined}><span>{role}</span></dt>
+            <dd>{meaning}</dd>
+          </div>
+        )}
+      </dl>
+    </section>
     <table className="coach-inputs">
       <caption>{selected === null ? 'Inputs by assessment type' : columns[selected][1] + ' inputs'} · {rows.length}</caption>
       <thead><tr><th scope="col">Input</th>{visible.map(([short, full]) =>
@@ -27,7 +36,8 @@ export function AssessmentGuide({ review, snapshot }) {
         <tbody key={topic}>
           <tr>
             <th scope="row">{topic}</th>
-            {roles.map((role, i) => <td key={visible[i][0]} data-role={role}><span>{role}</span></td>)}
+            {roles.map((role, i) => <td key={visible[i][0]} data-role={role}
+              aria-label={role === '—' ? 'Not used' : undefined}><span>{role}</span></td>)}
           </tr>
           <tr><td colSpan={roles.length + 1}>{description}</td></tr>
         </tbody>

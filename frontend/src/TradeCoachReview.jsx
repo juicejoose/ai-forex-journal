@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { EvidenceDisclosure } from './CoachEvidence.jsx'
 import { CapturedEvidence, EvidenceSides, FactGroup, PriceContext } from './ReviewEvidence.jsx'
-import { citedItems, holdDistribution, reviewStamp } from './reviewDetails.js'
+import { citedItems, reviewStamp } from './reviewDetails.js'
 import ReviewZoneEvidence from './ReviewZoneEvidence.jsx'
 import { ReviewAnalysis } from './ReviewOverview.jsx'
 import { tradeReviewWindows } from './reviewScores.js'
 import ReviewReader from './ReviewReader.jsx'
+import { AlignmentDistribution, FactorChanges, ScoreHistory } from './ReviewScoreHistory.jsx'
+import { coachScoreHistory } from './tradeCoachTimeline.js'
 import { alignmentChange, coachLabels, premiseStatus } from './tradeCoach.js'
-import { scoreDirection, scoreDirectionColor, signedScore } from './tradeScores.js'
+import { signedScore } from './tradeScores.js'
 
 const tone = {
   supported: 'trade-positive', supports: 'trade-positive',
@@ -60,44 +62,16 @@ function TradePremise({ checks, evidence }) {
 }
 
 function HoldSummary({ alignment, hold }) {
-  const parts = holdDistribution(hold)
   return <>
     <dl className="rd-stats">
       <div><dt>Completed H4 closes</dt><dd>{hold.total}</dd></div>
       <div><dt>Average market net</dt>
         <dd className={hold.average_net > 0 ? 'trade-positive' : hold.average_net < 0 ? 'trade-negative' : undefined}>{alignment.averageNet}</dd>
       </div>
-      <div><dt>Recent market {hold.recent_nets.length === 1 ? 'net' : 'nets'}</dt><dd>{alignment.recentNets}</dd></div>
+      <div><dt>{hold.recent_nets.length === 1 ? 'Latest market net' : 'Last two market nets'}</dt><dd>{alignment.recentNets}</dd></div>
     </dl>
-    {parts.length > 0 ? <section className="rd-distribution" aria-label="H4 closes by trade alignment">
-      <div aria-hidden="true">{parts.map(p =>
-        <span key={p.key} data-tone={p.tone} style={{ width: p.percent + '%' }} />)}</div>
-      {parts.map(p => <span key={p.key} data-tone={p.tone}>{p.label} · {p.count}</span>)}
-    </section> : <p className="rd-help">{alignment.coverage}</p>}
-    <p className="rd-help">{alignment.headline}{alignment.previous && ' · ' + alignment.previous}</p>
+    <AlignmentDistribution alignment={alignment} hold={hold} />
   </>
-}
-
-function FactorValue({ state }) {
-  const points = state.bullish_points + state.bearish_points
-  return <span className={scoreDirectionColor(state.outcome)}>
-    {scoreDirection(state.outcome)}{points > 0 && ` · ${points} ${points === 1 ? 'pt' : 'pts'}`}
-  </span>
-}
-
-function FactorChanges({ history }) {
-  return <section className="rd-panel rd-factors" data-tone="market">
-    <h5>Latest change by factor</h5>
-    {history.map(factor => <div className="rd-factor" key={factor.factor_id}>
-      <b>{factor.name}</b>
-      <div>{factor.entry && <span>Entry · <FactorValue state={factor.entry} /></span>}
-        <span>Latest · <FactorValue state={factor.latest} /></span>
-      </div>
-      <small>{factor.changed_at && factor.previous
-        ? <>Previous · <FactorValue state={factor.previous} /> · Changed {reviewStamp(factor.changed_at)}</>
-        : 'Unchanged since entry'} · {factor.consecutive_closes} consecutive {factor.consecutive_closes === 1 ? 'close' : 'closes'}</small>
-    </div>)}
-  </section>
 }
 
 export default function TradeCoachReview({ review, labels, alignment, initialSection }) {
@@ -117,6 +91,7 @@ export default function TradeCoachReview({ review, labels, alignment, initialSec
     (alignment || factors?.length > 0 || result?.change_facts?.length > 0 || change) && {
       id: 'changes', label: 'Changes since entry', title: 'What changed since entry', content: <>
         {alignment && <HoldSummary alignment={alignment} hold={hold} />}
+        {alignment && <ScoreHistory history={coachScoreHistory(snapshot)} />}
         {change && <div className="rd-insight"><h5>Alignment since entry</h5><p>{change}</p></div>}
         {factors?.length > 0 && <FactorChanges history={factors} />}
         <FactGroup title="Changes the coach cited" items={citedItems(result?.change_facts, catalog.facts)} />

@@ -16,6 +16,63 @@ const saved = first => ({ complete: true, start: candles[first].open_time, end: 
 const scores = { full: saved(0), custom: saved(2), session: saved(1), latest: saved(3) }
 const review = { score_context: scores, result: { overall_assessment: {} } }
 
+function expanded() {
+  const rows = Array.from({ length: 163 }, (_, i) => ({
+    ...price, open_time: at(4 * i), close_time: at(4 * i + 4),
+  }))
+  const end = rows.at(-1).close_time
+  const full = { start: rows[0].open_time, end, complete: true, candle_count: rows.length }
+  const history = {
+    version: 1, alignment: { total: rows.length }, recent_candles: rows.slice(-30).map(row => ({ ...row })),
+    earlier_score_blocks: [0, 27, 54, 81, 107].map((i, j) => {
+      const count = j < 3 ? 27 : 26
+      return { first_close: rows[i].close_time, last_close: rows[i + count - 1].close_time, count }
+    }),
+  }
+  return { attempt: { score_context: { history, full } }, data: {
+    source_candles: [...rows, { ...price, open_time: end, close_time: at(656) }],
+    cutoff_at: at(654), data_through: end,
+  } }
+}
+
+test('setup history maps the saved 133 earlier closes and 30 individual scores through capture', () => {
+  const { attempt, data } = expanded()
+  const model = assessmentTimeline(attempt, data)
+  assert.deepEqual(model.rows.map(row => [row.id, row.first, row.last, row.context]), [
+    ['full', 0, 162, false], ['earlier', 0, 132, true], ['recent', 133, 162, true],
+  ])
+  assert.equal(model.setupHistory.earlierCount, 133)
+  assert.equal(model.candles.length, 163)
+  assert.equal(model.setupHistory.recent.at(-1).close_time, data.data_through)
+  delete attempt.score_context.history
+  assert.equal(assessmentTimeline(attempt, data).setupHistory, null)
+})
+
+test('a session-only setup has individual closes and no invented earlier history', () => {
+  const history = { version: 1, alignment: { total: 3 }, recent_candles: candles.slice(1), earlier_score_blocks: [] }
+  const attempt = { score_context: { session: scores.session, history } }
+  const model = assessmentTimeline(attempt, snapshot)
+  assert.deepEqual(model.rows.map(row => row.id), ['session', 'recent'])
+  assert.equal(model.setupHistory.earlierCount, 0)
+})
+
+test('an invalid history cannot shift the setup cutoff or change the score bands', () => {
+  for (const change of [
+    history => { history.earlier_score_blocks[0].count++ },
+    history => { history.earlier_score_blocks.pop() },
+    history => { history.alignment.total-- },
+    history => { history.recent_candles.at(-1).complete = false },
+    history => { history.recent_candles[0] = { open_time: at(652), close_time: at(656) } },
+  ]) {
+    const { attempt, data } = expanded()
+    change(attempt.score_context.history)
+    const model = assessmentTimeline(attempt, data)
+    assert.equal(model.setupHistory, null)
+    assert.deepEqual(model.rows.map(row => row.id), ['full'])
+    assert.ok(model.missing.includes('Score history'))
+  }
+})
+
 test('saved score windows share a close, skip weekends and use the selected assessment origin', () => {
   const { rows, candles: prices } = assessmentTimeline(review, snapshot)
   assert.deepEqual(rows.map(({ id, first, last }) => [id, first, last]), [

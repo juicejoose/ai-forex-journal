@@ -11,7 +11,7 @@ from market.zone_history import history_summary, history_description
 from market.zone_patterns import pattern_summary, pattern_description
 from setups.trade_plan import trade_plan_description
 
-PROMPT_VERSION = "setup_review_v12_forming"
+PROMPT_VERSION = "setup_review_v13_score_history"
 
 
 class SetupAssessment(StrictModel):
@@ -59,6 +59,23 @@ Only supplied catalog IDs may appear in the evidence lists. Include each
 distinct directional score_window fact in the matching supporting_facts or
 conflicting_facts list. When windows are identical, the catalog includes
 only a single fact for that time range.
+
+Use score_windows.history to explain material changes in score_comparison and
+the overall assessment. The history spans the full setup (session only when no
+full score exists), ending at the last completed close. It describes the market
+before assessment. No trade or fill is implied. The custom start is a comparison
+boundary. alignment and, when distinct, custom_alignment contain counts and
+the latest and previous streaks relative to the proposed side. Market nets keep
+their sign for shorts. factor_history counts changes in outcome or point weight
+from the first scored close, including returns to an earlier state.
+recent_candles gives up to 30 individual scores and factor points oldest first.
+For the latest six, detailed indicators are in the session catalog facts (C rows)
+or directly in the earlier H rows. The earlier_score_blocks list summarizes all remaining
+closes in up to five chronological groups with endpoints, means and counts.
+Use these to distinguish persistence from a recent shift. Never infer a path
+within a group, fill missing scores, or treat a partial group as complete.
+This history overlaps the score windows and adds no points or independent votes.
+Only cite existing catalog facts. H and C candle labels are not fact IDs.
 
 Use assessment_mode to scope the review. For market_setup, assess directional
 support, zone interactions, conflicts and missing confirmation. The reference

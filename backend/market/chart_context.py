@@ -20,7 +20,7 @@ def preceding_candles(before):
     return rows
 
 
-def setup_indicator_history(snapshot, *, lookback=0):
+def setup_indicator_history(snapshot, *, lookback=0, allow_fetch=True):
     """Initialize saved H4 prices, fetching only older seeds missing in legacy setups."""
     reviewed = snapshot['market_data'].get('candles')
     if not reviewed or not snapshot.get('source_candles'):
@@ -50,6 +50,8 @@ def setup_indicator_history(snapshot, *, lookback=0):
     count = min(CONTEXT_CANDLES, len(history))
     length = md.WARMUP_COUNT + count
     if len(history) < length:
+        if not allow_fetch:
+            raise md.MarketDataError('The saved setup is missing indicator history.', 409)
         boundary = history[0].open_time
         missing = length - len(history)
         raw = md._fetch_candles(boundary, count=missing + 20)

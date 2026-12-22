@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { assessmentTimeline } from './assessmentTimeline.js'
+import { AlignmentDistribution, FactorChanges, ScoreHistory } from './ReviewScoreHistory.jsx'
+import { holdAlignmentText } from './tradeCoach.js'
 import { chartStamp, chartTime } from './marketChartData.js'
 import { netScoreDisplay } from './reviewScores.js'
 import { rangeLabel, savedRangeCandles } from './setupRange.js'
@@ -109,6 +111,24 @@ function Comparison({ windows, custom }) {
   </section>
 }
 
+function SetupHistory({ context, side, history }) {
+  const { alignment, custom_alignment: custom, factor_history: factors } = context.history
+  const scope = context.full ? 'Full setup' : 'Captured session'
+  const groups = [[custom ? scope : scope + ' · Custom range', alignment]]
+  if (custom && custom.total === context.custom?.candle_count) groups.push(['Custom range', custom])
+  return <section className="review-detail sr-history">
+    <h5>Alignment with the proposed {side}</h5>
+    <div className="sr-alignment">
+      {groups.map(([name, group]) => <section key={name}>
+        <b>{name} · {group.total} H4</b>
+        <AlignmentDistribution hold={group} alignment={holdAlignmentText(group, side, true)} />
+      </section>)}
+    </div>
+    <ScoreHistory history={history} />
+    {factors?.length > 0 && <FactorChanges history={factors} setup />}
+  </section>
+}
+
 export default function SavedSetupRange({ review, snapshot, windows, onOpen }) {
   const context = review.score_context
   const { custom } = context
@@ -116,8 +136,8 @@ export default function SavedSetupRange({ review, snapshot, windows, onOpen }) {
   const maximum = snapshot.rule_evaluation?.rule_set?.max_points
   const rows = savedRangeCandles(snapshot, context)
   const showBars = rows.length > 1 && rows.every(row => netScoreDisplay(row, maximum)?.width != null)
-  const canShowPrice = review.status === 'completed' &&
-    assessmentTimeline(review, snapshot)?.rows.some(row => row.id === 'custom')
+  const timeline = review.status === 'completed' ? assessmentTimeline(review, snapshot) : null
+  const canShowPrice = timeline?.rows.some(row => row.id === 'custom')
   return <div className="review-overview sr-review">
     <div className="sr-heading">
       <h4 className="review-title">Saved range</h4>
@@ -136,5 +156,6 @@ export default function SavedSetupRange({ review, snapshot, windows, onOpen }) {
     {review.result.score_comparison && <div className="review-note">
       <h5>AI interpretation</h5><p>{review.result.score_comparison}</p>
     </div>}
+    {timeline?.setupHistory && <SetupHistory context={context} side={snapshot.entry.direction} history={timeline.setupHistory} />}
   </div>
 }

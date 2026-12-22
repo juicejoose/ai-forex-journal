@@ -16,13 +16,14 @@ from trades.analysis import latest_scheduled_close
 from market.zone_history import analyze_zone_history, VERSION as HISTORY_VERSION
 from market.zone_patterns import analyze_zone_patterns, VERSION as PATTERN_VERSION
 from trades.coach.premise import premise_evidence
+from market.score_history import recent_scores
 from trades.coach.zone_context import earlier_zone_candles
 from events.economic_calendar import read_calendar, refresh_calendar
 from events.releases import release_context
 from market.review_context import market_context
 from database import get_connection
 
-VERSION='trade_coach_evidence_v7'
+VERSION='trade_coach_evidence_v8'
 
 
 def build_snapshot(identifier,request):
@@ -92,7 +93,7 @@ def build_snapshot(identifier,request):
             'rule_set':calculated['rule_set'],'calculation_version':calculated['calculation_version'],
             'entry_analysis_id':saved['id'],'entry_analysis_hash':saved['analysis_hash'],
             'entry_score':calculated['entry_score'],'latest':latest,'latest_summary':{k:v for k,v in after.items() if k!='factors'},
-            'recent_candles':deepcopy(rows[-6:]),'full_trade':calculated['full_trade'],
+            'recent_candles':recent_scores(rows),'full_trade':calculated['full_trade'],
             'source_candles':deepcopy(source),'earlier_zone_candles':earlier,'quote':quote,'reference_price':reference,
             'unrealized':{'pips':unrealized['pips'],'outcome':unrealized['outcome'],'basis':reference['basis']},
             'initial_levels':levels,'directional_net_change':delta,'factor_changes':changes,

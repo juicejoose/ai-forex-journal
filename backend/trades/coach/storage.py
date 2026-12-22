@@ -56,8 +56,13 @@ def _read(row, record, detail=True):
                  data_through=snap['data_through'] if snap else None,
                  direction=snap['trade']['direction'] if snap else record['entry']['direction'], trade_revision=saved_revision)
     if detail:
+        readout = (snap or {}).get('catalog', {}).get('readout') or {}
+        # New reviews return the exact distribution seen by the model. Older snapshots predate it.
+        history = readout.get('hold_alignment')
+        if snap and 'hold_alignment' not in readout:
+            history = hold_alignment(snap)
         value.update(snapshot=snap, inputs=json.loads(row['request_json']),
-                     hold_alignment=hold_alignment(snap) if snap else None)
+                     hold_alignment=history)
     return value
 
 

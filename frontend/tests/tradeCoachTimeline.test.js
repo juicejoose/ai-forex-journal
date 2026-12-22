@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { assessmentTimeline } from '../src/assessmentTimeline.js'
+import { coachScoreHistory } from '../src/tradeCoachTimeline.js'
 
 const at = hour => new Date(Date.UTC(2026, 9, 19, 1 + hour)).toISOString()
 const price = { open: 1.124, high: 1.126, low: 1.122, close: 1.125 }
@@ -19,6 +20,49 @@ const snapshot = {
   forming_candle: { ...price, open_time: at(36), as_of: at(37), scheduled_close: at(40),
     complete: false, last: 1.123, indicators: {}, if_closed_now: {}, zone_reads: [] },
 }
+
+function expanded(n) {
+  const rows = Array.from({ length: n }, (_, i) => bar(i * 4))
+  const through = rows.at(-1).close_time
+  const blocks = n > 30 ? [{ first_close: rows[0].close_time, last_close: rows.at(-31).close_time, count: n - 30 }] : []
+  return { ...snapshot, version: 'trade_coach_evidence_v8', data_through: through, cutoff_at: at(n*4 + 1),
+    recent_candles: rows.slice(-30), latest: rows.at(-1), forming_candle: null, source_candles: [entry, ...rows, bar(n*4)],
+    full_trade: { candles: rows, summary: { candle_count: n, complete: true }, data_through: through },
+    catalog: { facts: [], readout: { hold_closes: n, earlier_score_blocks: blocks } } }
+}
+
+test('new reviews map up to 30 individual scores and the exact earlier prefix through the saved close', () => {
+  for (const n of [1, 6, 7, 30, 31, 36]) {
+    const data = expanded(n)
+    const history = coachScoreHistory(data)
+    assert.equal(history.recent.length, Math.min(n, 30))
+    assert.equal(history.earlierCount, Math.max(n - 30, 0))
+    const { rows } = assessmentTimeline(review, data)
+    const recent = rows.find(row => row.id === 'recent')
+    const earlier = rows.find(row => row.id === 'earlier')
+    assert.deepEqual([recent.first, recent.last], [1 + history.earlierCount, n])
+    if (n > 30) assert.deepEqual([earlier.first, earlier.last, earlier.context], [1, n - 30, true])
+    else assert.equal(earlier, undefined)
+  }
+})
+
+test('mismatched, overlapping or future score history never expands the saved timeline', () => {
+  for (const change of [
+    data => { data.catalog.readout.earlier_score_blocks[0].count++ },
+    data => { data.catalog.readout.earlier_score_blocks[0].last_close = data.data_through },
+    data => { data.recent_candles.pop() },
+    data => { data.recent_candles[0] = bar(144) },
+    data => { data.cutoff_at = at(137) },
+  ]) {
+    const data = expanded(36)
+    change(data)
+    assert.equal(coachScoreHistory(data), null)
+    assert.ok(!assessmentTimeline(review, data)?.rows.some(row => ['earlier','recent'].includes(row.id)))
+  }
+  const old = { ...expanded(36), version: 'trade_coach_evidence_v7' }
+  assert.equal(coachScoreHistory(old), null)
+  assert.ok(!assessmentTimeline(review, old).rows.some(row => ['earlier','recent'].includes(row.id)))
+})
 
 test('the entry reading, trade average, recent six and latest score use distinct saved windows', () => {
   const model = assessmentTimeline(review, snapshot)
