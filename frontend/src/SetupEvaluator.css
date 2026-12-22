@@ -181,8 +181,7 @@
 }
 .se-assessment h4 { font-size: .85rem; }
 .se-assessment .coach-review-details > details > summary { min-height: 44px; }
-.se-evidence-group + .se-evidence-group { margin-top: .8rem; }
-.se-evidence-group li, .se-details li { margin-bottom: .4rem; }
+.se-details li { margin-bottom: .4rem; }
 .se-details ul { font-size: .71rem; margin: .45rem 0; }
 @media(max-width: 670px) {
   .se-ai-reviews select { min-height: 44px; }

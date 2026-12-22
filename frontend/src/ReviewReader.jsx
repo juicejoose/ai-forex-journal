@@ -4,10 +4,11 @@ import { savedMarketContext } from './reviewMarketContext.js'
 import ReviewOverview from './ReviewOverview.jsx'
 import AssessmentTimeline from './AssessmentTimeline.jsx'
 import { reviewNavigation, reviewTabIndex } from './reviewNavigation.js'
-import { AssessmentGuide, AssessmentRecord, Counterargument } from './CoachEvidence.jsx'
+import { AssessmentGuide, AssessmentRecord } from './ReviewAbout.jsx'
 import FormingObservation from './FormingObservation.jsx'
 import VerdictEvidence from './VerdictEvidence.jsx'
-import { NewsContext, TechnicalContext } from './ReviewMarketContext.jsx'
+import './ReviewDetails.css'
+import { NewsContext, TechnicalContext, Counterargument } from './ReviewMarketContext.jsx'
 
 function SectionPicker({ groups, current, onSelect, panelId }) {
   function navigate(event) {
@@ -66,7 +67,7 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
     { name: snapshot.trade ? 'Trade evidence' : 'Setup evidence', items: sections },
     { name: 'Market perspective', items: [
       market && { id: 'structure', label: 'Structure & volatility', title: 'Structure, volatility & timeframes',
-        content: <TechnicalContext context={market} /> },
+        content: <TechnicalContext context={market} review={review} snapshot={snapshot} onOpen={openDetail} /> },
       market && { id: 'releases', label: 'Official releases',
         content: <NewsContext news={market.news} newsRead={market.newsRead} entryAt={snapshot.trade?.entry_at} /> },
       independent && { id: 'challenge', label: 'Counterargument & blind spots',
@@ -74,7 +75,7 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
     ] },
     { name: 'About this review', items: [
       { id: 'record', label: 'Assessment record',
-        content: <AssessmentRecord review={review} snapshot={snapshot} ruleSet={snapshot.rule_set} /> },
+        content: <AssessmentRecord review={review} snapshot={snapshot} /> },
       review.status === 'completed' && result && { id: 'guide', label: 'What the AI considers',
         content: <AssessmentGuide review={review} snapshot={snapshot} /> },
       review.status === 'completed' && result && { id: 'timeline', label: 'Where the AI looks',
@@ -93,10 +94,10 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
     <SectionPicker groups={groups} current={active} onSelect={id => setSelected({ id })} panelId={panelId} />
     <section ref={panel} className="review-content coach-review-details" key={active.id} id={panelId}
       role="tabpanel" aria-label={active.label} tabIndex={0}>
-      {active.view ? <active.view {...active.props} onOpen={openDetail} /> : <>
+      {active.view ? <active.view {...active.props} onOpen={openDetail} /> : <div className={active.id === 'timeline' ? undefined : 'review-overview review-detail'}>
         <h4 className="review-title">{active.title ?? active.label}</h4>
         {active.content}
-      </>}
+      </div>}
     </section>
   </div>
 }

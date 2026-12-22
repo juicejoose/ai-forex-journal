@@ -12,6 +12,7 @@ import './TradeScores.css'
 import { ZoneHistoryCard } from './SetupZoneHistory.jsx'
 import { ReviewAnalysis } from './ReviewOverview.jsx'
 import { OverallPreview } from './CoachEvidence.jsx'
+import { EvidenceSides, PriceContext } from './ReviewEvidence.jsx'
 import ReviewReader from './ReviewReader.jsx'
 import SavedSetupRange from './SavedSetupRange.jsx'
 import ReviewZoneEvidence from './ReviewZoneEvidence.jsx'
@@ -24,14 +25,6 @@ import { scoreDirection, scoreNumber, signedScore } from './tradeScores.js'
 const labels = { supported: 'Supported', contradicted: 'Contradicted', mixed: 'Mixed evidence', insufficient_evidence: 'Insufficient evidence' }
 const displayPrice = value => Number.isFinite(value) ? value.toFixed(5) : '—'
 
-function EvidenceList({ title, items }) {
-  if (!items.length) return null
-  return <div className="se-evidence-group">
-    {title && <h4>{title}</h4>}
-    <ul>{items.map(item => <li key={item.id}>{item.text}</li>)}</ul>
-  </div>
-}
-
 function Assessment({ attempt, snapshot }) {
   const { result, score_context: scores } = attempt
   const [zoneId, setZoneId] = useState(null)
@@ -43,19 +36,13 @@ function Assessment({ attempt, snapshot }) {
       view: ReviewZoneEvidence, props: { review: attempt, snapshot, zones, zoneId, onSelect: setZoneId } },
     (supporting.length > 0 || conflicting.length > 0) && {
       id: 'support', label: 'Support & conflict', title: 'Supporting and conflicting evidence',
-      content: <>
-        <EvidenceList title="Supporting evidence" items={supporting} />
-        <EvidenceList title="Conflicting evidence" items={conflicting} />
-      </>,
+      content: <EvidenceSides supporting={supporting} conflicting={conflicting} side={snapshot.entry.direction} />,
     },
     (watch.length > 0 || invalidations.length > 0) && {
       id: 'watch', label: 'Watch & invalidation', title: 'What to watch and possible invalidation',
-      content: <>
-        <EvidenceList title="Conditions to monitor" items={watch} />
-        <EvidenceList title="Possible invalidation scenarios" items={invalidations} />
-      </>,
+      content: <EvidenceSides watch={watch} invalidations={invalidations} />,
     },
-    context.length > 0 && { id: 'context', label: 'Price & setup context', content: <EvidenceList items={context} /> },
+    context.length > 0 && { id: 'context', label: 'Price & setup context', content: <PriceContext snapshot={snapshot} items={context} /> },
   ]
   const scoresForOverview = windows.map(([name, score]) => [name, score?.complete ? score : null])
   return <ReviewReader review={attempt} snapshot={snapshot} sections={sections} windows={scoresForOverview}>

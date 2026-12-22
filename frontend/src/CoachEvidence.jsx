@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { assessmentInputs, formingEvidence, overallEvidence } from './assessmentInputs.js'
-import { setupTime } from './setupEvaluation.js'
+import { formingEvidence, overallEvidence } from './assessmentInputs.js'
+import { reviewStamp } from './reviewDetails.js'
 import { patternLabel } from './setupPatterns.js'
 
 const names = { ema20: 'EMA20', sma190: 'SMA190', rsi14: 'RSI14', rsi14_sma14: 'RSI14 SMA14', entry_reason: 'Reason for entry',
@@ -24,7 +24,7 @@ function SavedValue({field, value}) {
       : field === 'net_score' && value !== 0 ? (value > 0 ? 'trade-positive' : 'trade-negative') : undefined
     return <span className={tone} title={String(value)}>{text}</span>
   }
-  if (isoStamp.test(value)) return <time dateTime={value} title={value}>{setupTime(value)}</time>
+  if (isoStamp.test(value)) return <time dateTime={value} title={value}>{reviewStamp(value)}</time>
   return enums.has(field) ? label(value) : value
 }
 
@@ -33,27 +33,6 @@ export function EvidenceDisclosure({summary, children}) {
   return <details className="coach-disclosure" onToggle={event => setExpanded(event.currentTarget.open)}>
     <summary>{summary}</summary>{expanded && children}
   </details>
-}
-
-function Observation({ item, label }) {
-  return <div className="coach-observation">
-    <h4>{label}</h4>
-    <p>{item.explanation}</p>
-    <ul aria-label={`Cited facts for ${label}`}>{item.cited.map(fact => <li key={fact.id}>{fact.text}</li>)}</ul>
-  </div>
-}
-
-export function Counterargument({ evidence }) {
-  const { counterargument, blindSpots, check } = evidence
-  return <div className="coach-challenge">
-    <Observation label="Counterargument" item={counterargument} />
-    {blindSpots.map((item, index) => <Observation key={index} item={item}
-      label={blindSpots.length === 1 ? 'Blind spot' : `Blind spot ${index + 1}`} />)}
-    {check && <div className="coach-next-check">
-      <h4>{check.kind === 'invalidation' ? 'Possible invalidation' : 'What to monitor'}</h4>
-      <p>{check.text}</p>
-    </div>}
-  </div>
 }
 
 export function OverallPreview({ review, snapshot, children }) {
@@ -75,56 +54,6 @@ export function OverallPreview({ review, snapshot, children }) {
   </section>
 }
 
-export function AssessmentGuide({ review, snapshot }) {
-  const primary = snapshot.trade ? 'Trade' : 'Setup'
-  const columns = [[primary, primary + ' assessment']]
-  if (review.result.independent_review) columns.push(['Market', 'Independent perspective'])
-  if (review.result.overall_assessment) columns.push(['Overall', 'Overall AI assessment'])
-  return <div className="coach-guide">
-    <p className="coach-record-note">This table shows how each analysis can use the evidence saved at the cutoff.
-      {columns.length === 3 && ' The overall verdict weighs both analyses without adding points.'}</p>
-    <table className="coach-inputs">
-      <caption>Inputs by assessment type</caption>
-      <thead><tr><th scope="col">Input</th>{columns.map(([short, full]) =>
-        <th key={short} scope="col" aria-label={full}><span>{full}</span><span>{short}</span></th>
-      )}</tr></thead>
-      {assessmentInputs(review, snapshot).map(([topic, description, roles]) =>
-        <tbody key={topic}>
-          <tr>
-            <th scope="row">{topic}</th>
-            {roles.map((role, i) => <td key={columns[i][0]} data-role={role}>{role}</td>)}
-          </tr>
-          <tr><td colSpan={roles.length + 1}>{description}</td></tr>
-        </tbody>
-      )}
-    </table>
-    <p className="coach-record-note">Signals can support or oppose your direction. Context can qualify the interpretation.
-      Timing flags scheduled events. A dash means the analysis excludes that input.</p>
-    {review.result.independent_review && <p className="coach-record-note">Market refers to the independent market perspective.</p>}
-  </div>
-}
-
-export function AssessmentRecord({ review, snapshot, ruleSet }) {
-  const completed = review.status === 'completed'
-  // Trade reviews freeze updated_at when they finish. Setups store completed_at separately.
-  const timestamp = completed ? review.completed_at ?? review.updated_at : review.created_at
-  const requested = review.requested_model
-  const model = review.provider_model
-  return <>
-    <dl className="coach-fields">
-      <div><dt>{completed ? 'Assessed' : 'Requested'}</dt><dd>{timestamp ? setupTime(timestamp) : 'Not recorded'}</dd></div>
-      <div><dt>Evidence cutoff</dt><dd>{setupTime(snapshot.cutoff_at)}</dd></div>
-      <div><dt>Last completed H4</dt><dd>{setupTime(snapshot.data_through)}</dd></div>
-      {ruleSet && <div><dt>Four factors</dt><dd>v{ruleSet.version}, revision {ruleSet.revision}</dd></div>}
-      {model && <div><dt>Model</dt><dd>{model}</dd></div>}
-      {(!model || (requested && requested !== model)) &&
-        <div><dt>Requested model</dt><dd>{requested || 'Not recorded'}</dd></div>}
-      <div><dt>Prompt</dt><dd>{review.prompt_version || 'Not recorded'}</dd></div>
-    </dl>
-    {completed && <p className="coach-record-note">This interpretation uses the saved snapshot. It does not change your strategy scores.</p>}
-  </>
-}
-
 function PatternWindow({name, period, matches, matchLabel, formatTime}) {
   const [limit, setLimit] = useState(25)
   const events = period.events
@@ -144,7 +73,7 @@ function PatternWindow({name, period, matches, matchLabel, formatTime}) {
   </EvidenceDisclosure>
 }
 
-export function ZoneHistoryDetails({ history, periods, matches, setup = false, formatTime = setupTime }) {
+export function ZoneHistoryDetails({ history, periods, matches, setup = false, formatTime = reviewStamp }) {
   const previous = setup ? history.last_visit_before_range : history.last_visit_through_entry
   const anchorLabel = setup ? 'Last visit before range' : 'Last visit as of entry'
   return <>
@@ -162,7 +91,7 @@ export function ZoneHistoryDetails({ history, periods, matches, setup = false, f
   </>
 }
 
-function EvidenceFields({value}) {
+export function EvidenceFields({value}) {
   if (Array.isArray(value)) {
     if (!value.length) return <p className="trade-help">None recorded</p>
     if (value.every(item => item?.candle_id && item.open_time && item.close_time && item.values &&
@@ -194,46 +123,9 @@ function EvidenceFields({value}) {
   </>
 }
 
-function FactDetails({evidence}) {
+export function FactDetails({evidence}) {
   const { result, ...metadata } = evidence
   return <>{Object.keys(metadata).length > 0 && <EvidenceFields value={metadata} />}
     {result?.direction === 'insufficient_data' && <p className="trade-help">Factor coverage is incomplete. The recorded subtotals are excluded from the alignment score.</p>}
     {result && <EvidenceFields value={result} />}</>
-}
-
-export function EvidenceList({title, ids, catalog, conditions=false}) {
-  const entries = conditions ? catalog.conditions : catalog.facts
-  return ids?.length > 0 && <section><h4>{title}</h4><ul className="coach-evidence-list">{ids.map(id => {
-    const item = entries.find(value => value.id === id)
-    return <li key={id}><p>{item?.text ?? 'Evidence unavailable'}</p>
-      {item?.evidence && Object.keys(item.evidence).length > 0 &&
-        <EvidenceDisclosure summary={`Saved evidence · ${id}`}><FactDetails evidence={item.evidence} /></EvidenceDisclosure>}
-    </li>
-  })}</ul></section>
-}
-
-export function CapturedEvidence({snapshot}) {
-  const { facts, conditions, limitations, ...other } = snapshot.catalog
-  const entryProximity = snapshot.premise_evidence?.filter(fact => fact.kind === 'entry_zone_proximity')
-  const zones = { saved_entry_setup: 'Saved entry setup', trade_entry_zones: 'Recorded with the trade',
-    setup_and_trade_entry_zones: 'Linked setup and trade entry', saved_trade_zones: 'Saved trade zones, including later edits', review_annotations: 'Supplied at this review' }
-  return <>
-    <h4>Review inputs</h4>
-    <EvidenceFields value={{ entry_reason: snapshot.trade.entry_reason, entry_observations: snapshot.trade.entry_observations,
-      review_observations: snapshot.review_observations, zones: zones[snapshot.zone_source] ?? snapshot.zone_source }} />
-    {snapshot.entry_zones_corrected && <p className="trade-help">Entry checks use the original zones. Checks since entry use the corrected levels.</p>}
-    {entryProximity?.length > 0 && <section><h4>Entry distance to saved zones</h4>
-      <ul className="coach-evidence-list">{entryProximity.map(fact =>
-        <li key={fact.id}><time dateTime={fact.through}>{setupTime(fact.through)}</time> · {fact.text}</li>)}</ul>
-    </section>}
-    <h4>Captured facts ({facts.length})</h4>
-    {facts.map(({id, text, evidence, ...metadata}) => <EvidenceDisclosure key={id} summary={`${id} · ${text}`}>
-      <EvidenceFields value={metadata} />{evidence && <FactDetails evidence={evidence} />}
-    </EvidenceDisclosure>)}
-    <h4>Conditions</h4>
-    {(conditions ?? []).map(({id, text, ...metadata}) => <EvidenceDisclosure key={id} summary={`${id} · ${text}`}>
-      <EvidenceFields value={metadata} /></EvidenceDisclosure>)}
-    {Object.keys(other).length > 0 && <EvidenceFields value={other} />}
-    {limitations?.length > 0 && <EvidenceDisclosure summary="Saved limitations"><ul>{limitations.map(text => <li key={text}>{text}</li>)}</ul></EvidenceDisclosure>}
-  </>
 }

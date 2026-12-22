@@ -50,8 +50,6 @@
 .trade-page .coach-dialog .coach-checkbox input { width: 18px; height: 18px; min-height: 18px; padding: 0; flex-shrink: 0; }
 .coach-zone { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; padding: .7rem; border: 1px solid var(--border); border-radius: 8px; margin: .5rem 0; }
 .coach-zone button { align-self: end; }
-.coach-evidence-list { padding-left: 1.2rem; }
-.coach-evidence-list > li { border-bottom: 1px solid var(--border); padding: .2rem 0; }
 @media(prefers-color-scheme:dark) { .trade-page .coach-stale { color: #f5c45e; } }
 @media(max-width:600px) { .coach-zone { grid-template-columns: minmax(0,1fr); } }
 
@@ -83,17 +81,6 @@
 .trade-review-dialog .trade-form button[type=submit] { margin-top: .65rem; }
 .trade-coach-card .trade-review-dialog .coach-stale { font-size: .75rem; margin: .4rem 0; }
 .trade-review-dialog .coach-history h4 { font-weight: 600; margin: 0; }
-.coach-challenge > div { margin: .6rem 0 .3rem; }
-.coach-observation + .coach-observation, .coach-next-check { padding-top: .65rem; border-top: 1px solid var(--border); }
-.coach-observation li { color: var(--text); font-size: .76rem; }
-.coach-market-readings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); margin: .6rem 0; gap: .5rem; }
-.coach-market-readings > div, .coach-report { background: var(--bg); border-radius: .4rem; border: 1px solid var(--border); padding: .55rem .65rem; }
-.coach-market-readings dt, .coach-report a { color: var(--text-h); font-size: .78rem; font-weight: 600; }
-.coach-market-readings dd { font-size: .78rem; line-height: 1.55; font-variant-numeric: tabular-nums; margin: 0; }
-.coach-dialog .coach-challenge .coach-context-note, .coach-report small { display: block; font-size: .72rem; color: var(--text); line-height: 1.5; }
-.coach-report a { text-decoration: underline; text-underline-offset: .15rem; }
-.coach-report a:focus-visible { outline: 2px solid var(--accent); }
-.coach-report b { font-weight: 600; color: var(--text); font-size: .7rem; }
 .coach-review-details > details { margin: 0; border-top: 1px solid var(--border); }
 .coach-review-details > details > summary { padding: .65rem 0; font-weight: 500; color: var(--text-h); font-size: .81rem; }
 .coach-review-details > details[open] { padding-bottom: .75rem; }
@@ -137,23 +124,13 @@
   .coach-inputs thead th span + span { display: inline; }
 }
 .coach-review-details ul { margin-block: .3rem; padding-left: 1.15rem; }
-.coach-review-details .coach-field-list, .coach-review-details .coach-factor-list, .coach-premise > ul { list-style: none; margin: 0; padding: 0; }
-.coach-review-details .coach-evidence-list > li:last-child { border: 0; }
-.coach-premise > ul > li, .coach-factor-list > li { padding: .55rem 0; }
-.coach-premise > ul > li + li, .coach-factor-list > li + li { border-top: 1px solid var(--border); }
-.coach-check-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .7rem; font-size: .73rem; }
-.coach-check-heading b:not([class]), .coach-factor-list b { color: var(--text-h); }
-.coach-premise blockquote { margin: .35rem 0; padding-left: .65rem; border-left: 2px solid var(--accent); color: var(--text-h); white-space: pre-wrap; }
-.coach-factor-list li { display: grid; grid-template-columns: 1fr 1.4fr; column-gap: .6rem; }
-.coach-factor-list small { grid-column: 2; }
-.coach-review-details .coach-factor-list small { font-size: .7rem; }
+.coach-review-details .coach-field-list { margin: 0; padding: 0; }
 .coach-history { border-top: 1px solid var(--border); padding: .65rem var(--inset); flex: none; }
 .coach-history select { flex: 1; min-width: 0; max-width: 100%; min-height: 44px; padding: .35rem; background: var(--bg); color: var(--text-h); border: 1px solid var(--border); border-radius: 7px; }
 .coach-history .trade-row + .trade-row { margin-top: .5rem; }
 @media(max-width:600px) {
   .trade-review-dialog > header { flex-wrap: wrap; justify-content: flex-end; padding-block: .55rem; }
   .trade-review-dialog > header > div { flex-basis: 100%; }
-  .coach-factor-list li { display: block; }
   .coach-history select { order: 1; flex-basis: 100%; }
 }
 @media(max-width:360px) {
