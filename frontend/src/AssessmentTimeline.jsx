@@ -113,10 +113,10 @@ function TimelineRow({ item, candles, selected, onPick }) {
   </button>
 }
 
-export default function AssessmentTimeline({ review, snapshot }) {
+export default function AssessmentTimeline({ review, snapshot, initialWindow }) {
   const model = useMemo(() => assessmentTimeline(review, snapshot), [review, snapshot])
   const trade = snapshot.trade
-  const [selected, setSelected] = useState(trade ? 'hold' : 'custom')
+  const [selected, setSelected] = useState(initialWindow ?? (trade ? 'hold' : 'custom'))
   const [focused, setFocused] = useState(false)
   const chart = useRef(null)
   if (!model) return <p>There are no matching saved candles for this review.</p>

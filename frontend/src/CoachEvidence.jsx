@@ -56,51 +56,6 @@ export function Counterargument({ evidence }) {
   </div>
 }
 
-function formingZoneText(zone) {
-  const side = zone.kind === 'support' ? 'below' : 'above'
-  const distance = `${decimal.format(zone.beyond_pips)} ${zone.beyond_pips === 1 ? 'pip' : 'pips'} ${side} ${zone.kind}`
-  switch (zone.state) {
-    case 'possible_break': return `${distance} · Waiting for an H4 close`
-    case 'wick_back': return `Wick ${side} ${zone.kind} · Price returned to or through the zone`
-    case 'opened_beyond': return `Opened outside · Now ${distance}`
-    case 'already_beyond': return `${distance} · Earlier break or prior close outside`
-    case 'returned_to_zone': return 'Returned to the zone from outside'
-    case 'testing': return 'Testing the zone or its edge'
-    case 'moved_away': return 'Touched the zone and moved away'
-    default: return 'No interaction recorded'
-  }
-}
-
-const fixed = (value, digits = 5) => Number.isFinite(value) ? value.toFixed(digits) : '—'
-
-export function FormingObservation({ saved }) {
-  const { bar, zones, headline } = saved
-  const { indicators, if_closed_now: score } = bar
-  return <div className="coach-forming">
-    <h4>{headline} <span>· Unconfirmed</span></h4>
-    <small>Captured {setupTime(bar.as_of)} · Scheduled close {setupTime(bar.scheduled_close)}</small>
-    {zones.length > 0 && <dl className="coach-fields">
-      {zones.map(zone => <div key={zone.id}>
-        <dt>{zone.label}<br />{fixed(+zone.lower)} – {fixed(+zone.upper)}</dt>
-        <dd>{formingZoneText(zone)}</dd>
-      </div>)}
-    </dl>}
-    <dl className="coach-fields">
-      <div><dt>Open → last</dt><dd>{fixed(bar.open)} → {fixed(bar.last)}</dd></div>
-      <div><dt>Low – high</dt><dd>{fixed(bar.low)} – {fixed(bar.high)}</dd></div>
-      <div><dt>Body &amp; wicks</dt><dd>{bar.body_pips} pips · Upper {bar.upper_wick_pips} · Lower {bar.lower_wick_pips}</dd></div>
-      <div><dt>EMA20 / SMA190</dt><dd>{fixed(indicators.ema20)} / {fixed(indicators.sma190)}</dd></div>
-      <div><dt>RSI14 / RSI MA</dt><dd>{fixed(indicators.rsi14, 2)} / {fixed(indicators.rsi14_sma14, 2)}</dd></div>
-      <div><dt>Momentum</dt><dd>{fixed(bar.previous_momentum)} → {fixed(bar.momentum)}
-        {bar.momentum_change?.pace && <> · {label(bar.momentum_change.pace)}</>}</dd></div>
-      <div><dt>If closed here</dt><dd>{score.net_score == null ? 'Insufficient data' :
-        <>{label(score.direction)} · Net {score.net_score > 0 && '+'}{score.net_score}</>}</dd></div>
-    </dl>
-    <small>Excluded from official scores and confirmed zone history.
-      {bar.overlaps_entry && ' Some of this candle formed before entry.'}</small>
-  </div>
-}
-
 export function OverallPreview({ review, snapshot, children }) {
   const overall = overallEvidence(review, snapshot)
   const forming = formingEvidence(snapshot)
@@ -170,12 +125,7 @@ export function AssessmentRecord({ review, snapshot, ruleSet }) {
   </>
 }
 
-const patternNames = { rejection: 'Rejections', breakout: 'Breakouts', retest_held: 'Held retests',
-  retest_invalidated: 'Invalidated retests' }
-const tradeWindows = { through_entry: 'Through entry', since_entry: 'Since entry' }
-const setupWindows = { before_range: 'Before range', in_range: 'In range' }
-
-function PatternWindow({name, period, matches, matchLabel}) {
+function PatternWindow({name, period, matches, matchLabel, formatTime}) {
   const [limit, setLimit] = useState(25)
   const events = period.events
   if (!events.length) return null
@@ -184,7 +134,7 @@ function PatternWindow({name, period, matches, matchLabel}) {
       <table><caption>Newest first · Times refer to completed H4 closes</caption>
         <thead><tr>{['Event', 'Closed', 'Pattern', 'Close', 'Linked breakout'].map(title => <th key={title} scope="col">{title}</th>)}</tr></thead>
         <tbody>{events.slice(-limit).reverse().map(event => <tr key={event.id}>
-          <th scope="row">{event.id}</th><td>{setupTime(event.close_time)}</td>
+          <th scope="row">{event.id}</th><td>{formatTime(event.close_time)}</td>
           <td>{patternLabel(event)}{matches.some(m => m.event_id === event.id) && <strong> · {matchLabel}</strong>}</td>
           <td>{event.close.toFixed(5)}</td><td>{event.breakout_id ?? '—'}</td>
         </tr>)}</tbody>
@@ -194,49 +144,22 @@ function PatternWindow({name, period, matches, matchLabel}) {
   </EvidenceDisclosure>
 }
 
-export function ZoneComparison({zone, matches, reviewOnly, entryAt, rangeStart}) {
-  const {history, patterns} = zone
-  const windows = rangeStart ? setupWindows : tradeWindows
-  const previous = rangeStart ? history.last_visit_before_range : history.last_visit_through_entry
-  const anchorLabel = rangeStart ? 'Last visit before range' : 'Last visit as of entry'
-  const periods = Object.entries(windows).map(([key, name]) => ({name, ...patterns.windows[key]}))
-  return <EvidenceDisclosure summary={zone.label + ' · ' + zone.kind + ' · ' + zone.lower + '–' + zone.upper}>
-    {(reviewOnly || ['entry_correction', 'trade_edit'].includes(zone.provenance)) &&
-      <p className="trade-help">This level was added or corrected later. Earlier reactions are retrospective.</p>}
-    {!history.coverage_start ? <p>{history.status === 'not_requested'
-      ? 'No origin supplied. Only price position is available.' : 'No completed H4 candles since this origin.'}</p> : <>
-      <p>{setupTime(history.coverage_start)} – {setupTime(history.coverage_end)} · {history.visit_count} {history.visit_count === 1 ? 'visit' : 'visits'}</p>
-      {!rangeStart && <p>Trade entry · {setupTime(entryAt)}</p>}
-      {rangeStart && <p><strong>Latest captured H4</strong> · {zone.latest_match
-        ? patternLabel(zone.latest_match) + (zone.latest_match.relation === 'supports' ? ' · Supports the setup' : ' · Conflicts with the setup')
-        : patterns.status === 'covered' ? 'No directional match' : 'No directional match in the available history'}</p>}
-      {history.status === 'partial_history' && <p className="coach-stale">Partial history. Earlier or missing candles may change the totals.</p>}
-      <div className="trade-score-table coach-frequencies" role="region" aria-label={zone.label + ' pattern frequencies'} tabIndex={0}>
-        <table><caption>Count and frequency per 100 eligible H4 closes</caption>
-          <thead><tr><th scope="col">Pattern</th>{periods.map(p => <th key={p.name} scope="col">{p.name}</th>)}</tr></thead>
-          <tbody><tr><th scope="row">Eligible closes</th>{periods.map(p => <td key={p.name}>{p.eligible_closes}</td>)}</tr>
-            {Object.entries(patternNames).map(([key, name]) => <tr key={key}><th scope="row">{name}</th>
-              {periods.map(p => <td key={p.name}>{p.counts
-                ? <><strong>{p.counts[key]}</strong> <span>{p.per_100_closes[key]} per 100</span></> : '—'}</td>)}
-            </tr>)}
-          </tbody>
-        </table>
-      </div>
-      <p className="trade-help">A close counts when the previous H4 candle is available. {rangeStart
-        ? 'A close at the start belongs to “Before range”.' : 'A close at entry belongs to “Through entry”.'} A dash means no eligible closes.</p>
-      {periods.map(p => <PatternWindow key={p.name} name={p.name} period={p} matches={matches}
-        matchLabel={rangeStart ? 'At capture' : 'Current'} />)}
-      {previous && <EvidenceDisclosure summary={anchorLabel + ' · ' + setupTime(previous.last_candle.close_time)}>
-        <EvidenceFields value={previous} />
-      </EvidenceDisclosure>}
-      {history.recent_visits.length > 0 && <EvidenceDisclosure summary={'Recent visits at review (' + history.recent_visits.length + ')'}>
-        {history.recent_visits.slice().reverse().map(visit => <EvidenceDisclosure key={visit.id}
-          summary={visit.id + ' · ' + setupTime(visit.last_candle.close_time) + ' · last close ' + visit.last_close_position}>
-          <EvidenceFields value={visit} />
-        </EvidenceDisclosure>)}
-      </EvidenceDisclosure>}
-    </>}
-  </EvidenceDisclosure>
+export function ZoneHistoryDetails({ history, periods, matches, setup = false, formatTime = setupTime }) {
+  const previous = setup ? history.last_visit_before_range : history.last_visit_through_entry
+  const anchorLabel = setup ? 'Last visit before range' : 'Last visit as of entry'
+  return <>
+    {periods.map(p => <PatternWindow key={p.name} name={p.name} period={p} matches={matches}
+      formatTime={formatTime} matchLabel={setup ? 'At capture' : 'At review'} />)}
+    {previous && <EvidenceDisclosure summary={anchorLabel + ' · ' + formatTime(previous.last_candle.close_time)}>
+      <EvidenceFields value={previous} />
+    </EvidenceDisclosure>}
+    {history.recent_visits.length > 0 && <EvidenceDisclosure summary={'Recent visits at review (' + history.recent_visits.length + ')'}>
+      {history.recent_visits.slice().reverse().map(visit => <EvidenceDisclosure key={visit.id}
+        summary={visit.id + ' · ' + formatTime(visit.last_candle.close_time) + ' · last close ' + visit.last_close_position}>
+        <EvidenceFields value={visit} />
+      </EvidenceDisclosure>)}
+    </EvidenceDisclosure>}
+  </>
 }
 
 function EvidenceFields({value}) {

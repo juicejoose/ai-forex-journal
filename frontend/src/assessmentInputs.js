@@ -77,7 +77,8 @@ export function formingEvidence(snapshot) {
   if (breaks.length > 1) headline = `Possible breaks at ${breaks.length} zones`
   else if (breaks.length) headline = `Possible break ${focus.kind === 'support' ? 'below support' : 'above resistance'}`
   else if (wicks.length) headline = `${focus.kind === 'support' ? 'Dip below support' : 'Move above resistance'} retraced`
-  return { bar, zones, headline, hasAlert: Boolean(focus) }
+  return { bar, zones, headline, hasAlert: Boolean(focus), focus: focus ?? zones[0],
+    alertZone: zones.length > 1 && breaks.length < 2 ? focus?.label : null }
 }
 
 function reviewFacts(review, snapshot) {

@@ -1,4 +1,6 @@
-import { CapturedEvidence, EvidenceDisclosure, EvidenceList, ZoneComparison } from './CoachEvidence.jsx'
+import { useState } from 'react'
+import { CapturedEvidence, EvidenceDisclosure, EvidenceList } from './CoachEvidence.jsx'
+import ReviewZoneEvidence from './ReviewZoneEvidence.jsx'
 import { ReviewAnalysis } from './ReviewOverview.jsx'
 import { tradeReviewWindows } from './reviewScores.js'
 import ReviewReader from './ReviewReader.jsx'
@@ -69,6 +71,7 @@ function FactorChanges({ history }) {
 }
 
 export default function TradeCoachReview({ review, labels, alignment, initialSection }) {
+  const [zoneId, setZoneId] = useState(null)
   const { snapshot, result, hold_alignment: hold } = review
   const { catalog } = snapshot
   const readout = labels && catalog.readout
@@ -95,9 +98,8 @@ export default function TradeCoachReview({ review, labels, alignment, initialSec
       </>,
     },
     zones.length > 0 && {
-      id: 'zones', label: 'Zone history', title: 'Zone history before and since entry',
-      content: zones.map(zone => <ZoneComparison key={zone.id} zone={zone} entryAt={snapshot.trade.entry_at}
-        matches={price.matches} reviewOnly={snapshot.zone_source === 'review_annotations'} />),
+      id: 'zones', label: 'Zone comparison', view: ReviewZoneEvidence,
+      props: { review, snapshot, zones, zoneId, onSelect: setZoneId, priceAction: labels.priceAction },
     },
     (result?.supporting_facts?.length > 0 || result?.conflicting_facts?.length > 0) && {
       id: 'support', label: 'Support & conflict', title: 'Supporting and conflicting evidence', content: <>

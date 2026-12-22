@@ -4,7 +4,8 @@ import { savedMarketContext } from './reviewMarketContext.js'
 import ReviewOverview from './ReviewOverview.jsx'
 import AssessmentTimeline from './AssessmentTimeline.jsx'
 import { reviewNavigation, reviewTabIndex } from './reviewNavigation.js'
-import { AssessmentGuide, AssessmentRecord, Counterargument, FormingObservation } from './CoachEvidence.jsx'
+import { AssessmentGuide, AssessmentRecord, Counterargument } from './CoachEvidence.jsx'
+import FormingObservation from './FormingObservation.jsx'
 import VerdictEvidence from './VerdictEvidence.jsx'
 import { NewsContext, TechnicalContext } from './ReviewMarketContext.jsx'
 
@@ -41,28 +42,26 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
   const panelId = useId()
   const panel = useRef(null)
   const focusDetail = useRef(false)
-  const [selected, setSelected] = useState(initialSection)
+  const [selected, setSelected] = useState({ id: initialSection })
   const { result } = review
   const independent = independentEvidence(review, snapshot)
   const overall = overallEvidence(review, snapshot)
   const forming = result?.overall_assessment && formingEvidence(snapshot)
   const market = independent && savedMarketContext(review, snapshot)
-  function openDetail(id) {
+  function openDetail(id, timelineWindow) {
     focusDetail.current = true
-    setSelected(id)
+    setSelected({ id, timelineWindow })
   }
-
-  const overview = <ReviewOverview review={review} snapshot={snapshot} windows={windows}
-    overall={overall} forming={forming} independent={independent} onOpen={openDetail}>
-    {children}
-  </ReviewOverview>
 
   const { groups, active } = reviewNavigation([
     { name: 'Review', items: [
-      { id: 'overview', label: 'Overview', content: overview },
+      { id: 'overview', label: 'Overview', view: ReviewOverview,
+        props: { review, snapshot, windows, overall, forming, independent, children } },
       (overall || independent) && { id: 'verdict', label: overall ? 'What shaped this verdict' : 'Cited facts',
-        content: <VerdictEvidence overall={overall} independent={independent} snapshot={snapshot} onOpen={openDetail} /> },
-      forming && { id: 'forming', label: 'Forming H4 candle', title: 'Unconfirmed price action', content: <FormingObservation saved={forming} /> },
+        view: VerdictEvidence, props: { overall, independent, snapshot } },
+      forming && { id: 'forming', label: 'Forming H4 candle', view: FormingObservation,
+        props: { saved: forming, rules: snapshot.trade ? snapshot.rule_set : snapshot.rule_evaluation?.rule_set,
+          cited: overall && result.overall_assessment.context_ids.includes('forming') } },
     ] },
     { name: snapshot.trade ? 'Trade evidence' : 'Setup evidence', items: sections },
     { name: 'Market perspective', items: [
@@ -79,9 +78,9 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
       review.status === 'completed' && result && { id: 'guide', label: 'What the AI considers',
         content: <AssessmentGuide review={review} snapshot={snapshot} /> },
       review.status === 'completed' && result && { id: 'timeline', label: 'Where the AI looks',
-        content: <AssessmentTimeline review={review} snapshot={snapshot} /> },
+        content: <AssessmentTimeline review={review} snapshot={snapshot} initialWindow={selected.timelineWindow} /> },
     ] },
-  ], selected)
+  ], selected.id)
 
   // Shortcuts replace the button that held focus. Normal tab navigation keeps focus on the tab.
   useLayoutEffect(() => {
@@ -91,11 +90,13 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
   }, [active.id])
 
   return <div className="review-reader">
-    <SectionPicker groups={groups} current={active} onSelect={setSelected} panelId={panelId} />
+    <SectionPicker groups={groups} current={active} onSelect={id => setSelected({ id })} panelId={panelId} />
     <section ref={panel} className="review-content coach-review-details" key={active.id} id={panelId}
       role="tabpanel" aria-label={active.label} tabIndex={0}>
-      {active.id !== 'overview' && active.id !== 'verdict' && <h4 className="review-title">{active.title ?? active.label}</h4>}
-      {active.content}
+      {active.view ? <active.view {...active.props} onOpen={openDetail} /> : <>
+        <h4 className="review-title">{active.title ?? active.label}</h4>
+        {active.content}
+      </>}
     </section>
   </div>
 }

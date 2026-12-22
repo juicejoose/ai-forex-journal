@@ -13,7 +13,8 @@ import { ZoneHistoryCard } from './SetupZoneHistory.jsx'
 import { ReviewAnalysis } from './ReviewOverview.jsx'
 import { OverallPreview } from './CoachEvidence.jsx'
 import ReviewReader from './ReviewReader.jsx'
-import SetupZoneEvidence from './SetupZoneEvidence.jsx'
+import SavedSetupRange from './SavedSetupRange.jsx'
+import ReviewZoneEvidence from './ReviewZoneEvidence.jsx'
 import { MarketCandleDetails } from './MarketEvidence.jsx'
 import SavedTradePlan from './SetupTradePlan.jsx'
 import { savedAssessmentEvidence, setupTime } from './setupEvaluation.js'
@@ -31,44 +32,15 @@ function EvidenceList({ title, items }) {
   </div>
 }
 
-function ScoreValue({ score }) {
-  if (!score?.complete || !Number.isFinite(score.net_score)) return 'Unavailable'
-  const tone = { bullish: 'se-supported', bearish: 'se-contradicted' }[score.direction]
-  return <span className={tone}>
-    {signedScore(score.net_score)}
-  </span>
-}
-
-function AssessmentScores({ context, windows }) {
-  const { custom } = context
-  return <div className="se-assessment-scores">
-    <p>Saved range · {custom.candle_count} H4 {custom.candle_count === 1 ? 'candle' : 'candles'}
-      <span>{rangeLabel(custom.start)} – {rangeLabel(custom.end)} ET</span>
-    </p>
-    <p>All windows end {chartStamp(chartTime(custom.end))}.</p>
-    <div className="se-score-scroll" role="region" aria-label="Saved score windows" tabIndex={0}>
-      <table aria-label="Scores used for this assessment">
-        <thead><tr><th scope="col">Window</th><th scope="col">Start · ET</th><th scope="col">Candles</th><th scope="col">Net</th></tr></thead>
-        <tbody>{windows.map(([name, score]) => <tr key={name}>
-          <th scope="row">{name}</th>
-          {score ? <>
-            <td>{rangeLabel(score.start)}</td><td>{score.candle_count}</td>
-            <td><ScoreValue score={score} /></td>
-          </> : <td colSpan={3}>Unavailable</td>}
-        </tr>)}</tbody>
-      </table>
-    </div>
-    {context.source === 'reconstructed' && <p>Earlier scores were reconstructed for this assessment.</p>}
-  </div>
-}
-
 function Assessment({ attempt, snapshot }) {
   const { result, score_context: scores } = attempt
+  const [zoneId, setZoneId] = useState(null)
+  const zones = Object.values(scores?.zone_reviews ?? {})
   const { windows, supporting, conflicting, context, watch, invalidations } = savedAssessmentEvidence(attempt, snapshot)
   const sections = [
-    scores && { id: 'range', label: 'Saved range', content: <AssessmentScores context={scores} windows={windows} /> },
-    Object.keys(scores?.zone_reviews ?? {}).length > 0 && { id: 'zones', label: 'Zone comparison',
-      content: <SetupZoneEvidence context={scores} comparison={result.zone_comparison} priorSession={snapshot.prior_session_context} /> },
+    scores && { id: 'range', label: 'Saved range', view: SavedSetupRange, props: { review: attempt, snapshot, windows } },
+    zones.length > 0 && { id: 'zones', label: 'Zone comparison',
+      view: ReviewZoneEvidence, props: { review: attempt, snapshot, zones, zoneId, onSelect: setZoneId } },
     (supporting.length > 0 || conflicting.length > 0) && {
       id: 'support', label: 'Support & conflict', title: 'Supporting and conflicting evidence',
       content: <>

@@ -181,22 +181,10 @@
 }
 .se-assessment h4 { font-size: .85rem; }
 .se-assessment .coach-review-details > details > summary { min-height: 44px; }
-.se-zone-comparison > p, .se-assessment-scores p { margin: 0 0 .55rem; }
-.se-assessment-scores p span { margin-left: .7rem; color: var(--text); font-size: .74rem; font-weight: 400; }
-.se-zone-comparison .coach-stale { color: var(--text-h); font-weight: 500; }
-.se-zone-comparison .trade-help { font-size: .7rem; }
-.se-score-scroll { overflow-x: auto; }
-.se-score-scroll:focus-visible { outline: 2px solid var(--accent); }
-.se-assessment-scores table { border-collapse: collapse; width: 100%; font-size: .76rem; font-variant-numeric: tabular-nums; overflow-wrap: normal; }
-.se-assessment-scores :is(td, th) { padding: .35rem .15rem; text-align: left; border-bottom: 1px solid var(--border); }
-.se-assessment-scores :is(td, th):last-child { text-align: right; white-space: nowrap; }
-.se-assessment-scores thead th { white-space: nowrap; }
-.se-assessment-scores th { font-weight: 500; color: var(--text-h); }
 .se-evidence-group + .se-evidence-group { margin-top: .8rem; }
 .se-evidence-group li, .se-details li { margin-bottom: .4rem; }
 .se-details ul { font-size: .71rem; margin: .45rem 0; }
 @media(max-width: 670px) {
-  .se-assessment-scores p span { display: block; margin-left: 0; }
   .se-ai-reviews select { min-height: 44px; }
 }
 .se-market { min-width: 0; }
