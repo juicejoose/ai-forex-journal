@@ -1,7 +1,7 @@
 import { addTradeWindows, entryPosition } from './tradeCoachTimeline.js'
 import { formingEvidence } from './assessmentInputs.js'
 import { chartTime, validCandle } from './marketChartData.js'
-import { savedMarketContext } from './reviewMarketContext.js'
+import { breakName, savedMarketContext } from './reviewMarketContext.js'
 import { addHistoryWindows, scoreHistory } from './reviewScoreHistory.js'
 import { zonePriceBand } from './ZoneBands.js'
 
@@ -45,6 +45,34 @@ function addSetupWindows(snapshot, scores, add) {
   }
 }
 
+// Mark the pivot itself, only after its confirmation candle is in the frozen window.
+function swingMarkers(structure, bars) {
+  const markers = []
+  const index = new Map(bars.map((row, i) => [chartTime(row.close_time), i]))
+  function confirmed(time, stamp, key, price) {
+    const i = index.get(chartTime(time))
+    return i >= 2 && bars[i][key] === price && index.get(chartTime(stamp)) === i + 2
+  }
+  for (const key of ['high', 'low']) {
+    for (const point of structure[key + 's']) {
+      if (!confirmed(point.candle_close, point.confirmed_at, key, point.price)) continue
+      const bar = bars[index.get(chartTime(point.candle_close))]
+      markers.push({ time: chartTime(bar.open_time), shape: 'circle', color: '#568be0',
+        position: key === 'high' ? 'aboveBar' : 'belowBar' })
+    }
+  }
+  const event = structure.breaks.at(-1)
+  if (event) {
+    const up = event.direction === 'up'
+    const bar = bars[index.get(chartTime(event.break_close))]
+    if (bar?.close === event.close && confirmed(event.swing_close, event.confirmed_at, up ? 'high' : 'low', event.level)) {
+      markers.push({ time: chartTime(bar.open_time), shape: 'square', color: '#a274df',
+        position: up ? 'aboveBar' : 'belowBar' })
+    }
+  }
+  return markers.sort((a, b) => a.time - b.time)
+}
+
 export function assessmentTimeline(review, snapshot) {
   const trade = snapshot.trade
   const entered = chartTime(trade?.entry_at)
@@ -61,7 +89,7 @@ export function assessmentTimeline(review, snapshot) {
   const missing = []
 
   // Match both ends and the saved count. A weekend is a gap in time, not extra candles.
-  function add(id, label, window, detail, context = false, zone = null) {
+  function add(id, label, window, detail, context = false, zone = null, markers = undefined) {
     if (!window) return
     const first = opens.get(chartTime(window.start)) ?? -1
     const last = closes.get(chartTime(window.end)) ?? -1
@@ -72,7 +100,7 @@ export function assessmentTimeline(review, snapshot) {
       missing.push(label)
       return
     }
-    windows.push({ id, label, first, last, detail, context, band: zone && zonePriceBand(zone) })
+    windows.push({ id, label, first, last, detail, context, band: zone && zonePriceBand(zone), markers })
   }
 
   let setupHistory = null
@@ -93,10 +121,17 @@ export function assessmentTimeline(review, snapshot) {
     }
   }
 
-  const count = savedMarketContext(review, snapshot)?.structure.bars
+  const market = savedMarketContext(review, snapshot)
+  const count = market?.structure.bars
   if (Number.isInteger(count) && count > 0) {
+    const markers = market.version === 'review_context_v2' ? swingMarkers(market.structure, closed.slice(-count)) : []
+    const labels = [
+      markers.some(m => m.shape === 'circle') && 'Dots mark confirmed swing highs and lows.',
+      markers.some(m => m.shape === 'square') && 'The square marks the latest break (' + breakName(market.structure.breaks.at(-1)) + ').',
+    ].filter(Boolean)
     add('structure', 'H4 structure', { start: closed.at(-count)?.open_time, end: snapshot.data_through, candle_count: count },
-      'The independent perspective received confirmed swing highs and lows from these candles. They add no strategy points.', true)
+      labels.length ? labels.join(' ') : 'Python checked for confirmed swing highs and lows in this window. They add no strategy points.',
+      true, null, markers)
   }
   const zones = trade
     ? (snapshot.catalog?.facts ?? []).map(fact => fact.evidence?.zone).filter(zone => zone?.patterns?.windows)

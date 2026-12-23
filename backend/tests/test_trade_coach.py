@@ -239,6 +239,9 @@ class CoachTests(unittest.TestCase):
         self.assertEqual(snap['reference_price']['basis'],'quote_midpoint')
         payload=json.loads(self.ai.call_args.kwargs['input'])
         self.assertEqual(payload['market_context'], snap['market_context'])
+        self.assertEqual(payload['market_context']['version'], 'review_context_v2')
+        self.assertIn('range_check', payload['market_context']['structure'])
+        self.assertEqual(payload['overall_basis']['context_roles']['structure_detail'], 'context')
         self.assertEqual(payload['market_context']['through'], snap['data_through'])
         self.assertIsNotNone(payload['market_context']['volatility'])
         self.assertNotIn('source_candles',payload);self.assertNotIn('exit',payload);self.assertNotIn('review',payload)
@@ -269,7 +272,7 @@ class CoachTests(unittest.TestCase):
                              entry_observations='I was watching a speech.')
         review = self.review(record, {'request_id':str(uuid4()), 'observations':'New review-only note.'})
         snap = review['snapshot']
-        self.assertEqual(review['prompt_version'], 'trade_coach_v13_trade_history')
+        self.assertEqual(review['prompt_version'], 'trade_coach_v14_structure')
         self.assertEqual(review['result']['premise_checks'][0]['excerpt'], record['entry']['entry_reason'])
         facts = snap['premise_evidence']
         for f in facts:

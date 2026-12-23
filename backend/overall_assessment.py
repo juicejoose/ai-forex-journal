@@ -11,7 +11,7 @@ class OverallAssessment(StrictModel):
     verdict: Literal["supported", "contradicted", "mixed", "insufficient_evidence"]
     explanation: str = Field(min_length=1, max_length=420)
     fact_ids: list[str] = Field(min_length=1, max_length=4)
-    context_ids: list[Literal["structure", "daily", "weekly", "volatility", "news", "forming",
+    context_ids: list[Literal["structure", "structure_detail", "daily", "weekly", "volatility", "news", "forming",
                               "counterargument", "blind_spots"]] = Field(min_length=1, max_length=5)
 
 
@@ -51,6 +51,11 @@ double-counting overlapping observations. Keep all the same qualitative prose
 and evidence restrictions. The independent review remains a separate analysis.
 Use only general implications of verified news_read here. Keep report details in
 news_read. Calendar timing, releases and ATR can qualify risk, never decide direction.
+Use "structure" for confirmed H4 swing direction. Cite "structure_detail" when using
+swing persistence, freshness, BOS, CHoCH or the possible range check. These qualify
+the reading without adding a directional vote. A change of character is a warning,
+not a confirmed reversal. A swing break and a zone event on the same move may
+overlap. Never count that move twice or use a historical break as current confirmation.
 
 Cite one to four distinct relevant non-calendar facts in overall_assessment.fact_ids.
 Include a directional fact if any are available. In context_ids cite one to five
@@ -93,6 +98,10 @@ def basis(snapshot):
             roles[key] = "context"
     if context.get("volatility") is not None:
         roles["volatility"] = "context"
+    structure = context.get("structure", {})
+    if context.get("version") == "review_context_v2" and any(
+            structure.get(key) for key in ("highs", "lows", "breaks", "range_check")):
+        roles["structure_detail"] = "context"
     if context.get("news", {}).get("reports"):
         roles["news"] = "context"
     if snapshot.get("forming_candle"):

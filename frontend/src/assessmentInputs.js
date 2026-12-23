@@ -1,4 +1,4 @@
-import { savedMarketContext } from './reviewMarketContext.js'
+import { savedMarketContext, structureSummary } from './reviewMarketContext.js'
 
 // Describe the saved scoring method without copying prices, notes or results into the explanation.
 export function assessmentInputs(review, snapshot) {
@@ -60,6 +60,10 @@ export function assessmentInputs(review, snapshot) {
   add('Scheduled events', 'When available, the calendar provides timing context only.', 'Timing', '—', 'Timing')
   if (independent?.market_read) {
     add('H4 structure', 'Confirmed swing highs and lows.', '—', 'Signal', 'Signal')
+    if (savedMarketContext(review, snapshot)?.version === 'review_context_v2') {
+      add('Structure details', 'Swing persistence and age, breaks of structure (BOS), changes of character (CHoCH) and possible consolidation. These checks share evidence with price action and add no extra points.',
+        '—', 'Context', 'Context')
+    }
     add('Daily & weekly', 'Direction from the last three complete closes on each timeframe.', '—', 'Signal', 'Signal')
     add('Volatility', 'H4 ATR14 compared with its prior average.', '—', 'Context', 'Context')
     add('Official releases', 'Fed and ECB decisions, U.S. inflation and jobs figures recorded by the cutoff.' +
@@ -115,6 +119,9 @@ export function overallEvidence(review, snapshot) {
     if (market?.[key].direction) readings[key] = [label, market[key].direction]
   }
   if (market?.volatility) readings.volatility = ['H4 ATR14', market.volatility.atr_pips.toFixed(1) + ' pips']
+  if (market?.version === 'review_context_v2') {
+    readings.structure_detail = ['Structure details', structureSummary(market.structure)]
+  }
   if (market?.newsRead) readings.news = ['Official releases', market.newsRead.explanation]
   if (forming) readings.forming = ['Forming H4', forming.headline + ' · Unconfirmed']
   const facts = reviewFacts(review, snapshot)

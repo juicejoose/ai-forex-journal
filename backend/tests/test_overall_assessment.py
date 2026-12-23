@@ -44,6 +44,20 @@ class OverallAssessmentTests(unittest.TestCase):
         with self.assertRaises(InvalidJournalEvidence):
             self.parse()
 
+    def test_structure_detail_cannot_supply_an_independent_directional_vote(self):
+        self.overall["context_ids"] = ["structure_detail"]
+        self.overall["verdict"] = "supported"
+        with self.assertRaises(InvalidJournalEvidence):
+            self.parse()
+        self.snap["market_context"].update(version="review_context_v2",
+            structure={"direction": "falling", "range_check": {"possible_range": True}})
+        self.assertEqual(self.parse(), self.result)
+        self.overall["verdict"] = "mixed"
+        with self.assertRaises(InvalidJournalEvidence):
+            self.parse()
+        self.overall["context_ids"].append("structure")
+        self.assertEqual(self.parse(), self.result)
+
     def test_neutral_factors_and_timing_cannot_manufacture_opposition(self):
         self.snap["market_context"]["weekly"]["direction"] = "mixed"
         self.snap["catalog"]["facts"].append({"id": "calendar", "role": "context",

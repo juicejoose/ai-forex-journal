@@ -1,14 +1,16 @@
 """Unscored evidence derived exclusively from the saved EUR/USD midpoint H4 series."""
 from datetime import datetime, timedelta
-from math import fsum, isfinite
+from math import fsum, isclose, isfinite
 
 from market.data import CANDLE_DURATION, NY, UTC, session_bounds
+from market.structure import swing_structure
 
-VERSION = "review_context_v1"
+VERSION = "review_context_v2"
 PIP = 0.0001
 ATR_PERIOD = 14
 BASELINE = 20
-STRUCTURE_WINDOW = 60
+RANGE_BARS = 6
+RANGE_MULTIPLE = 2
 
 
 def _previous_day(day):
@@ -51,38 +53,21 @@ def _bars(rows, through):
     return list(reversed(series)), by_close
 
 
-def _structure(rows):
-    bars = rows[-STRUCTURE_WINDOW:]
-    highs, lows = [], []
-    for i in range(2, len(bars) - 2):
-        center = bars[i]
-        neighbors = bars[i-2:i] + bars[i+1:i+3]
-        def swing(key):
-            return {"price": center[key], "candle_close": center["close_time"],
-                    "confirmed_at": bars[i+2]["close_time"]}
-        if all(center["high"] > other["high"] for other in neighbors):
-            highs.append(swing("high"))
-        if all(center["low"] < other["low"] for other in neighbors):
-            lows.append(swing("low"))
-    result = {"bars": len(bars), "highs": highs[-2:], "lows": lows[-2:], "direction": None}
-    if len(highs) < 2 or len(lows) < 2:
-        return result
-    high_change = highs[-1]["price"] - highs[-2]["price"]
-    low_change = lows[-1]["price"] - lows[-2]["price"]
-    result["direction"] = ("rising" if high_change > 0 and low_change > 0 else
-                           "falling" if high_change < 0 and low_change < 0 else "mixed")
-    return result
-
-
-def _volatility(rows):
+def _atr_values(rows):
     ranges = [max(bar["high"], prev["close"]) - min(bar["low"], prev["close"])
               for prev, bar in zip(rows, rows[1:])]
     if len(ranges) < ATR_PERIOD:
-        return None
+        return []
     # Wilder seed uses 14 true ranges, each with a known previous close.
     values = [fsum(ranges[:ATR_PERIOD]) / ATR_PERIOD]
     for value in ranges[ATR_PERIOD:]:
         values.append((values[-1] * (ATR_PERIOD - 1) + value) / ATR_PERIOD)
+    return values
+
+
+def _volatility(rows, values):
+    if not values:
+        return None
     prior = fsum(values[-BASELINE-1:-1]) / BASELINE if len(values) > BASELINE else None
     return {"bars": len(rows), "atr_pips": round(values[-1] / PIP, 3),
             "prior_mean_pips": round(prior / PIP, 3) if prior is not None else None,
@@ -116,11 +101,33 @@ def _periods(by_close, through, weekly):
     return {"periods": periods, "direction": direction}
 
 
+def _range_check(rows, values):
+    # The baseline ends immediately before the six bars. The move being
+    # measured cannot expand its own threshold. Round only for display.
+    if len(values) <= RANGE_BARS:
+        return None
+    prior = values[-RANGE_BARS - 1]
+    if prior <= 0:
+        return None
+    window = rows[-RANGE_BARS:]
+    high = max(row["high"] for row in window)
+    low = min(row["low"] for row in window)
+    width, limit = high - low, RANGE_MULTIPLE * prior
+    return {"start": window[0]["open_time"], "end": window[-1]["close_time"],
+            "baseline_end": rows[-RANGE_BARS - 1]["close_time"], "bars": RANGE_BARS,
+            "high": high, "low": low, "range_pips": round(width / PIP, 3),
+            "prior_atr_pips": round(prior / PIP, 3), "limit_pips": round(limit / PIP, 3),
+            "possible_range": width <= limit or isclose(width, limit, rel_tol=0, abs_tol=1e-12)}
+
+
 def market_context(snapshot, news):
     cutoff = datetime.fromisoformat(snapshot["cutoff_at"]).astimezone(UTC)
     through = min(cutoff, datetime.fromisoformat(snapshot["data_through"]).astimezone(UTC))
     series, by_close = _bars(snapshot["source_candles"], through)
+    values = _atr_values(series)
+    structure = swing_structure(series)
+    structure["range_check"] = _range_check(series, values)
     return {"version": VERSION, "through": through.isoformat(),
-            "structure": _structure(series), "volatility": _volatility(series),
+            "structure": structure, "volatility": _volatility(series, values),
             "daily": _periods(by_close, through, False), "weekly": _periods(by_close, through, True),
             "news": news}
