@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query
 from openai import APIError
 from ai_config import openai_model
+from overall_assessment import classify
 from journals.grounding import InvalidJournalEvidence
 from market.data import MarketDataError
 from trades.calculations import TradeInputError
@@ -36,6 +37,7 @@ def coach_router(get_client):
         try:
             snapshot=build_snapshot(identifier,entry)
             snapshot['catalog']=ai.build_catalog(snapshot)
+            snapshot['evidence_classification']=classify(snapshot)
             db.freeze(attempt['id'],snapshot)
         except trades.TradeNotFound as exc:
             raise HTTPException(404,str(exc)) from None

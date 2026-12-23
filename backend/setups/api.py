@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from openai import APIError
 
 from ai_config import openai_model
+from overall_assessment import classify
 from database import get_connection
 from events import economic_calendar
 from events.releases import release_context
@@ -215,6 +216,7 @@ def setup_router(get_client):
                     context["facts"].append(ai.calendar_fact(calendar, archived=archived))
                 if entry.reconstruction_key:
                     context["reconstruction_key"] = entry.reconstruction_key
+                context["evidence_classification"] = classify(ai.assessment_snapshot(snapshot, context))
             attempt, created = db.begin_evaluation(snapshot_id, entry.request_id, model, ai.PROMPT_VERSION, context)
         except MarketDataError as exc:
             raise HTTPException(exc.status_code, str(exc)) from None

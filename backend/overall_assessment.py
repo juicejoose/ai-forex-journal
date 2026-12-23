@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import Field
 
+import evidence_classification
 from independent_review import check_interpretation
 from journals.grounding import StrictModel
 
@@ -70,7 +71,11 @@ hypothetical counterargument alone cannot establish opposition.
 - insufficient_evidence means the evidence cannot sustain a directional review.
   It is required when overall_basis.limitation is set. Explain the gap, especially
   when a new H4 close is still pending.
-"""
+""" + evidence_classification.INSTRUCTIONS
+
+
+def classify(snapshot):
+    return evidence_classification.classify(snapshot, basis(snapshot))
 
 
 def basis(snapshot):

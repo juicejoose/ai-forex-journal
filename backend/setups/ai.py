@@ -11,7 +11,7 @@ from market.zone_history import history_summary, history_description
 from market.zone_patterns import pattern_summary, pattern_description
 from setups.trade_plan import trade_plan_description
 
-PROMPT_VERSION = "setup_review_v14_structure"
+PROMPT_VERSION = "setup_review_v15_classification"
 
 
 class SetupAssessment(StrictModel):
@@ -339,8 +339,10 @@ def assessment_snapshot(snapshot, context):
             # Enrich the existing zone reference, preserving its ID, role and saved text.
             fact = {**fact, "evidence": {**evidence, "zone": zones[zone_id]}}
         facts.append(fact)
-    windows = {k: v for k, v in context.items() if k not in ("facts", "reconstruction_key", "zone_reviews", "market_context")}
+    metadata = {"facts", "reconstruction_key", "zone_reviews", "market_context", "evidence_classification"}
+    windows = {k: v for k, v in context.items() if k not in metadata}
     return {**snapshot, "score_windows": windows, "zone_reviews": zones,
+            "evidence_classification": context.get("evidence_classification"),
             "market_context": context.get("market_context"),
             "catalog": {**catalog, "facts": [*facts, *context["facts"]]}}
 
@@ -418,6 +420,7 @@ def ai_input(snapshot):
         "market_context": snapshot.get("market_context"),
         "forming_candle": snapshot.get("forming_candle"),
         "overall_basis": overall.basis(snapshot),
+        "evidence_classification": snapshot.get("evidence_classification"),
         "strategy": snapshot["rule_evaluation"]["rule_set"],
         "price_action_version": snapshot.get("price_action_version", "zone_geometry_v1"),
         "zone_pattern_version": snapshot.get("zone_pattern_version"),

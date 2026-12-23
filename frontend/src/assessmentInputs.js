@@ -1,4 +1,5 @@
 import { savedMarketContext, structureSummary } from './reviewMarketContext.js'
+import { classifiedInputs, savedClassification } from './evidenceClassification.js'
 
 // Describe the saved scoring method without copying prices, notes or results into the explanation.
 export function assessmentInputs(review, snapshot) {
@@ -8,7 +9,10 @@ export function assessmentInputs(review, snapshot) {
   const rsi = factors.find(factor => factor.id === 'rsi_extreme')
   const rsiLabel = rsi?.source === 'rsi14_sma14' ? 'RSI14 smoothed with SMA14' : 'RSI14'
   const momentum = factors.some(factor => factor.slowdown) ? 'Squeeze Momentum direction and pace' : 'Squeeze Momentum'
+  const saved = savedClassification(review, snapshot)
+  if (saved) return classifiedInputs(saved.groups, review, snapshot, rsiLabel, momentum)
 
+  // Earlier reviews have a method guide but no per-review classification.
   const inputs = []
   const independent = review.result?.independent_review
   const hasOverall = Boolean(review.result?.overall_assessment)
@@ -130,6 +134,7 @@ export function overallEvidence(review, snapshot) {
       !item.context_ids.every(id => Object.hasOwn(readings, id))) return null
   const pending = snapshot.catalog.readout?.hold_closes === 0
   return { verdict: item.verdict, label: pending ? 'Awaiting H4 close' : overallLabels[item.verdict],
+    classification: savedClassification(review, snapshot),
     explanation: item.explanation, cited, readings: item.context_ids.map(id => [...readings[id], id]) }
 }
 

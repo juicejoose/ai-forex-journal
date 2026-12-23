@@ -10,14 +10,19 @@ export function AssessmentGuide({ review, snapshot }) {
   if (review.result.overall_assessment) columns.push(['Overall', 'Overall AI assessment'])
   const visible = selected === null ? columns : [columns[selected]]
   const rows = guideRows(assessmentInputs(review, snapshot), selected)
+  const classified = Boolean(rows[0]?.[3])
+  const Legend = classified ? 'details' : 'section'
   return <div className="coach-guide">
     {columns.length > 1 && <div className="rd-filter" role="group" aria-label="Filter by assessment">
       <button type="button" aria-pressed={selected === null} onClick={() => setSelected(null)}>Compare all</button>
       {columns.map(([short, full], i) => <button type="button" key={short} aria-pressed={selected === i}
         onClick={() => setSelected(i)}>{full}</button>)}
     </div>}
-    <section className="rd-legend">
-      <h5>Legend</h5>
+    {classified && <p className="rd-help">Each label explains the input’s purpose. The columns show how each assessment can use it.</p>}
+    <Legend className="rd-legend">
+      {classified ? <summary>Evidence classification &amp; legend</summary> : <h5>Legend</h5>}
+      {classified && <p className="rd-help">The four factors and H4 structure are primary signals. Score history shows whether alignment persisted.
+        It adds context without a second vote. Confirmation can support or challenge your side.</p>}
       <dl>
         {guideLegend(rows).map(([role, meaning]) =>
           <div key={role}>
@@ -26,16 +31,16 @@ export function AssessmentGuide({ review, snapshot }) {
           </div>
         )}
       </dl>
-    </section>
+    </Legend>
     <table className="coach-inputs">
       <caption>{selected === null ? 'Inputs by assessment type' : columns[selected][1] + ' inputs'} · {rows.length}</caption>
       <thead><tr><th scope="col">Input</th>{visible.map(([short, full]) =>
         <th key={short} scope="col" aria-label={full}><span>{full}</span><span>{short}</span></th>
       )}</tr></thead>
-      {rows.map(([topic, description, roles]) =>
+      {rows.map(([topic, description, roles, category]) =>
         <tbody key={topic}>
           <tr>
-            <th scope="row">{topic}</th>
+            <th scope="row">{topic}{category && <span className="evidence-class">{category}</span>}</th>
             {roles.map((role, i) => <td key={visible[i][0]} data-role={role}
               aria-label={role === '—' ? 'Not used' : undefined}><span>{role}</span></td>)}
           </tr>
@@ -43,7 +48,9 @@ export function AssessmentGuide({ review, snapshot }) {
         </tbody>
       )}
     </table>
-    {columns.length === 3 && <p className="rd-help">The overall verdict weighs both analyses without adding strategy points.</p>}
+    {columns.length === 3 && <p className="rd-help">{classified
+      ? 'Classes describe the inputs available for this review. They carry no numerical weights. See What shaped this verdict for the evidence cited.'
+      : 'The overall verdict weighs both analyses without adding strategy points.'}</p>}
   </div>
 }
 

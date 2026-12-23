@@ -85,7 +85,13 @@ class AssessmentScoreTests(unittest.TestCase):
         self.assertEqual(first['status'], 'completed', first)
         window = first['score_context']
         model = json.loads(self.provider.call_args.kwargs['input'])
-        self.assertEqual(model['score_windows'], {k: v for k, v in window.items() if k not in ('facts', 'market_context')})
+        self.assertEqual(model['score_windows'], {k: v for k, v in window.items()
+                                                  if k not in ('facts', 'market_context', 'evidence_classification')})
+        self.assertEqual(model['evidence_classification'], window['evidence_classification'])
+        groups = model['evidence_classification']['groups']
+        self.assertIn('score_custom', groups['strategy']['fact_ids'])
+        self.assertEqual(groups['score_history']['use'], 'context')
+        self.assertNotIn('plan', groups)
         self.assertEqual(model['market_context'], window['market_context'])
         self.assertEqual(model['market_context']['version'], 'review_context_v2')
         self.assertIn('breaks', model['market_context']['structure'])
@@ -111,6 +117,7 @@ class AssessmentScoreTests(unittest.TestCase):
         second = self.evaluate({'request_id': str(uuid4()), 'range_start': self.rows[-1]['open_time']}).json()
         self.assertEqual(second['status'], 'completed')
         self.assertEqual(second['score_context']['custom'], second['score_context']['latest'])
+        self.assertNotIn('score_custom', second['score_context']['evidence_classification']['groups']['strategy']['fact_ids'])
         self.assertEqual([f['id'] for f in second['score_context']['facts']], ['score_full'])
         storage.init_setup_db()
         reopened = self.client.get(self.url).json()

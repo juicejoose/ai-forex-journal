@@ -17,12 +17,12 @@ export function verdictGroups(overall, side) {
   for (const fact of overall.cited) {
     const group = fact.role === 'supports' || fact.role === 'conflicts' ? fact.role : 'context'
     const label = fact.role === 'change' ? 'Since entry' : fact.role === 'missing' ? 'Missing data' : 'Saved fact'
-    groups[group].push({ key: 'fact-' + fact.id, label, text: fact.text })
+    groups[group].push({ key: 'fact-' + fact.id, label, text: fact.text, category: overall.classification?.facts.get(fact.id) })
   }
   for (const [label, value, id] of overall.readings) {
     const role = marketRole(id, value, side)
     const text = trends.includes(id) ? value.charAt(0).toUpperCase() + value.slice(1) : value
-    groups[role].push({ key: id, label, text, section: sections[id] })
+    groups[role].push({ key: id, label, text, section: sections[id], category: overall.classification?.contexts.get(id) })
   }
   return groups
 }
