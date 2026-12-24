@@ -39,7 +39,20 @@ the combined verdict.
   with market_context.structure, daily and weekly closes, and explain the volatility
   context. Python supplies every value. Swing highs and lows each need two completed
   neighbors on each side. Rising or falling structure requires both swing pairs to
-  agree. The daily and weekly directions compare three fully closed periods, each
+  agree. Where available, use structure.persistence to distinguish an emerging
+  sequence from repeated higher or lower swings. Its strength describes repetition,
+  never size, reliability or probability. confirmed_bars_ago counts completed closes
+  since confirmation, not since the pivot candle. structure.breaks lists up to the
+  last three classified breaks, oldest first. Only a completed close strictly
+  beyond a previously confirmed swing qualifies. BOS continues the prior swing
+  direction. CHoCH challenges it but does not confirm a reversal. Use bars_ago
+  to separate earlier breaks from the latest close. Do not infer a break from a
+  wick, forming candle, zone event or missing data. With no clear prior direction,
+  neither label applies. A true range_check.possible_range means the full high-low
+  span of six closed bars fits within twice the pre-window ATR. Describe it as
+  possible consolidation only. A false or missing reading cannot establish a trend.
+  Discuss the most relevant observation if material. Do not invent classifications.
+  The daily and weekly directions compare three fully closed periods, each
   derived from the same H4 prices. Mixed is inconclusive. A missing reading is
   unknown. Volatility compares the latest Wilder H4 average true range to its prior
   mean. It describes movement size only. Never infer a breakout, directional vote,

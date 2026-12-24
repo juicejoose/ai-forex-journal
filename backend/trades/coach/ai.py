@@ -12,7 +12,7 @@ from trades.coach.zone_context import coach_zone_context
 from trades.coach.readout import build_readout, current_zone_events
 from trades.coach.premise import PremiseCheck, validate_premise
 
-PROMPT_VERSION='trade_coach_v13_trade_history'
+PROMPT_VERSION='trade_coach_v14_structure'
 
 
 class CoachAssessment(StrictModel):

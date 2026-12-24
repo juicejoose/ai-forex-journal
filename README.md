@@ -55,9 +55,12 @@ This adds no strategy points, trade instructions or additional model requests. T
 
 ### Market structure, volatility and higher timeframes
 
-In a new review, expand **Structure, volatility & timeframes** to see the AI interpretation alongside the saved Python readings. These calculations use the same completed H4 midpoint candles as the review, independently of the chart view and setup score window. They leave the four-factor strategy unchanged.
+In a new Trades AI Coach or Setup Evaluator review, open **Expand → Structure & volatility** to see the AI interpretation alongside the saved Python readings. **View H4 window** marks the latest confirmed swing pairs with dots and the latest classified break with a square. These calculations use the same completed H4 midpoint candles as the review, independently of the chart view and setup score window. Earlier reviews keep their original readings.
 
 - **H4 swings** use up to 60 consecutive completed bars. A swing high must exceed both neighboring highs on each side. The inverse applies to lows. A swing becomes known only after the second following candle closes. The most recent two highs and two lows must both rise or both fall to establish direction. Ties or disagreement are mixed. Missing pairs leave direction unknown.
+- **Persistence and timing** measure consecutive moves between highs and between lows in the same direction. The shorter run sets the label. One step is emerging, two are established and three or more are persistent. Swing age counts H4 closes since confirmation. Persistence measures repetition, without estimating a probability.
+- **Swing breaks** use the first completed H4 close strictly beyond the latest previously confirmed high or low. Wicks and equal closes do not count. A break with the prior trend is a break of structure (BOS). A break against it is a change of character (CHoCH), which warns of a possible shift. A mixed or unknown prior trend gives neither label. Each swing can break once. The review saves the count and the last three classified breaks.
+- **Possible consolidation** means the highest high minus the lowest low of the last six completed H4 candles, including wicks, is at most twice the Wilder ATR14 immediately before those six candles. A missing or zero baseline leaves the check unavailable. Persistence, break and range details give context to the independent and overall assessments. They add no extra directional votes or four-factor points.
 - **H4 ATR14** uses up to 300 bars. True range includes gaps from the previous close. Wilder smoothing starts with the mean of 14 true ranges. The ratio compares the latest ATR with the mean of the previous 20 ATR readings, excluding the latest. It measures movement size in pips and awards no directional points.
 - **Daily and weekly closes** are reconstructed from six H4 candles per New York session and 30 per Monday–Friday trading week. Only periods ending by the saved close count. Three strictly rising or falling closes establish direction. Incomplete periods and gaps leave the comparison unavailable. No extra OANDA request is required.
 
@@ -596,9 +599,10 @@ Selected backend test coverage:
 | File | Tests | Coverage |
 | --- | ---: | --- |
 | `tests/test_review_market_context.py` | 5 | Swing confirmation, ATR, complete daily and weekly periods, DST, gaps and cutoff protection |
+| `tests/test_structure.py` | 7 | Prior swing direction, one-close breaks, repeated crossings, persistence, range baseline and cutoff protection |
 | `tests/test_official_releases.py` | 7 | Release parsing, BLS fallback, cached observations, revisions and AI citation checks |
 | `tests/test_independent_review.py` | 6 | Saved facts, conflicts, calendar boundaries, optional conditions and unscored interpretation |
-| `tests/test_overall_assessment.py` | 5 | Directional evidence, conflicting timeframes, news and calendar limits, and invalid citations |
+| `tests/test_overall_assessment.py` | 6 | Directional evidence, structure details, conflicting timeframes, news and calendar limits, and invalid citations |
 | `tests/test_forming_review.py` | 6 | Live support and resistance tests, provisional indicators, frozen previews, exclusions and citations |
 | `tests/test_market_data.py` | 14 | Session boundaries, candle validation, history cutoff, and provider errors |
 | `tests/test_journal_evidence.py` | 13 | Saving, immutable original evidence, repeated saves, and older database migration |

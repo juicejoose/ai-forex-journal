@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CandlestickSeries, LineStyle, createChart } from 'lightweight-charts'
+import { CandlestickSeries, LineStyle, createChart, createSeriesMarkers } from 'lightweight-charts'
 import { chartShadeBounds } from './chartView.js'
 import { chartStamp, chartTick, chartTime } from './marketChartData.js'
 import { rangeLabel } from './setupRange.js'
@@ -35,14 +35,16 @@ function EvidenceChart({ candles, active, focused, entryPosition, trade }) {
     const zones = new ZoneBands()
     series.attachPrimitive(zones)
     const entryPrice = Number(trade?.entry_price)
+    let entryPriceLine = null
     if (Number.isFinite(entryPrice) && entryPrice > 0) {
-      series.createPriceLine({ price: entryPrice, color: trade.direction === 'short' ? '#d65e70' : '#598cec',
+      entryPriceLine = series.createPriceLine({ price: entryPrice, color: trade.direction === 'short' ? '#d65e70' : '#598cec',
         lineWidth: 1, lineStyle: LineStyle.Dashed, title: 'Entry' })
     }
     const preference = window.matchMedia('(prefers-color-scheme: dark)')
     const updateTheme = () => chart.applyOptions({ layout: theme() })
     preference.addEventListener('change', updateTheme)
-    api.current = { chart, series, zones, margins: series.priceScale().options().scaleMargins }
+    const markers = createSeriesMarkers(series, [])
+    api.current = { chart, series, zones, markers, entryPriceLine, margins: series.priceScale().options().scaleMargins }
     return () => {
       preference.removeEventListener('change', updateTheme)
       chart.remove()
@@ -51,7 +53,7 @@ function EvidenceChart({ candles, active, focused, entryPosition, trade }) {
   }, [trade])
 
   useEffect(() => {
-    const { chart, series, zones, margins } = api.current
+    const { chart, series, zones, markers, entryPriceLine, margins } = api.current
     const scale = chart.timeScale()
     const rows = candles.map(({ open_time, open, high, low, close, complete }, index) => {
       const inside = index >= active.first && index <= active.last
@@ -77,6 +79,8 @@ function EvidenceChart({ candles, active, focused, entryPosition, trade }) {
     })
     zones.setBands(active.band ? [active.band] : [], { history: true })
     series.setData(rows)
+    markers.setMarkers(active.markers ?? [])
+    entryPriceLine?.applyOptions({ title: active.markers?.length ? '' : 'Entry' })
     // Keep a few neighbors visible so even a single H4 has a readable scale.
     const start = focused ? Math.max(0, Math.min(active.first - 2, active.last - 10)) : 0
     const end = focused ? Math.min(rows.length - 1, active.last + 1) : rows.length - 1
@@ -133,7 +137,9 @@ export default function AssessmentTimeline({ review, snapshot, initialWindow }) 
   }
   return <div className="se-map" data-direction={trade?.direction}>
     <div className="se-map-time">
-      {trade && <span className="se-map-entry-label">Entry <b>{chartStamp(model.entered)}</b></span>}
+      {trade && <span className="se-map-entry-label">Entry <b>{chartStamp(model.entered)}
+        {active.markers?.length > 0 && Number(trade.entry_price) > 0 && ' · ' + Number(trade.entry_price).toFixed(5)}
+      </b></span>}
       <span>Last H4 close <b>{chartStamp(through)}</b></span>
       <span>Evidence cutoff <b>{chartStamp(cutoff)}</b></span>
     </div>

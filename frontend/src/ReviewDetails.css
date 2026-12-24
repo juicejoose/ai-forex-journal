@@ -85,6 +85,8 @@
 .rd-metric h5 { margin-bottom: .53rem; }
 .rd-metric b { font-weight: 550; }
 .rd-swing, .rd-bar { margin-top: .42rem; }
+.rd-persistence { padding-top: .45rem; border-top: 1px solid var(--border); }
+.rd-swing b { font-variant-numeric: tabular-nums; }
 .rd-swing > span, .rd-bar > span { color: var(--text); }
 .rd-bar > span[aria-hidden] { flex-basis: 100%; background: var(--border); border-radius: 4px; height: 5px; }
 .rd-bar > span span { display: block; height: 100%; border-radius: inherit; background: var(--market); }

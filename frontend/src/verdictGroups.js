@@ -1,5 +1,5 @@
 const sections = {
-  structure: 'structure', daily: 'structure', weekly: 'structure', volatility: 'structure',
+  structure: 'structure', structure_detail: 'structure', daily: 'structure', weekly: 'structure', volatility: 'structure',
   news: 'releases', forming: 'forming', counterargument: 'challenge', blind_spots: 'challenge',
 }
 const trends = ['structure', 'daily', 'weekly']

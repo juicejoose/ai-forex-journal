@@ -11,7 +11,7 @@ from market.zone_history import history_summary, history_description
 from market.zone_patterns import pattern_summary, pattern_description
 from setups.trade_plan import trade_plan_description
 
-PROMPT_VERSION = "setup_review_v13_score_history"
+PROMPT_VERSION = "setup_review_v14_structure"
 
 
 class SetupAssessment(StrictModel):

@@ -2,6 +2,7 @@ import { chartTime } from './marketChartData.js'
 import { assessmentTimeline } from './assessmentTimeline.js'
 import { displayFact, reviewStamp } from './reviewDetails.js'
 import { EvidenceDisclosure } from './CoachEvidence.jsx'
+import { RangeCheck, StructureBreaks, StructureRules, SwingPairs } from './ReviewStructure.jsx'
 
 function Direction({ value }) {
   const tone = { rising: 'positive', falling: 'negative', mixed: 'caution' }[value]
@@ -43,6 +44,7 @@ function Volatility({ data }) {
 
 export function TechnicalContext({ context, review, snapshot, onOpen }) {
   const { structure, volatility, daily, weekly, through, marketRead } = context
+  const refined = context.version === 'review_context_v2'
   const canShow = review.status === 'completed' && assessmentTimeline(review, snapshot)?.rows.some(row => row.id === 'structure')
   const pairs = [['Highs', structure.highs], ['Lows', structure.lows]]
   return <>
@@ -50,11 +52,13 @@ export function TechnicalContext({ context, review, snapshot, onOpen }) {
     <div className="rd-grid">
       <section className="rd-metric">
         <h5>H4 swings <Direction value={structure.direction} /></h5>
-        {pairs.map(([label, pair]) => <div className="rd-swing" key={label}>
+        {refined ? <SwingPairs structure={structure} /> : pairs.map(([label, pair]) => <div className="rd-swing" key={label}>
           <span>{label}</span><b>{pair.length === 2 ? pair.map(i => i.price.toFixed(5)).join(' → ') : 'Awaiting a pair'}</b>
         </div>)}
         {canShow && <button type="button" onClick={() => onOpen('timeline', 'structure')}>View H4 window <span aria-hidden="true">→</span></button>}
       </section>
+      {refined && <StructureBreaks structure={structure} />}
+      {refined && <RangeCheck check={structure.range_check} />}
       <Volatility data={volatility} />
       <Closes label="Daily closes" group={daily} />
       <Closes label="Weekly closes" group={weekly} />
@@ -66,6 +70,7 @@ export function TechnicalContext({ context, review, snapshot, onOpen }) {
         <li key={label + item.candle_close}><b>{label === 'Highs' ? 'High' : 'Low'} · {item.price.toFixed(5)}</b>
           <small>Closed {reviewStamp(item.candle_close)} · Confirmed {reviewStamp(item.confirmed_at)}</small></li>))}</ul>
     </EvidenceDisclosure>}
+    {refined && <StructureRules structure={structure} />}
   </>
 }
 
