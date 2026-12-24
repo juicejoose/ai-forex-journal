@@ -24,8 +24,8 @@
 .sr-points b { min-width: 2rem; font-weight: 600; }
 .sr-points > span { flex: 1; height: 6px; border-radius: 4px; background: var(--border); }
 .sr-points > span > span { display: block; height: 100%; border-radius: inherit; background: currentColor; }
-.sr-review [data-bias=bullish], .sr-review .sr-bull { color: var(--positive); }
-.sr-review [data-bias=bearish], .sr-review .sr-bear { color: var(--negative); }
+.sr-review [data-bias=bullish], .sr-review .sr-bull, .sr-history .trade-positive { color: var(--positive); }
+.sr-review [data-bias=bearish], .sr-review .sr-bear, .sr-history .trade-negative { color: var(--negative); }
 .sr-chart { padding: .5rem .85rem .65rem; }
 .sr-chart-head { justify-content: space-between; font-size: .76rem; }
 .sr-chart-head b, .sr-readout b { font-weight: 600; }
@@ -69,6 +69,12 @@
 .sr-comparison [data-custom=true] th { color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
 .sr-review small { display: block; margin-top: .45rem; line-height: 1.5; }
 .sr-review .review-note h5 { color: var(--accent); }
+.sr-history { margin-top: 1rem; }
+.sr-alignment { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .65rem; margin: .5rem 0; }
+.sr-alignment > section { border: 1px solid var(--border); border-radius: 8px; padding: .65rem .75rem; }
+.sr-alignment b { font-size: .76rem; font-weight: 600; }
+.sr-alignment .rd-distribution { margin-top: .4rem; }
+.sr-history .rd-factors { margin-top: .6rem; }
 @container overview (max-width: 38rem) {
   .sr-card { grid-template-columns: 1fr; }
   .sr-summary { display: grid; grid-template-columns: 1fr auto; gap: .15rem; padding: .6rem .8rem; border: 0; border-bottom: 1px solid var(--border); }

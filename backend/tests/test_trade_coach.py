@@ -269,7 +269,7 @@ class CoachTests(unittest.TestCase):
                              entry_observations='I was watching a speech.')
         review = self.review(record, {'request_id':str(uuid4()), 'observations':'New review-only note.'})
         snap = review['snapshot']
-        self.assertEqual(review['prompt_version'], 'trade_coach_v12_forming')
+        self.assertEqual(review['prompt_version'], 'trade_coach_v13_trade_history')
         self.assertEqual(review['result']['premise_checks'][0]['excerpt'], record['entry']['entry_reason'])
         facts = snap['premise_evidence']
         for f in facts:
@@ -488,7 +488,7 @@ class CoachTests(unittest.TestCase):
         other = dict(level, label='No origin', origin_at=None)
         review = self.review(record, {'request_id':str(uuid4()), 'zones':[level, other]})
         snapshot = review['snapshot']
-        self.assertEqual(snapshot['version'], 'trade_coach_evidence_v7')
+        self.assertEqual(snapshot['version'], 'trade_coach_evidence_v8')
         self.assertEqual(snapshot['earlier_zone_candles'][0]['open_time'], origin)
         self.assertEqual(snapshot['zones'][0]['history']['coverage_start'], origin)
         for key in ('source_candles','entry_score','full_trade','latest','premise_evidence'):
@@ -507,6 +507,43 @@ class CoachTests(unittest.TestCase):
         self.assertTrue(observed)
         self.assertEqual([e['id'] for e in received], [e['id'] for e in observed])
         self.assertEqual(self.client.get(self.url(record)+'/'+review['id']).json(), review)
+
+    def test_long_trade_sends_bounded_scores_and_freezes_the_same_history_for_display(self):
+        record = self.create(entry_at='2026-10-27T11:30:00-04:00')
+        review = self.review(record)
+        snapshot = review['snapshot']
+        rows = snapshot['full_trade']['candles']
+        self.assertGreater(len(rows), 30)
+        sent = json.loads(self.ai.call_args.kwargs['input'])
+        self.assertEqual(sent['readout'], snapshot['catalog']['readout'])
+        self.assertEqual(sent['readout']['hold_alignment'], review['hold_alignment'])
+        self.assertEqual(review['hold_alignment'], hold_alignment(snapshot))
+        self.assertEqual(review['hold_alignment']['total'], len(rows))
+        self.assertEqual(review['hold_alignment']['average_net'], snapshot['full_trade']['summary']['net_score'])
+        self.assertEqual(sent['readout']['strategy_alignment'], review['result']['assessment'])
+        self.assertNotIn('full_trade', sent)
+        summary = next(f['evidence']['result'] for f in sent['facts'] if f['evidence'].get('scope') == 'full_trade')
+        self.assertNotIn('candle_ids', summary)
+        self.assertEqual(summary['candle_count'], len(rows))
+        scores = [f['evidence']['result'] for f in sent['facts'] if f['evidence'].get('scope') == 'recent']
+        self.assertEqual(scores, snapshot['recent_candles'])
+        self.assertEqual([r['close_time'] for r in scores], [r['close_time'] for r in rows[-30:]])
+        self.assertEqual(scores[-6:], rows[-6:])
+        for score, row in zip(scores, rows[-30:]):
+            self.assertTrue(at(snapshot['trade']['entry_at']) < at(score['close_time']) <= at(snapshot['cutoff_at']))
+            self.assertEqual(score['net_score'], row['net_score'])
+            self.assertEqual(len(score['factors']), 4)
+            for f, original in zip(score['factors'], row['factors']):
+                for key in ('factor_id', 'outcome', 'bullish_points', 'bearish_points'):
+                    self.assertEqual(f[key], original[key])
+        self.assertNotIn('evidence', scores[0]['factors'][0])
+        blocks = sent['readout']['earlier_score_blocks']
+        self.assertEqual(sum(b['count'] for b in blocks), len(rows) - 30)
+        self.assertEqual(blocks[0]['first_close'], rows[0]['close_time'])
+        self.assertEqual(blocks[-1]['last_close'], rows[-31]['close_time'])
+        fetched = self.client.get(self.url(record)+'/'+review['id']).json()
+        self.assertEqual(fetched, review)
+        self.ai.assert_called_once()
 
     def test_original_visit_and_pattern_counts_remain_citable_when_review_levels_change(self):
         level = dict(label='Original support', kind='support', lower='1.12600', upper='1.12618',

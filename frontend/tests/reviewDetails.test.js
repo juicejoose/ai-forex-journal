@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { citedItems, displayFact, filterEvidence, guideRows, holdDistribution, reviewRecord, reviewStamp } from '../src/reviewDetails.js'
+import { citedItems, displayFact, filterEvidence, guideLegend, guideRows, holdDistribution, reviewRecord, reviewStamp } from '../src/reviewDetails.js'
+import { assessmentInputs } from '../src/assessmentInputs.js'
 
 const source = [
   { id: 'F1', role: 'supports', text: 'Support held.' },
@@ -44,6 +45,23 @@ test('assessment filters exclude unused inputs and preserve the original matrix'
   assert.deepEqual(guideRows(rows, 2)[2], ['Forming', 'Third', ['Context']])
   assert.equal(guideRows(rows, null), rows)
   assert.equal(rows[1][2].length, 3)
+})
+
+test('the legend defines each visible role once across setup and trade assessment filters', () => {
+  const review = { result: { independent_review: { market_read: true }, overall_assessment: {} } }
+  for (const snapshot of [{}, { trade: {} }, { trade: {}, catalog: { readout: { hold_closes: 0 } } }]) {
+    const inputs = assessmentInputs(review, snapshot)
+    for (const filter of [null, 0, 1, 2]) {
+      const rows = guideRows(inputs, filter)
+      const roles = new Set(rows.flatMap(row => row[2]))
+      const legend = guideLegend(rows)
+      assert.deepEqual(new Set(legend.map(([role]) => role)), roles)
+      assert.equal(legend.length, roles.size)
+      assert.ok(legend.every(([, meaning]) => meaning.trim().length > 0))
+      assert.equal(roles.has('—'), filter === null)
+      assert.equal(roles.has('Timing'), filter !== 1)
+    }
+  }
 })
 
 test('trade close distribution excludes invalid summaries and preserves unavailable closes', () => {

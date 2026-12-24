@@ -4,6 +4,7 @@ import hashlib
 import json
 
 from market import chart_context, data as md, strategy_rules as rules
+from market.score_history import alignment_history, earlier_score_blocks, factor_history, recent_scores
 
 
 def range_scores(candles):
@@ -27,6 +28,11 @@ def range_scores(candles):
 
 
 def calculate(snapshot):
+    full, preceding, _ = _calculate(snapshot, allow_fetch=True)
+    return full, preceding
+
+
+def _calculate(snapshot, *, allow_fetch):
     evaluation = snapshot["rule_evaluation"]
     saved = evaluation["rule_set"]
     if saved.get("id") not in rules.SUPPORTED_RULE_SET_IDS:
@@ -52,7 +58,7 @@ def calculate(snapshot):
         previous_close = closed
 
     # The two previous readings seed the trend and slowdown tests on the first scored bar.
-    history = chart_context.setup_indicator_history(snapshot, lookback=2)
+    history = chart_context.setup_indicator_history(snapshot, lookback=2, allow_fetch=allow_fetch)
     if len(history) != chart_context.CONTEXT_CANDLES + 2:
         raise md.MarketDataError("The full score requires 160 earlier completed H4 candles.", 409)
     preceding = history[2:]
@@ -62,6 +68,10 @@ def calculate(snapshot):
     # Keep the original captured session factors and points, including the latest H4.
     for i, row in enumerate(earlier, 1):
         row["candle_id"] = f"H{i}"
+        for factor in row["factors"]:
+            for item in factor["evidence"]:
+                if item["candle_id"].startswith("C"):
+                    item["candle_id"] = "H" + item["candle_id"][1:]
     rows = earlier + session
     summary = rules._session_average(rows, definition["max_points"])
     summary["method"] = "full_setup_average"
@@ -70,7 +80,7 @@ def calculate(snapshot):
         "summary": summary,
         "history_count": len(earlier),
         "candles": [{key: row[key] for key in fields} for row in rows],
-    }, preceding
+    }, preceding, rows
 
 
 def reconstruction_key(full_score):
@@ -80,13 +90,14 @@ def reconstruction_key(full_score):
 
 
 def assessment_context(snapshot, start, key=None):
-    """Freeze only server-derived summaries. The browser selects an opening time."""
+    """Freeze server-derived summaries and history. The browser selects an opening time."""
     full = snapshot.get("full_setup_score")
     session = snapshot["rule_evaluation"]["candles"]
+    detailed = session
     if key:
         if full:
             raise md.MarketDataError("This setup already has frozen history.", 422)
-        full, _ = calculate(snapshot)
+        full, _, detailed = _calculate(snapshot, allow_fetch=True)
         if reconstruction_key(full) != key:
             raise md.MarketDataError("The reconstructed scores changed. Reopen the setup before assessing it.", 409)
 
@@ -112,6 +123,13 @@ def assessment_context(snapshot, start, key=None):
     if selected is None:
         raise md.MarketDataError("Choose a completed H4 opening time in the captured setup.", 422)
 
+    # Full captures store compact totals. Recover the factor path using only frozen inputs
+    # and the saved strategy revision. Never substitute a revised score for a captured one.
+    if full and not key:
+        replay, _, detailed = _calculate(snapshot, allow_fetch=False)
+        if replay["candles"] != candles:
+            raise md.MarketDataError("Earlier factor evidence does not match the captured scores.", 409)
+
     averages = range_scores(candles)
     desired = "bullish" if snapshot["entry"]["direction"] == "long" else "bearish"
 
@@ -124,8 +142,20 @@ def assessment_context(snapshot, start, key=None):
                     "conflicts" if direction in ("bullish", "bearish") else direction)
         return {"start": origin, "end": snapshot["data_through"], "relation": relation, **score}
 
+    side = snapshot["entry"]["direction"]
+    history = {
+        "version": 1,
+        "alignment": alignment_history(candles, side, window(0)["net_score"]),
+        "recent_candles": recent_scores(detailed, catalogued=len(session)),
+        "earlier_score_blocks": earlier_score_blocks(candles, side),
+        "factor_history": factor_history(detailed[0], detailed, baseline_key="first"),
+    }
+    if selected:
+        history["custom_alignment"] = alignment_history(candles[selected:], side, window(selected)["net_score"])
+
     return {
         "source": "reconstructed" if key else "captured" if full else "session_only",
+        "history": history,
         "full": window(0) if full else None,
         "custom": window(selected),
         "session": window(-len(session)),

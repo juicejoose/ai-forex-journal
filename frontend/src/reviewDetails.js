@@ -52,6 +52,18 @@ export function guideRows(rows, index) {
     .map(([topic, description, roles]) => [topic, description, [roles[index]]])
 }
 
+const inputRoles = [
+  ['Signal', 'Can directly support or challenge your chosen direction.'],
+  ['Context', 'Can influence the verdict, but cannot establish direction on its own.'],
+  ['Timing', 'Shows when a scheduled event is due without predicting price direction.'],
+  ['—', 'This assessment does not use the input.'],
+]
+
+export function guideLegend(rows) {
+  const visible = new Set(rows.flatMap(([, , roles]) => roles))
+  return inputRoles.filter(([role]) => visible.has(role))
+}
+
 // Only show the distribution if the saved counts account for every close.
 export function holdDistribution(hold) {
   if (!Number.isInteger(hold?.total) || hold.total <= 0) return []

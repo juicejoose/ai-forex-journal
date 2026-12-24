@@ -68,6 +68,10 @@ class AssessmentScoreTests(unittest.TestCase):
         self.assertEqual(payload['forming_candle']['zone_reads'][0]['state'], 'possible_break')
         self.assertEqual(payload['forming_candle'], self.snap['forming_candle'])
         self.assertEqual(payload['score_windows']['latest']['end'], self.snap['data_through'])
+        history = payload['score_windows']['history']
+        self.assertEqual(history['recent_candles'][-1]['close_time'], self.snap['data_through'])
+        self.assertNotIn(self.snap['forming_candle']['open_time'],
+                         [row['open_time'] for row in history['recent_candles']])
         reopened = self.client.get(self.url).json()
         self.assertEqual(reopened['snapshot']['forming_candle'], payload['forming_candle'])
         self.assertEqual(reopened['evaluations'][0]['result'], result['result'])
@@ -109,6 +113,71 @@ class AssessmentScoreTests(unittest.TestCase):
         reopened = self.client.get(self.url).json()
         self.assertEqual(reopened['evaluations'], [second, first])
         self.assertEqual(reopened['snapshot'], self.snap)
+        self.market.assert_not_called()
+
+    def test_history_sends_each_scored_close_once_and_keeps_the_range_separate(self):
+        request = {'request_id': str(uuid4()), 'range_start': self.rows[-17]['open_time']}
+        result = self.evaluate(request).json()
+        self.assertEqual(result['status'], 'completed')
+        history = result['score_context']['history']
+        payload = json.loads(self.provider.call_args.kwargs['input'])
+        self.assertEqual(payload['score_windows']['history'], history)
+        self.assertEqual(history['custom_alignment']['total'], 17)
+        self.assertEqual(history['alignment']['total'], len(self.rows))
+        self.assertEqual(history['alignment']['average_net'], self.snap['full_setup_score']['summary']['net_score'])
+        self.assertEqual(history['alignment']['counts']['opposing'], sum(r['net_score'] > 0 for r in self.rows))
+        self.assertEqual(len(history['earlier_score_blocks']), 5)
+        offset = 0
+        for group in history['earlier_score_blocks']:
+            segment = self.rows[offset:offset + group['count']]
+            self.assertEqual(group['first_close'], segment[0]['close_time'])
+            self.assertEqual(group['last_close'], segment[-1]['close_time'])
+            self.assertEqual(group['average_net'], sum(r['net_score'] for r in segment) / len(segment))
+            self.assertEqual(sum(group['counts'].values()), len(segment))
+            offset += len(segment)
+        recent = history['recent_candles']
+        self.assertEqual(len(recent), 30)
+        self.assertEqual([r['close_time'] for r in recent], [r['close_time'] for r in self.rows[offset:]])
+        for row, original in zip(recent, self.rows[offset:], strict=True):
+            self.assertEqual(row['net_score'], original['net_score'])
+            self.assertEqual(len(row['factors']), 4)
+        self.assertNotIn('evidence', recent[0]['factors'][0])
+        for row in recent[-6:]:
+            for factor in row['factors']:
+                if row['candle_id'].startswith('H'):
+                    self.assertEqual(factor['evidence'][-1]['candle_id'], row['candle_id'])
+                    self.assertTrue(all(item['close_time'] <= row['close_time'] for item in factor['evidence']))
+                else:
+                    self.assertTrue(any(f['evidence'].get('candle_id') == row['candle_id'] and
+                                        f['evidence'].get('factor_id') == factor['factor_id'] for f in payload['facts']))
+        for f in history['factor_history']:
+            self.assertNotIn('entry', f)
+            self.assertIn('first', f)
+            self.assertGreaterEqual(f['change_count'], 0)
+            self.assertTrue(1 <= f['consecutive_closes'] <= len(self.rows))
+        self.assertEqual(self.evaluate(request).json(), result)
+        self.market.assert_not_called()
+        self.provider.assert_called_once()
+
+    def test_history_uses_proposed_direction_without_changing_the_market_scores(self):
+        short = scores.assessment_context(self.snap, None)['history']
+        long = scores.assessment_context({**self.snap, 'entry': {'direction': 'long'}}, None)['history']
+        self.assertEqual(long['recent_candles'], short['recent_candles'])
+        self.assertEqual(long['alignment']['counts']['supportive'], short['alignment']['counts']['opposing'])
+        self.assertEqual(long['custom_alignment']['total'], 1)
+        self.assertEqual(long['alignment']['average_net'], short['alignment']['average_net'])
+
+    def test_session_only_and_mismatched_history_do_not_import_newer_candles(self):
+        old = {k: v for k, v in self.snap.items() if k not in ('full_setup_score', 'score_warmup')}
+        result = scores.assessment_context(old, None)
+        self.assertEqual(result['source'], 'session_only')
+        self.assertEqual(result['history']['earlier_score_blocks'], [])
+        self.assertEqual(result['history']['alignment']['total'], len(self.snap['rule_evaluation']['candles']))
+        with self.assertRaises(md.MarketDataError):
+            scores.assessment_context({**self.snap, 'score_warmup': []}, None)
+        self.rows[0]['net_score'] += 1
+        with self.assertRaises(md.MarketDataError):
+            scores.assessment_context(self.snap, None)
         self.market.assert_not_called()
 
     def test_invalid_selection_and_browser_supplied_scores_never_reach_ai(self):
@@ -165,6 +234,8 @@ class AssessmentScoreTests(unittest.TestCase):
         attempt = self.evaluate(body).json()
         self.assertEqual(attempt['status'], 'completed', attempt)
         self.assertEqual(attempt['score_context']['source'], 'reconstructed')
+        self.assertEqual(attempt['score_context']['history']['alignment']['total'], len(history['candles']))
+        self.assertEqual(len(attempt['score_context']['history']['recent_candles']), 30)
         self.market.side_effect = AssertionError('Do not reconstruct a retry')
         self.assertEqual(self.evaluate(body).json(), attempt)
         self.assertEqual(self.evaluate({**body, 'reconstruction_key': '0'*64}).status_code, 409)

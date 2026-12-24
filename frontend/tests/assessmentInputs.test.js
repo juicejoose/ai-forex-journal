@@ -30,6 +30,31 @@ test('setup inputs use the selected assessment’s score windows and saved RSI m
   assert.doesNotMatch(older, /smoothed|custom range|full setup/)
 })
 
+test('setup score history is context only for reviews with the new evidence', () => {
+  const score_context = { full: {}, custom: {} }
+  const attempt = { score_context, result: { independent_review: {}, overall_assessment: {} } }
+  assert.doesNotMatch(describe(attempt, {}), /30 individual/)
+  score_context.history = { version: 1, earlier_score_blocks: [{}] }
+  const history = assessmentInputs(attempt, {}).find(row => row[0] === 'Score history')
+  assert.match(history[1], /30 individual.*five summaries/)
+  assert.deepEqual(history[2], ['Context', 'Context', 'Context'])
+  score_context.full = null
+  score_context.history.earlier_score_blocks = []
+  assert.doesNotMatch(describe(attempt, {}), /five summaries|full setup/)
+})
+
+test('trade history coverage follows the captured version and excludes pending closes', () => {
+  const data = { trade: {}, version: 'trade_coach_evidence_v8', catalog: { readout: { hold_closes: 37 } } }
+  const review = { result: { independent_review: {}, overall_assessment: {} } }
+  const history = assessmentInputs(review, data).find(row => row[0] === 'Score history')
+  assert.match(history[1], /30 individual H4 scores/)
+  assert.match(history[1], /streaks/)
+  assert.deepEqual(history[2], ['Context', 'Context', 'Context'])
+  assert.match(describe(review, { ...data, version: 'trade_coach_evidence_v7' }), /six recent closes/)
+  data.catalog.readout.hold_closes = 0
+  assert.doesNotMatch(describe(review, data), /Score history|recent closes/)
+})
+
 const snapshot = { catalog: {
   facts: [{ id: 'F1', text: 'Momentum is falling.' }],
   conditions: [{ id: 'I1', kind: 'invalidation', text: 'A later close below support would challenge this premise.' }],

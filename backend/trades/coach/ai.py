@@ -12,7 +12,7 @@ from trades.coach.zone_context import coach_zone_context
 from trades.coach.readout import build_readout, current_zone_events
 from trades.coach.premise import PremiseCheck, validate_premise
 
-PROMPT_VERSION='trade_coach_v12_forming'
+PROMPT_VERSION='trade_coach_v13_trade_history'
 
 
 class CoachAssessment(StrictModel):
@@ -36,9 +36,22 @@ Use only the frozen evidence below. Python owns all values, factors, comparisons
 conditions. Return only the required JSON. Never alter four-factor scores or invent evidence.
 Current supporting/conflicting facts concern the latest completed candle and any zone rule
 match on that candle. Earlier events and the trade-wide average are context, not ongoing
-confirmation. The recent list covers up to six completed candles during the trade; no unseen
-candles may be inferred. Equal-weight averages may hide recent changes. A long is supported
+confirmation. A long is supported
 by bullish factors; a short by bearish ones. Include every required fact in its matching list.
+Use the trade's progression in the summary and overall assessment when material.
+Facts with scope recent give up to 30 individual H4 scores oldest first, closing after entry
+and by the cutoff. Only the last six include detailed indicator evidence. Compare the
+per-factor outcomes and point weights with entry. Each factor_history.change_count counts
+changes in outcome or weight since entry, including a return to the entry state.
+readout.hold_alignment covers every in-trade close. Counts and latest_run/previous_run are
+relative to the trade side. The market net keeps its sign for shorts. Compare persistence
+with the full average to distinguish a recent shift from sustained agreement or opposition.
+readout.earlier_score_blocks summarizes all closes before the individual rows, oldest first.
+Compare block averages and counts cautiously, especially small or uneven samples. Never infer
+unseen paths from endpoints, missing values as zero, or extra confirmation from overlapping
+windows. All history is context only. It cannot override latest alignment or add points.
+Use the full_trade fact ID when citing full-hold counts, runs or earlier blocks. Cite
+individual recent facts selectively. Never list all recent facts just because they exist.
 change_facts describe Python's entry-versus-latest comparisons, not a continuous trend.
 The readout supplies Python's strategy alignment from the weighted latest H4 score, the
 independent price-action label from the supplied zones, and each factor's most recent change.
@@ -146,7 +159,18 @@ def build_catalog(snapshot):
     def show(value): return f'{value:+.2f}' if value is not None else 'unavailable'
     add(f"Entry's latest completed H4: {before['direction']}; net {show(before['net_score'])}. Retrospective reconstruction.",required=True,scope='entry',result=before)
     add(f"Latest completed H4: {latest['direction']}; net {show(latest['net_score'])}; closed {snapshot['data_through']}.",required=True,scope='latest',result=latest)
-    add(f"Trade-to-date average: {full['direction']}; net {show(full['net_score'])} across {full['candle_count']} completed closes during the hold.",required=True,scope='full_trade',result=full)
+    # The complete ID list stays in the frozen trade score, outside the model's bounded history.
+    summary = {key: value for key, value in full.items() if key != 'candle_ids'}
+    description = (f"Trade-to-date average: {full['direction']}; net {show(full['net_score'])} "
+                   f"across {full['candle_count']} completed closes during the hold.")
+    history = readout['hold_alignment']
+    if history:
+        counts = history['counts']
+        run = history['latest_run']
+        description += (f" {counts['supportive']} supportive, {counts['opposing']} opposing, "
+                        f"{counts['balanced']} balanced, {counts['unavailable']} unavailable. "
+                        f"Latest run: {run['count']} {run['status']}.")
+    add(description, required=True, scope='full_trade', result=summary)
     for factor in snapshot['latest']['factors']:
         add(f"Latest H4 · {factor['name']}: {factor['reason']}",role(factor['outcome']),True,scope='current_factor',result=factor)
     delta=snapshot['directional_net_change']
@@ -165,7 +189,7 @@ def build_catalog(snapshot):
     else:
         add("No new H4 close since entry. The latest factor readings are the entry baseline.",'change',True)
     for row in snapshot['recent_candles']:
-        add(f"Recent in-trade H4 close {row['close_time']}: {row['direction']}, net {show(row['net_score'] if row['direction']!='insufficient_data' else None)}.",scope='recent',result=row)
+        add(f"Recent in-trade H4 close {row['close_time']}: {row['direction']}, net {show(row['net_score'])}.",scope='recent',result=row)
     ref=snapshot['reference_price'];price=snapshot['unrealized']
     add(f"Reference {ref['value']:.5f} at {ref['time']} ({ref['basis']}); midpoint price result {price['pips']} pips. This is not a broker exit quote and excludes spread and fees.",required=True,reference=ref,unrealized=price)
     levels=snapshot['initial_levels']

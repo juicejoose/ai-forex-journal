@@ -1,3 +1,4 @@
+import { addHistoryWindows, matches, scoreHistory, windowOf } from './reviewScoreHistory.js'
 import { chartTime } from './marketChartData.js'
 
 // A candle occupies [index - 0.5, index + 0.5]. Never interpolate over a market closure.
@@ -12,13 +13,17 @@ export function entryPosition(candles, entered) {
   return null
 }
 
-function matches(row, price) {
-  return price && chartTime(row?.open_time) === chartTime(price.open_time) &&
-    chartTime(row?.close_time) === chartTime(price.close_time)
-}
-
-function windowOf(rows) {
-  return { start: rows[0].open_time, end: rows.at(-1).close_time, candle_count: rows.length, complete: true }
+// Old reviews retain the six-close window they actually supplied. Never extend them from chart data.
+export function coachScoreHistory(snapshot) {
+  if (snapshot.version !== 'trade_coach_evidence_v8') return null
+  const { full_trade: full, recent_candles: recent } = snapshot
+  const readout = snapshot.catalog?.readout
+  const rows = full?.candles
+  const blocks = readout?.earlier_score_blocks
+  const entered = chartTime(snapshot.trade?.entry_at)
+  if (!rows?.length || rows.length !== readout?.hold_closes || rows.length !== full.summary?.candle_count ||
+      entered === null || chartTime(rows[0]?.close_time) <= entered) return null
+  return scoreHistory(snapshot, rows, recent, blocks)
 }
 
 export function addTradeWindows(snapshot, closed, add, missing) {
@@ -57,7 +62,14 @@ export function addTradeWindows(snapshot, closed, add, missing) {
   }
 
   // The prompt contains individual recent scores, not another average.
-  if (Array.isArray(recent) && recent.length) {
+  if (snapshot.version === 'trade_coach_evidence_v8') {
+    const history = coachScoreHistory(snapshot)
+    if (history && count === held.length && full.candles.every((row, i) => matches(row, held[i]))) {
+      addHistoryWindows(history, held, add)
+    } else {
+      missing.push('Score history')
+    }
+  } else if (Array.isArray(recent) && recent.length) {
     const tail = held.slice(-recent.length)
     if (recent.length <= 6 && recent.every((row, i) => matches(row, tail[i]))) {
       add('recent', 'Recent closes', windowOf(recent),

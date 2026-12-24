@@ -2,6 +2,7 @@ import { addTradeWindows, entryPosition } from './tradeCoachTimeline.js'
 import { formingEvidence } from './assessmentInputs.js'
 import { chartTime, validCandle } from './marketChartData.js'
 import { savedMarketContext } from './reviewMarketContext.js'
+import { addHistoryWindows, scoreHistory } from './reviewScoreHistory.js'
 import { zonePriceBand } from './ZoneBands.js'
 
 const h4 = 4 * 3600
@@ -74,8 +75,23 @@ export function assessmentTimeline(review, snapshot) {
     windows.push({ id, label, first, last, detail, context, band: zone && zonePriceBand(zone) })
   }
 
+  let setupHistory = null
   if (trade) addTradeWindows(snapshot, closed, add, missing)
-  else addSetupWindows(snapshot, scores, add)
+  else {
+    addSetupWindows(snapshot, scores, add)
+    const history = scores?.history
+    if (history?.version === 1) {
+      const scope = scores.full ?? scores.session
+      const n = history.alignment?.total
+      const rows = closed.slice(-n)
+      if (Number.isInteger(n) && n > 0 && n === rows.length && n === scope?.candle_count &&
+          chartTime(scope.start) === chartTime(rows[0].open_time) && chartTime(scope.end) === through) {
+        setupHistory = scoreHistory(snapshot, rows, history.recent_candles, history.earlier_score_blocks)
+      }
+      if (setupHistory) addHistoryWindows(setupHistory, rows, add)
+      else missing.push('Score history')
+    }
+  }
 
   const count = savedMarketContext(review, snapshot)?.structure.bars
   if (Number.isInteger(count) && count > 0) {
@@ -114,6 +130,6 @@ export function assessmentTimeline(review, snapshot) {
       detail: 'The overall assessment could use this partial candle up to the cutoff. It earned no points and cannot confirm a zone pattern.' +
         (bar.overlaps_entry ? ' Part of it formed before entry.' : '') })
   }
-  return { candles, rows, missing, through, cutoff, entered,
+  return { candles, rows, missing, through, cutoff, entered, setupHistory,
     entryPosition: trade ? entryPosition(candles, entered) : null }
 }
