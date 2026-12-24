@@ -1,71 +1,115 @@
-import { chartStamp, chartTime } from './marketChartData.js'
-import { savedMarketContext } from './reviewMarketContext.js'
+import { chartTime } from './marketChartData.js'
+import { assessmentTimeline } from './assessmentTimeline.js'
+import { displayFact, reviewStamp } from './reviewDetails.js'
+import { EvidenceDisclosure } from './CoachEvidence.jsx'
 
-const stamp = value => chartStamp(chartTime(value))
-const price = value => value.toFixed(5)
-const direction = value => ({ rising: 'Rising', falling: 'Falling', mixed: 'Mixed' }[value] ?? 'Insufficient history')
+function Direction({ value }) {
+  const tone = { rising: 'positive', falling: 'negative', mixed: 'caution' }[value]
+  return <span className="rd-pill" data-tone={tone ?? 'muted'}>
+    {{ rising: 'Rising', falling: 'Falling', mixed: 'Mixed' }[value] ?? 'Insufficient history'}
+  </span>
+}
 
 function Closes({ label, group }) {
-  return <div>
-    <dt>{label} · {direction(group.direction)}</dt>
-    <dd>{group.periods.length ? group.periods.map(p => price(p.close)).join(' → ') : 'No complete period'}</dd>
-    {group.periods.length > 0 && <dd className="coach-context-note">Through {stamp(group.periods.at(-1).end)}</dd>}
-  </div>
+  const rows = group.periods
+  const values = rows.map(item => item.close)
+  const low = Math.min(...values)
+  const range = Math.max(...values) - low
+  const points = rows.length === 3 ? values.map((value, i) => [4 + i * 46, range ? 25 - (value - low) * 20 / range : 15]) : []
+  return <section className="rd-metric">
+    <h5>{label} <Direction value={group.direction} /></h5>
+    {rows.length === 3 && <svg className="rd-spark" aria-hidden="true" viewBox="0 0 100 30">
+      <path d="M4 25 H96 M4 5 H96" stroke="var(--border)" strokeWidth="0.7" />
+      <polyline points={points.map(p => p.join(',')).join(' ')} stroke="currentColor" fill="none" strokeWidth="1.6" />
+      {points.map(([x, y]) => <circle key={x} cx={x} cy={y} r="2.4" fill="currentColor" />)}
+    </svg>}
+    <div className="rd-prices">{values.length ? values.map(price => price.toFixed(5)).join(' → ') : 'No complete period'}</div>
+    {rows.length > 0 && <small>Through {reviewStamp(rows.at(-1).end)}</small>}
+  </section>
 }
 
-function TechnicalContext({ context }) {
+function Volatility({ data }) {
+  const { atr_pips: atr, prior_mean_pips: mean, ratio } = data ?? {}
+  const scale = Math.max(atr ?? 0, mean ?? 0)
+  return <section className="rd-metric">
+    <h5>H4 volatility {Number.isFinite(ratio) && <span className="rd-pill">{ratio.toFixed(2)}× prior mean</span>}</h5>
+    {[['ATR14', atr], ['Prior 20 ATRs', mean]].map(([label, value]) => <div className="rd-bar" key={label}>
+      <span>{label}</span>
+      <b>{Number.isFinite(value) ? value.toFixed(1) + ' pips' : 'Insufficient history'}</b>
+      {Number.isFinite(value) && <span aria-hidden="true"><span style={{ width: (scale > 0 ? value / scale * 100 : 0) + '%' }} /></span>}
+    </div>)}
+  </section>
+}
+
+export function TechnicalContext({ context, review, snapshot, onOpen }) {
   const { structure, volatility, daily, weekly, through, marketRead } = context
-  const swing = pair => pair.length === 2 ? pair.map(item => price(item.price)).join(' → ') : 'Awaiting a pair'
-  return <details className="coach-challenge">
-    <summary>Structure, volatility &amp; timeframes</summary>
-    <p>{marketRead}</p>
-    <dl className="coach-market-readings">
-      <div>
-        <dt>H4 swings · {direction(structure.direction)}</dt>
-        <dd>Highs · {swing(structure.highs)}</dd>
-        <dd>Lows · {swing(structure.lows)}</dd>
-      </div>
-      <div>
-        <dt>H4 volatility · ATR14</dt>
-        {volatility ? <>
-          <dd>{volatility.atr_pips.toFixed(1)} pips{Number.isFinite(volatility.ratio) && ' · ' + volatility.ratio.toFixed(2) + '× prior mean'}</dd>
-          <dd>Prior 20 ATRs · {Number.isFinite(volatility.prior_mean_pips) ? volatility.prior_mean_pips.toFixed(1) + ' pips' : 'Insufficient history'}</dd>
-        </> : <dd>Insufficient history</dd>}
-      </div>
+  const canShow = review.status === 'completed' && assessmentTimeline(review, snapshot)?.rows.some(row => row.id === 'structure')
+  const pairs = [['Highs', structure.highs], ['Lows', structure.lows]]
+  return <>
+    <div className="rd-insight"><h5>Independent market perspective</h5><p>{marketRead}</p></div>
+    <div className="rd-grid">
+      <section className="rd-metric">
+        <h5>H4 swings <Direction value={structure.direction} /></h5>
+        {pairs.map(([label, pair]) => <div className="rd-swing" key={label}>
+          <span>{label}</span><b>{pair.length === 2 ? pair.map(i => i.price.toFixed(5)).join(' → ') : 'Awaiting a pair'}</b>
+        </div>)}
+        {canShow && <button type="button" onClick={() => onOpen('timeline', 'structure')}>View H4 window <span aria-hidden="true">→</span></button>}
+      </section>
+      <Volatility data={volatility} />
       <Closes label="Daily closes" group={daily} />
       <Closes label="Weekly closes" group={weekly} />
-    </dl>
-    <p className="coach-context-note">Through {stamp(through)} · Each swing needs two closed candles on each side
+    </div>
+    <p className="rd-help">Through {reviewStamp(through)} · Each swing needs two closed candles on each side
       within the last {structure.bars} H4 candles. Daily and weekly direction use three consecutive complete closes.</p>
-  </details>
+    {pairs.some(([, pair]) => pair.length) && <EvidenceDisclosure summary="Swing confirmation times">
+      <ul className="rd-lines">{pairs.flatMap(([label, pair]) => pair.map(item =>
+        <li key={label + item.candle_close}><b>{label === 'Highs' ? 'High' : 'Low'} · {item.price.toFixed(5)}</b>
+          <small>Closed {reviewStamp(item.candle_close)} · Confirmed {reviewStamp(item.confirmed_at)}</small></li>))}</ul>
+    </EvidenceDisclosure>}
+  </>
 }
 
-function NewsContext({ news, newsRead, entryAt }) {
+export function NewsContext({ news, newsRead, entryAt }) {
   const reports = news?.reports ?? []
   const gaps = Object.entries(news?.coverage ?? {}).filter(([, status]) => status !== 'current').map(([name]) => name)
-  return <details className="coach-challenge">
-    <summary>Official releases <span>· {reports.length || 'No saved figures'}</span></summary>
-    {newsRead && <p>{newsRead.explanation}</p>}
-    {!reports.length && <p>No verified figures were available at this cutoff. Scheduled events are shown separately.</p>}
-    {reports.map(report => <div key={report.id} className="coach-report">
-      <a href={report.url} target="_blank" rel="noopener noreferrer">{report.currency} · {report.title} ↗</a>
-      {newsRead?.fact_ids.includes(report.id) && <b> · Cited by AI</b>}
-      <p>{report.result}</p>
-      {report.at ? <small>Published {stamp(report.at)}{entryAt && chartTime(report.at) > chartTime(entryAt) && ' · After entry'}</small>
-        : <small>BLS data series · May include revisions. Original release time unavailable.</small>}
-      <small>Recorded {stamp(report.observed_at)}</small>
-    </div>)}
-    {news && <p className="coach-context-note">Latest available figures per source over {news.days} days.
-      Source links can show later revisions.
+  return <>
+    {newsRead && <div className="rd-insight"><h5>AI interpretation</h5><p>{newsRead.explanation}</p></div>}
+    {!reports.length && <p className="rd-empty">No verified figures were available at this cutoff. Scheduled events are shown separately.</p>}
+    {reports.length > 0 && <div className="rd-grid">{reports.map(report =>
+      <section key={report.id} className="rd-metric rd-release">
+        <h5>{report.currency}
+          {newsRead?.fact_ids.includes(report.id) && <span className="rd-pill">Cited by AI</span>}
+        </h5>
+        <a href={report.url} target="_blank" rel="noopener noreferrer">{report.title} ↗</a>
+        <p>{report.result}</p>
+        {report.at ? <small>Published {reviewStamp(report.at)}{entryAt && chartTime(report.at) > chartTime(entryAt) && ' · After entry'}</small>
+          : <small>BLS data series · May include revisions. Original release time unavailable.</small>}
+        <small>Recorded {reviewStamp(report.observed_at)}</small>
+      </section>)}</div>}
+    {news && <p className="rd-help">Latest available figures per source over {news.days} days. Source links can show later revisions.
       {gaps.length > 0 && ' Limited coverage for ' + gaps.join(', ') + '.'}</p>}
-  </details>
+  </>
 }
 
-export default function ReviewMarketContext({ review, snapshot }) {
-  const context = savedMarketContext(review, snapshot)
-  if (!context) return null
+function Observation({ item, label, tone }) {
+  return <section className="rd-panel" data-tone={tone}>
+    <h5>{label}</h5>
+    <p>{item.explanation}</p>
+    <EvidenceDisclosure summary={'Cited facts (' + item.cited.length + ')'}>
+      <ul className="rd-lines">{item.cited.map(fact => <li key={fact.id}><span className="rd-id">{fact.id}</span> {displayFact(fact.text)}</li>)}</ul>
+    </EvidenceDisclosure>
+  </section>
+}
+
+export function Counterargument({ evidence }) {
+  const { counterargument, blindSpots, check } = evidence
   return <>
-    <TechnicalContext context={context} />
-    <NewsContext news={context.news} newsRead={context.newsRead} entryAt={snapshot.trade?.entry_at} />
+    <Observation label="Counterargument" item={counterargument} tone="market" />
+    <div className="rd-grid">{blindSpots.map((item, i) => <Observation key={i} item={item} tone="caution"
+      label={blindSpots.length === 1 ? 'Blind spot' : 'Blind spot ' + (i + 1)} />)}</div>
+    {check && <div className="rd-insight">
+      <h5>{check.kind === 'invalidation' ? 'Possible invalidation' : 'What to monitor'}</h5>
+      <p>{check.text}</p>
+    </div>}
   </>
 }

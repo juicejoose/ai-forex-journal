@@ -1,0 +1,58 @@
+import { useState } from 'react'
+import { assessmentInputs } from './assessmentInputs.js'
+import { guideRows, reviewRecord, reviewStamp } from './reviewDetails.js'
+
+export function AssessmentGuide({ review, snapshot }) {
+  const [selected, setSelected] = useState(null)
+  const primary = snapshot.trade ? 'Trade' : 'Setup'
+  const columns = [[primary, primary + ' assessment']]
+  if (review.result.independent_review) columns.push(['Market', 'Independent perspective'])
+  if (review.result.overall_assessment) columns.push(['Overall', 'Overall AI assessment'])
+  const visible = selected === null ? columns : [columns[selected]]
+  const rows = guideRows(assessmentInputs(review, snapshot), selected)
+  return <div className="coach-guide">
+    {columns.length > 1 && <div className="rd-filter" role="group" aria-label="Filter by assessment">
+      <button type="button" aria-pressed={selected === null} onClick={() => setSelected(null)}>Compare all</button>
+      {columns.map(([short, full], i) => <button type="button" key={short} aria-pressed={selected === i}
+        onClick={() => setSelected(i)}>{full}</button>)}
+    </div>}
+    <p className="rd-help">Signals can support or challenge your direction. Context qualifies the interpretation. Timing marks scheduled events.
+      {selected === null && columns.length > 1 && ' A dash means the input is excluded.'}</p>
+    <table className="coach-inputs">
+      <caption>{selected === null ? 'Inputs by assessment type' : columns[selected][1] + ' inputs'} · {rows.length}</caption>
+      <thead><tr><th scope="col">Input</th>{visible.map(([short, full]) =>
+        <th key={short} scope="col" aria-label={full}><span>{full}</span><span>{short}</span></th>
+      )}</tr></thead>
+      {rows.map(([topic, description, roles]) =>
+        <tbody key={topic}>
+          <tr>
+            <th scope="row">{topic}</th>
+            {roles.map((role, i) => <td key={visible[i][0]} data-role={role}><span>{role}</span></td>)}
+          </tr>
+          <tr><td colSpan={roles.length + 1}>{description}</td></tr>
+        </tbody>
+      )}
+    </table>
+    {columns.length === 3 && <p className="rd-help">The overall verdict weighs both analyses without adding strategy points.</p>}
+  </div>
+}
+
+export function AssessmentRecord({ review, snapshot }) {
+  const { timing, versions } = reviewRecord(review, snapshot)
+  const complete = review.status === 'completed'
+  return <>
+    <div className="rd-record">
+      <h5>{snapshot.trade ? 'Trade review' : 'Setup assessment'}</h5>
+      <span className="rd-pill" data-tone={complete ? 'positive' : 'caution'}>{review.status}</span>
+    </div>
+    <dl className="rd-stats rd-times">{timing.map(([label, time]) => <div key={label}>
+      <dt>{label}</dt><dd>{reviewStamp(time)}</dd>
+    </div>)}</dl>
+    <section className="rd-panel" data-tone="market">
+      <h5>Model and strategy</h5>
+      <dl className="rd-versions">{versions.map(([label, value]) =>
+        <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    </section>
+    <p className="rd-help">Times are in New York. {complete && 'The AI used evidence saved at the cutoff. Its interpretation leaves the strategy scores unchanged.'}</p>
+  </>
+}

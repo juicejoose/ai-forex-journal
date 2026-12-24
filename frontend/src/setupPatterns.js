@@ -1,5 +1,8 @@
 import { chartTime } from './marketChartData.js'
 
+export const patternNames = { rejection: 'Rejections', breakout: 'Breakouts', retest_held: 'Held retests',
+  retest_invalidated: 'Invalidated retests' }
+
 export const retestLabels = {
   pending: 'Awaiting retest', held: 'Retest held · rule met', invalidated: 'Retest attempt invalidated',
   expired: 'Window ended without hold', insufficient_data: 'Interrupted by missing data',

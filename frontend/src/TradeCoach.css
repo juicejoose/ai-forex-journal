@@ -12,7 +12,27 @@
 .coach-card-body:has(.coach-overall) .coach-signals > div { padding-block: .08rem; }
 .coach-card-body:has(.coach-overall) .coach-coverage { margin-block: .05rem; }
 .trade-page .coach-stale { color: #996000; font-size: .65rem; }
-.coach-dialog { box-sizing: border-box; width: min(58rem,calc(100% - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.2rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 12px; text-align: left; }
+.coach-dialog {
+  --inset: 1.25rem;
+  box-sizing: border-box;
+  width: min(72rem, calc(100vw - 2rem));
+  max-width: calc(100vw - 1rem);
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: .81rem;
+  line-height: 1.55;
+  text-align: left;
+}
+.coach-dialog[open] { display: flex; flex-direction: column; }
+.coach-dialog:has(.review-reader) { height: min(51rem, calc(100dvh - 3rem)); }
+.coach-dialog > header { flex: none; padding: .75rem var(--inset); border-bottom: 1px solid var(--border); }
+.coach-dialog > header > div { flex: 1; min-width: 0; font-size: .71rem; line-height: 1.4; }
 .coach-dialog::backdrop { background: rgb(0 0 0 / 60%); }
 .trade-score-cards .coach-dialog p,.trade-score-cards .coach-dialog li { font-size: .8rem; line-height: 1.55; }
 .trade-score-cards .coach-dialog h4 { font-size: .85rem; margin: .8rem 0 .3rem; }
@@ -25,21 +45,13 @@
 .coach-disclosure { margin-block: .35rem; }
 .coach-disclosure summary { cursor: pointer; overflow-wrap: anywhere; padding-block: .3rem; }
 .coach-disclosure .coach-disclosure { padding-left: .6rem; border-left: 1px solid var(--border); }
-.coach-dialog .coach-frequencies table { min-width: 0; table-layout: fixed; font-variant-numeric: tabular-nums; }
-.coach-frequencies td strong { color: var(--text-h); margin-right: .45rem; }
-@media(max-width:600px) {
-  .coach-dialog .coach-frequencies :is(td,th) { padding: .4rem .25rem; }
-  .coach-frequencies td span { display: block; }
-}
 .coach-field-list { list-style: none; margin: .35rem 0; padding: 0; }
 .trade-page .coach-dialog .coach-checkbox { flex-direction: row; align-items: center; min-height: 44px; gap: .6rem; }
 .trade-page .coach-dialog .coach-checkbox input { width: 18px; height: 18px; min-height: 18px; padding: 0; flex-shrink: 0; }
 .coach-zone { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; padding: .7rem; border: 1px solid var(--border); border-radius: 8px; margin: .5rem 0; }
 .coach-zone button { align-self: end; }
-.coach-evidence-list { padding-left: 1.2rem; }
-.coach-evidence-list > li { border-bottom: 1px solid var(--border); padding: .2rem 0; }
 @media(prefers-color-scheme:dark) { .trade-page .coach-stale { color: #f5c45e; } }
-@media(max-width:600px) { .coach-dialog { padding: .85rem; } .coach-zone { grid-template-columns: minmax(0,1fr); } }
+@media(max-width:600px) { .coach-zone { grid-template-columns: minmax(0,1fr); } }
 
 .coach-signals { margin: 0; color: var(--text-h); }
 .coach-signals > div { display: flex; justify-content: space-between; gap: .55rem; padding: .16rem 0; }
@@ -51,13 +63,6 @@
 .trade-page .coach-card-meta button { padding: .15rem; background: none; border: none; text-decoration: underline; text-underline-offset: .2em; }
 .trade-page .coach-refresh-row { padding-top: .4rem; border-top: 1px solid var(--border); line-height: 1.35; }
 
-.trade-review-dialog {
-  --inset: 1.25rem;
-  width: min(45rem, calc(100% - 2rem));
-  padding: 0 var(--inset) var(--inset);
-  scroll-padding-top: 5.5rem;
-  overscroll-behavior: contain;
-}
 .trade-review-dialog > header {
   display: flex;
   align-items: center;
@@ -65,84 +70,33 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  margin: 0 calc(-1 * var(--inset)) .85rem;
-  padding: .75rem var(--inset);
   background: var(--bg);
-  border-bottom: 1px solid var(--border);
-  line-height: 1.4;
 }
-.trade-review-dialog > header > div { flex: 1; min-width: 0; font-size: .71rem; }
+.trade-review-dialog > :is(p, .trade-form) { padding-inline: var(--inset); }
 .trade-review-dialog > header h3 { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; margin: 0 0 .15rem; }
 .trade-review-dialog > header span { display: block; }
 .trade-review-dialog > header span::first-letter { text-transform: uppercase; }
 .trade-review-dialog > header button { padding: .35rem .6rem; }
-.trade-review-dialog .trade-form { border-bottom: 1px solid var(--border); padding-bottom: 1rem; margin-bottom: 1rem; }
+.trade-review-dialog .trade-form { overflow: auto; padding-block: .5rem 1rem; min-height: 12rem; }
 .trade-review-dialog .trade-form button[type=submit] { margin-top: .65rem; }
 .trade-coach-card .trade-review-dialog .coach-stale { font-size: .75rem; margin: .4rem 0; }
-.trade-review-dialog .coach-takeaway h4, .trade-review-dialog .coach-history h4 { font-weight: 600; margin: 0; }
-.trade-review-dialog .coach-takeaway p { font-size: .87rem; line-height: 1.6; color: var(--text-h); white-space: pre-line; }
-.coach-concern { padding: .6rem .85rem; margin: .8rem 0; background: color-mix(in srgb, #e7a53d 9%, var(--bg)); border-left: 3px solid #d99a35; border-radius: 0 7px 7px 0; }
-.coach-takeaway .coach-concern p { font-size: .81rem; margin: .1rem 0 0; }
-.trade-review-dialog .coach-signals { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap: .5rem 1rem; margin-top: .7rem; }
-.trade-review-dialog .coach-signals > div { display: block; }
-.trade-review-dialog .coach-signals dt { font-size: .73rem; }
-.trade-review-dialog .coach-signals dd { text-align: left; font-size: .84rem; line-height: 1.4; }
-.trade-review-dialog .coach-coverage { font-size: .78rem; }
-.independent-review {
-  margin-block: .8rem;
-  padding: .65rem .85rem .35rem;
-  background: color-mix(in srgb, var(--accent) 5%, var(--bg));
-  border-left: 3px solid var(--accent);
-  border-radius: 0 7px 7px 0;
-  overflow-wrap: anywhere;
-  color: var(--text-h);
-}
-.coach-dialog .independent-review h4 { font-size: .82rem; margin: 0; font-weight: 600; }
-.independent-review > .coach-observation h4 { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .1rem .6rem; }
-.independent-review h4 small { font-size: .7rem; color: var(--text); font-weight: 400; }
-.coach-dialog .independent-review p { margin: .15rem 0; font-size: .81rem; line-height: 1.55; color: var(--text-h); }
-.independent-review summary { cursor: pointer; font-size: .75rem; padding-block: .3rem; color: var(--text); }
-.independent-review ul { padding-left: 1.1rem; margin: .1rem 0 .45rem; }
-.independent-review li { line-height: 1.55; font-size: .79rem; font-variant-numeric: tabular-nums; }
-.coach-challenge { border-top: 1px solid var(--border); margin-top: .2rem; }
-.coach-challenge > summary { color: var(--text-h); font-weight: 500; font-size: .81rem; padding-block: .5rem .25rem; }
-.coach-challenge > div { margin: .6rem 0 .3rem; }
-.coach-next-check { padding-top: .65rem; border-top: 1px solid var(--border); }
-.coach-challenge > summary > span { font-size: .73rem; font-weight: 400; color: var(--text); }
-.coach-market-readings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); margin: .6rem 0; gap: .5rem; }
-.coach-market-readings > div, .coach-report { background: var(--bg); border-radius: .4rem; border: 1px solid var(--border); padding: .55rem .65rem; }
-.coach-market-readings dt, .coach-report a { color: var(--text-h); font-size: .78rem; font-weight: 600; }
-.coach-market-readings dd { font-size: .78rem; line-height: 1.55; font-variant-numeric: tabular-nums; margin: 0; }
-.coach-dialog .coach-challenge .coach-context-note, .coach-report small { display: block; font-size: .72rem; color: var(--text); line-height: 1.5; }
-.coach-report a { text-decoration: underline; text-underline-offset: .15rem; }
-.coach-report a:focus-visible { outline: 2px solid var(--accent); }
-.coach-report b { font-weight: 600; color: var(--text); font-size: .7rem; }
-.coach-review-details { margin-top: .85rem; }
+.trade-review-dialog .coach-history h4 { font-weight: 600; margin: 0; }
 .coach-review-details > details { margin: 0; border-top: 1px solid var(--border); }
 .coach-review-details > details > summary { padding: .65rem 0; font-weight: 500; color: var(--text-h); font-size: .81rem; }
 .coach-review-details > details[open] { padding-bottom: .75rem; }
 .coach-review-details > details > summary::marker { color: var(--text); font-size: .7rem; }
-.coach-review-details details .coach-record-note { margin: .35rem 0; font-size: .74rem; color: var(--text); }
+.coach-review-details .coach-record-note { margin: .35rem 0; font-size: .74rem; color: var(--text); }
 .coach-overall { color: var(--text-h); line-height: 1.5; overflow-wrap: anywhere; }
 .coach-overall-top, .coach-verdict-line { display: flex; align-items: center; flex-wrap: wrap; gap: .28rem .55rem; }
 .coach-overall-top { justify-content: space-between; }
 .coach-overall.is-compact .coach-verdict-line { gap: .3rem; font-size: .73rem; }
-.coach-dialog .coach-overall { margin-block: .5rem .95rem; padding-bottom: .5rem; border-bottom: 1px solid var(--border); }
-.coach-dialog .coach-verdict-line h4 { font-size: .9rem; margin: 0; font-weight: 600; }
-.coach-dialog .coach-verdict-line .se-verdict { font-size: .73rem; padding: .12rem .4rem; }
 .coach-verdict { font-size: .78rem; line-height: 1.4; font-weight: 650; padding: .14rem .48rem; border-radius: 5px;
   background: color-mix(in srgb, currentColor 9%, var(--bg)); color: var(--text); }
 .is-compact .coach-verdict { font-size: .72rem; }
 .coach-verdict.is-supported { color: #12704c; }
 .coach-verdict.is-contradicted { color: #b91c1c; }
 .coach-verdict.is-mixed { color: #805308; }
-.coach-dialog .coach-overall p { font-size: .88rem; margin: .45rem 0 .25rem; line-height: 1.6; }
-.coach-overall summary { cursor: pointer; font-size: .76rem; font-weight: 500; padding-block: .35rem; color: var(--text); }
-.coach-overall ul { font-size: .78rem; padding-left: 1.1rem; margin: .2rem 0 .5rem; }
 .coach-overall-missing { color: var(--text); font-size: .75rem; }
-.coach-forming { margin: .4rem 0 .2rem; border-left: 3px solid #ca8c26; padding: .1rem .65rem .2rem; background: color-mix(in srgb, #ca8c26 7%, var(--bg)); border-radius: 4px; }
-.coach-forming summary { color: var(--text-h); font-weight: 600; }
-.coach-forming summary span, .coach-forming small { color: var(--text); font-size: .72rem; font-weight: 400; }
 .coach-forming-alert { display: block; border-left: 2px solid #ca8c26; padding-left: .4rem; font-size: .7rem; font-weight: 600; }
 .coach-guide { container: guide / inline-size; }
 .coach-inputs { border-collapse: collapse; table-layout: fixed; width: 100%; margin: .7rem 0; line-height: 1.4; }
@@ -170,26 +124,100 @@
   .coach-inputs thead th span + span { display: inline; }
 }
 .coach-review-details ul { margin-block: .3rem; padding-left: 1.15rem; }
-.coach-review-details .coach-field-list, .coach-review-details .coach-factor-list, .coach-premise > ul { list-style: none; margin: 0; padding: 0; }
-.coach-review-details .coach-evidence-list > li:last-child { border: 0; }
-.coach-premise > ul > li, .coach-factor-list > li { padding: .55rem 0; }
-.coach-premise > ul > li + li, .coach-factor-list > li + li { border-top: 1px solid var(--border); }
-.coach-check-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .7rem; font-size: .73rem; }
-.coach-check-heading b:not([class]), .coach-factor-list b { color: var(--text-h); }
-.coach-premise blockquote { margin: .35rem 0; padding-left: .65rem; border-left: 2px solid var(--accent); color: var(--text-h); white-space: pre-wrap; }
-.coach-factor-list li { display: grid; grid-template-columns: 1fr 1.4fr; column-gap: .6rem; }
-.coach-factor-list small { grid-column: 2; }
-.coach-review-details .coach-factor-list small { font-size: .7rem; }
-.coach-history { border-top: 1px solid var(--border); padding-top: 1rem; }
+.coach-review-details .coach-field-list { margin: 0; padding: 0; }
+.coach-history { border-top: 1px solid var(--border); padding: .65rem var(--inset); flex: none; }
 .coach-history select { flex: 1; min-width: 0; max-width: 100%; min-height: 44px; padding: .35rem; background: var(--bg); color: var(--text-h); border: 1px solid var(--border); border-radius: 7px; }
 .coach-history .trade-row + .trade-row { margin-top: .5rem; }
 @media(max-width:600px) {
-  .trade-review-dialog { --inset: .85rem; width: calc(100% - 1rem); max-height: calc(100dvh - 1rem); scroll-padding-top: 8rem; }
   .trade-review-dialog > header { flex-wrap: wrap; justify-content: flex-end; padding-block: .55rem; }
   .trade-review-dialog > header > div { flex-basis: 100%; }
-  .coach-factor-list li { display: block; }
   .coach-history select { order: 1; flex-basis: 100%; }
 }
 @media(max-width:360px) {
   .trade-coach-card .coach-excerpt { -webkit-line-clamp: 2; }
+}
+
+/* Keep the section list and the reading area independently scrollable. */
+.review-reader {
+  display: grid;
+  contain: size;
+  grid-template-columns: minmax(0, 1fr) clamp(15rem, 24vw, 17.5rem);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-height: 13rem;
+  border-top: 1px solid var(--border);
+}
+header + .review-reader, .se-row + .review-reader { border-top: 0; }
+.review-tabs, .review-content { min-width: 0; overflow: auto; }
+.review-tabs {
+  grid-area: 1 / 2;
+  container: review-menu / size;
+  border-left: 1px solid var(--border);
+  background: var(--social-bg);
+  padding: .5rem .6rem .75rem;
+}
+.review-tabs > div + div { margin-top: .45rem; }
+.review-group-name {
+  padding: .3rem .55rem .18rem;
+  color: var(--text);
+  font-size: .62rem;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.coach-dialog .review-tabs button {
+  display: block;
+  width: 100%;
+  min-height: 1.9rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: .38rem .55rem;
+  text-align: left;
+  font-size: .76rem;
+  line-height: 1.35;
+}
+.coach-dialog .review-tabs button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.coach-dialog .review-tabs button[aria-selected=true] {
+  color: var(--text-h);
+  background: var(--accent-bg);
+  box-shadow: inset 3px 0 var(--accent);
+  font-weight: 600;
+}
+@container review-menu (max-height: 37rem) {
+  .review-tabs > div + div { margin-top: .22rem; }
+  .review-group-name { padding-block: .15rem .08rem; }
+  .coach-dialog .review-tabs button { min-height: 1.5rem; padding-block: .2rem; }
+}
+.review-content { grid-area: 1 / 1; padding: var(--inset); color: var(--text-h); overflow-wrap: anywhere; }
+.coach-dialog .review-content:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.coach-dialog .review-content .review-title { font-size: 1.05rem; margin: 0 0 .9rem; line-height: 1.3; }
+.review-picker { display: none; }
+@media (max-width: 760px) {
+  .coach-dialog { --inset: .85rem; width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
+  .coach-dialog:has(.review-reader) { height: calc(100dvh - 1rem); }
+  .review-tabs { display: none; }
+  .review-reader { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .review-content { grid-area: 2 / 1; }
+  .review-picker {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    padding: .4rem var(--inset);
+    border-bottom: 1px solid var(--border);
+    background: var(--social-bg);
+    font-size: .75rem;
+  }
+  .review-picker select {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: .4rem;
+    background: var(--bg);
+    color: var(--text-h);
+    font: inherit;
+    font-size: 16px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+  }
 }

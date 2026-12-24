@@ -1,0 +1,99 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { assessmentTimeline } from '../src/assessmentTimeline.js'
+
+const at = hour => new Date(Date.UTC(2026, 9, 19, 1 + hour)).toISOString()
+const price = { open: 1.124, high: 1.126, low: 1.122, close: 1.125 }
+const bar = hour => ({ open_time: at(hour), close_time: at(hour + 4), ...price })
+const closes = Array.from({ length: 9 }, (_, i) => bar(i * 4))
+const entry = bar(-4)
+const review = { result: { overall_assessment: {} } }
+const snapshot = {
+  trade: { entry_at: at(1), direction: 'long', entry_price: '1.12400' },
+  entry_score: { candle: entry, data_through: at(0), covers_latest_scheduled_close: true },
+  cutoff_at: at(37), data_through: at(36), covers_latest_close: true,
+  latest: closes.at(-1), recent_candles: closes.slice(-6),
+  full_trade: { candles: closes, summary: { candle_count: 9, complete: true }, data_through: at(36) },
+  source_candles: [bar(-8), entry, ...closes, bar(36)],
+  catalog: { facts: [], readout: { hold_closes: 9 } },
+  forming_candle: { ...price, open_time: at(36), as_of: at(37), scheduled_close: at(40),
+    complete: false, last: 1.123, indicators: {}, if_closed_now: {}, zone_reads: [] },
+}
+
+test('the entry reading, trade average, recent six and latest score use distinct saved windows', () => {
+  const model = assessmentTimeline(review, snapshot)
+  assert.deepEqual(model.rows.map(row => [row.id, row.first, row.last, row.context]), [
+    ['entry', 0, 0, false], ['hold', 1, 9, false], ['recent', 4, 9, true],
+    ['latest', 9, 9, false], ['forming', 10, 10, true],
+  ])
+  assert.equal(model.entryPosition, 0.75)
+  assert.match(model.rows[1].detail, /opened before entry/)
+  assert.equal(model.candles.at(-1).close_time, at(37))
+  assert.equal(model.candles.at(-1).close, 1.123)
+  assert.equal(snapshot.source_candles.at(-1).close_time, at(40))
+})
+
+test('entry on a close uses that candle for entry only and one subsequent close counts once', () => {
+  const data = { ...snapshot, trade: { entry_at: at(0) }, data_through: at(4), cutoff_at: at(5),
+    latest: closes[0], recent_candles: [closes[0]], catalog: { readout: { hold_closes: 1 } },
+    full_trade: { candles: [closes[0]], summary: { candle_count: 1, complete: true } } }
+  const model = assessmentTimeline(review, data)
+  assert.equal(model.entryPosition, 0.5)
+  assert.deepEqual(model.rows.map(row => [row.first, row.last]), [[0, 0], [1, 1], [1, 1], [1, 1]])
+  assert.doesNotMatch(model.rows[1].detail, /opened before entry/)
+  assert.equal(model.candles.length, 2)
+})
+
+test('before the first in-trade close there is no new average, recent list or duplicate latest score', () => {
+  const data = { ...snapshot, data_through: at(0), cutoff_at: at(2), recent_candles: [], latest: entry,
+    full_trade: { candles: [], summary: { candle_count: 0, complete: false } },
+    catalog: { readout: { hold_closes: 0 } },
+    forming_candle: { ...snapshot.forming_candle, open_time: at(0), as_of: at(2), scheduled_close: at(4), overlaps_entry: true } }
+  const model = assessmentTimeline(review, data)
+  assert.deepEqual(model.rows.map(row => row.id), ['entry', 'forming'])
+  assert.match(model.rows[1].detail, /before entry/)
+  const legacy = assessmentTimeline({ result: {} }, data)
+  assert.deepEqual(legacy.rows.map(row => row.id), ['entry'])
+  assert.equal(legacy.entryPosition, null)
+})
+
+test('zone-only history can extend the time axis without affecting the scored candles', () => {
+  const zone = { id: 'Z1', label: 'Floor', kind: 'support', provenance: 'trade_edit', patterns: { windows: {} },
+    history: { coverage_start: at(-12), coverage_end: at(36), status: 'partial_history' } }
+  const data = { ...snapshot, earlier_zone_candles: [bar(-12)], catalog: { ...snapshot.catalog,
+    facts: [{ evidence: { zone } }] } }
+  const model = assessmentTimeline(review, data)
+  const history = model.rows.find(row => row.id === 'zone-Z1')
+  assert.equal(history.first, 0)
+  assert.equal(history.last, 11)
+  assert.equal(history.context, true)
+  assert.match(history.detail, /Partial history.*later/)
+  assert.equal(model.rows.find(row => row.id === 'hold').first, 3)
+})
+
+test('trade timeline bands use the coach catalog and stop before the forming candle', () => {
+  const zone = { id: 'Z', label: 'Low', kind: 'support', lower: '1.12000', upper: '1.12100',
+    patterns: { windows: {} }, history: { coverage_start: at(4), coverage_end: at(36) } }
+  const data = { ...snapshot, zones: [{ ...zone, upper: '1.15000' }],
+    catalog: { ...snapshot.catalog, facts: [{ evidence: { zone } }] } }
+  const model = assessmentTimeline(review, data)
+  assert.deepEqual(model.rows.find(row => row.id === 'zone-Z').band,
+    { kind: 'support', label: 'Low', lower: 1.12, upper: 1.121, start: 2, end: 9 })
+  assert.equal(model.rows.at(-1).id, 'forming')
+  assert.ok(model.rows.filter(row => row.id !== 'zone-Z').every(row => !row.band))
+  zone.upper = '1.11000'
+  assert.equal(assessmentTimeline(review, data).rows.find(row => row.id === 'zone-Z').band, null)
+})
+
+test('unmatched timestamps, stale observations and unavailable averages cannot become valid scores', () => {
+  const data = { ...snapshot, recent_candles: [bar(36)], covers_latest_close: false,
+    full_trade: { ...snapshot.full_trade, summary: { candle_count: 9, complete: false } },
+    forming_candle: { ...snapshot.forming_candle, as_of: at(38) } }
+  const model = assessmentTimeline(review, data)
+  assert.deepEqual(model.missing, ['Recent closes'])
+  assert.deepEqual(model.rows.map(row => [row.id, row.context]), [['entry', false], ['hold', true], ['latest', true]])
+  assert.equal(model.candles.at(-1).close_time, at(36))
+  assert.equal(assessmentTimeline(review, { ...snapshot, cutoff_at: at(35) }), null)
+  assert.equal(assessmentTimeline(review, { ...snapshot, trade: { entry_at: at(38) } }), null)
+  assert.equal(assessmentTimeline(review, { ...snapshot, source_candles: [] }), null)
+})

@@ -1,5 +1,11 @@
-import { AssessmentRecord, CapturedEvidence, CoachZoneHistory, EvidenceDisclosure, EvidenceList, IndependentReview, OverallAssessment } from './CoachEvidence.jsx'
-import { setupTime } from './setupEvaluation.js'
+import { useState } from 'react'
+import { EvidenceDisclosure } from './CoachEvidence.jsx'
+import { CapturedEvidence, EvidenceSides, FactGroup, PriceContext } from './ReviewEvidence.jsx'
+import { citedItems, holdDistribution, reviewStamp } from './reviewDetails.js'
+import ReviewZoneEvidence from './ReviewZoneEvidence.jsx'
+import { ReviewAnalysis } from './ReviewOverview.jsx'
+import { tradeReviewWindows } from './reviewScores.js'
+import ReviewReader from './ReviewReader.jsx'
 import { alignmentChange, coachLabels, premiseStatus } from './tradeCoach.js'
 import { scoreDirection, scoreDirectionColor, signedScore } from './tradeScores.js'
 
@@ -29,24 +35,47 @@ export function CoachSignals({ review, labels, alignment, compact = false }) {
   </>
 }
 
-function TradePremise({ checks, evidence, sectionRef }) {
-  return <details className="coach-premise" ref={sectionRef}>
-    <summary>Your trade premise ({checks.length})</summary>
-    <ul>{checks.map(check => <li key={JSON.stringify([check.source,check.excerpt,check.window])}>
-      <div className="coach-check-heading">
-        <b className={tone[check.status]}>{premiseStatus[check.status]}</b>
-        <span>{check.source === 'entry_reason' ? 'Entry reason' : 'Observations'} · {check.window === 'at_entry' ? 'At entry' : 'Since entry'}</span>
-      </div>
+function TradePremise({ checks, evidence }) {
+  const [filter, setFilter] = useState('all')
+  const windows = { at_entry: 'At entry', since_entry: 'Since entry' }
+  const tones = { supported: 'positive', challenged: 'negative', awaiting_confirmation: 'caution' }
+  const list = filter === 'all' ? checks : checks.filter(check => check.window === filter)
+  return <>
+    {Object.keys(windows).every(key => checks.some(check => check.window === key)) &&
+      <div className="rd-filter" role="group" aria-label="Filter premise checks">
+        {Object.entries({ all: 'All checks', ...windows }).map(([key, label]) =>
+          <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}
+      </div>}
+    {list.map(check => <section key={JSON.stringify([check.source, check.excerpt, check.window])}
+      className="rd-panel" data-tone={tones[check.status] ?? 'muted'}>
+      <h5>{premiseStatus[check.status]} <span>{check.source === 'entry_reason' ? 'Entry reason' : 'Observations'} · {windows[check.window]}</span></h5>
       <blockquote>{check.excerpt}</blockquote>
       <p>{check.explanation}</p>
-      {check.evidence_ids.length > 0 && <EvidenceDisclosure summary={`Market evidence (${check.evidence_ids.length})`}>
-        <ul>{check.evidence_ids.map(id => {
-          const fact = evidence.find(item => item.id === id)
-          return <li key={id}>{fact ? <><time dateTime={fact.through}>{setupTime(fact.through)}</time> · {fact.text}</> : 'Evidence unavailable'}</li>
-        })}</ul>
+      {check.evidence_ids.length > 0 && <EvidenceDisclosure summary={'Market evidence (' + check.evidence_ids.length + ')'}>
+        <ul className="rd-lines">{citedItems(check.evidence_ids, evidence).map(fact =>
+          <li key={fact.id}>{fact.through && <small>{reviewStamp(fact.through)}</small>}{fact.text}</li>)}</ul>
       </EvidenceDisclosure>}
-    </li>)}</ul>
-  </details>
+    </section>)}
+  </>
+}
+
+function HoldSummary({ alignment, hold }) {
+  const parts = holdDistribution(hold)
+  return <>
+    <dl className="rd-stats">
+      <div><dt>Completed H4 closes</dt><dd>{hold.total}</dd></div>
+      <div><dt>Average market net</dt>
+        <dd className={hold.average_net > 0 ? 'trade-positive' : hold.average_net < 0 ? 'trade-negative' : undefined}>{alignment.averageNet}</dd>
+      </div>
+      <div><dt>Recent market {hold.recent_nets.length === 1 ? 'net' : 'nets'}</dt><dd>{alignment.recentNets}</dd></div>
+    </dl>
+    {parts.length > 0 ? <section className="rd-distribution" aria-label="H4 closes by trade alignment">
+      <div aria-hidden="true">{parts.map(p =>
+        <span key={p.key} data-tone={p.tone} style={{ width: p.percent + '%' }} />)}</div>
+      {parts.map(p => <span key={p.key} data-tone={p.tone}>{p.label} · {p.count}</span>)}
+    </section> : <p className="rd-help">{alignment.coverage}</p>}
+    <p className="rd-help">{alignment.headline}{alignment.previous && ' · ' + alignment.previous}</p>
+  </>
 }
 
 function FactorValue({ state }) {
@@ -57,76 +86,74 @@ function FactorValue({ state }) {
 }
 
 function FactorChanges({ history }) {
-  return <ul className="coach-factor-list">{history.map(factor =>
-    <li key={factor.factor_id}>
+  return <section className="rd-panel rd-factors" data-tone="market">
+    <h5>Latest change by factor</h5>
+    {history.map(factor => <div className="rd-factor" key={factor.factor_id}>
       <b>{factor.name}</b>
-      <div>{factor.changed_at && <><FactorValue state={factor.previous} /> → </>}<FactorValue state={factor.latest} /></div>
-      <small>{factor.changed_at ? setupTime(factor.changed_at) : 'Unchanged since entry'} · {factor.consecutive_closes} consecutive {factor.consecutive_closes === 1 ? 'close' : 'closes'}</small>
-    </li>
-  )}</ul>
+      <div>{factor.entry && <span>Entry · <FactorValue state={factor.entry} /></span>}
+        <span>Latest · <FactorValue state={factor.latest} /></span>
+      </div>
+      <small>{factor.changed_at && factor.previous
+        ? <>Previous · <FactorValue state={factor.previous} /> · Changed {reviewStamp(factor.changed_at)}</>
+        : 'Unchanged since entry'} · {factor.consecutive_closes} consecutive {factor.consecutive_closes === 1 ? 'close' : 'closes'}</small>
+    </div>)}
+  </section>
 }
 
-function ReviewDetails({ review, labels, alignment, premiseSection }) {
+export default function TradeCoachReview({ review, labels, alignment, initialSection }) {
+  const [zoneId, setZoneId] = useState(null)
   const { snapshot, result, hold_alignment: hold } = review
   const { catalog } = snapshot
   const readout = labels && catalog.readout
   const price = readout?.price_action
   const change = alignmentChange(snapshot)
   const factors = !labels?.atEntry && readout?.factor_history
-  return <div className="coach-review-details">
-    {result?.premise_checks && <TradePremise checks={result.premise_checks} evidence={snapshot.premise_evidence} sectionRef={premiseSection} />}
-    {(alignment || factors?.length > 0 || result?.change_facts?.length > 0 || change) &&
-      <EvidenceDisclosure summary="What changed since entry">
-        {alignment && <dl className="coach-fields">
-          <div><dt>H4 closes ({hold.total})</dt><dd>{alignment.coverage}</dd></div>
-          <div><dt>Average market net</dt><dd>{alignment.averageNet}</dd></div>
-          {alignment.previous && <div><dt>Previous closes</dt><dd>{alignment.previous}</dd></div>}
-          <div><dt>Recent market {hold.recent_nets.length === 1 ? 'net' : 'nets'}</dt><dd>{alignment.recentNets}</dd></div>
-        </dl>}
-        {change && <p>Alignment since entry · {change}</p>}
-        {factors?.length > 0 && <><h4>Latest change by factor</h4><FactorChanges history={factors} /></>}
-        <EvidenceList title="Changes the coach cited" ids={result?.change_facts} catalog={catalog} />
-      </EvidenceDisclosure>}
-    {(result?.supporting_facts?.length > 0 || result?.conflicting_facts?.length > 0) &&
-      <EvidenceDisclosure summary="Supporting and conflicting evidence">
-        <EvidenceList title="Supporting evidence" ids={result.supporting_facts} catalog={catalog} />
-        <EvidenceList title="Conflicting evidence" ids={result.conflicting_facts} catalog={catalog} />
-      </EvidenceDisclosure>}
-    {(result?.watch_conditions?.length > 0 || result?.invalidation_conditions?.length > 0) &&
-      <EvidenceDisclosure summary="What to watch and possible invalidation">
-        <EvidenceList title="Conditions to monitor" ids={result.watch_conditions} catalog={catalog} conditions />
-        <EvidenceList title="Possible invalidation scenarios" ids={result.invalidation_conditions} catalog={catalog} conditions />
-      </EvidenceDisclosure>}
-    {labels && <CoachZoneHistory snapshot={snapshot} />}
-    {(price?.matches.length > 0 || result?.context_facts?.length > 0 || catalog.limitations?.length > 0) &&
-      <EvidenceDisclosure summary="Market context and limitations">
-        {price?.matches.length > 0 && <><h4>Price action at the latest close</h4>
-          <ul>{price.matches.map(match => <li key={match.event_id}>
-            {match.zone_label} · {match.kind.replaceAll('_',' ')} · {match.direction}
-          </li>)}</ul></>}
-        <EvidenceList title="Market, plan and zone context" ids={result?.context_facts} catalog={catalog} />
-        {catalog.limitations?.length > 0 && <><h4>Limitations</h4><ul>{catalog.limitations.map(text => <li key={text}>{text}</li>)}</ul></>}
-      </EvidenceDisclosure>}
-    <CapturedEvidence snapshot={snapshot} />
-    <AssessmentRecord review={review} snapshot={snapshot} ruleSet={snapshot.rule_set} />
-  </div>
-}
-
-export default function TradeCoachReview({ review, labels, alignment, premiseSection }) {
-  const { snapshot, result } = review
-  const readout = labels && snapshot.catalog.readout
-  return <>
-    {result?.overall_assessment && <OverallAssessment review={review} snapshot={snapshot} />}
-    {result && <section className="coach-takeaway">
-      <h4>{result.overall_assessment ? 'Trade assessment' : labels ? 'Coach interpretation' : coachLabels[result.assessment] + ' · earlier review method'}</h4>
+  const zones = labels ? catalog.facts.map(fact => fact.evidence?.zone).filter(zone => zone?.patterns?.windows) : []
+  const sections = [
+    result?.premise_checks?.length > 0 && {
+      id: 'premise', label: 'Your trade premise',
+      content: <TradePremise checks={result.premise_checks} evidence={snapshot.premise_evidence} />,
+    },
+    (alignment || factors?.length > 0 || result?.change_facts?.length > 0 || change) && {
+      id: 'changes', label: 'Changes since entry', title: 'What changed since entry', content: <>
+        {alignment && <HoldSummary alignment={alignment} hold={hold} />}
+        {change && <div className="rd-insight"><h5>Alignment since entry</h5><p>{change}</p></div>}
+        {factors?.length > 0 && <FactorChanges history={factors} />}
+        <FactGroup title="Changes the coach cited" items={citedItems(result?.change_facts, catalog.facts)} />
+      </>,
+    },
+    zones.length > 0 && {
+      id: 'zones', label: 'Zone comparison', view: ReviewZoneEvidence,
+      props: { review, snapshot, zones, zoneId, onSelect: setZoneId, priceAction: labels.priceAction },
+    },
+    (result?.supporting_facts?.length > 0 || result?.conflicting_facts?.length > 0) && {
+      id: 'support', label: 'Support & conflict', title: 'Supporting and conflicting evidence',
+      content: <EvidenceSides supporting={citedItems(result.supporting_facts, catalog.facts)}
+        conflicting={citedItems(result.conflicting_facts, catalog.facts)} side={snapshot.trade.direction} atEntry={labels?.atEntry} />,
+    },
+    (result?.watch_conditions?.length > 0 || result?.invalidation_conditions?.length > 0) && {
+      id: 'watch', label: 'Watch & invalidation', title: 'What to watch and possible invalidation',
+      content: <EvidenceSides watch={citedItems(result.watch_conditions, catalog.conditions)}
+        invalidations={citedItems(result.invalidation_conditions, catalog.conditions)} />,
+    },
+    (price?.matches.length > 0 || result?.context_facts?.length > 0 || catalog.limitations?.length > 0) && {
+      id: 'context', label: 'Market context & limits', title: 'Market context and limitations',
+      content: <PriceContext snapshot={snapshot} matches={price?.matches} items={citedItems(result?.context_facts, catalog.facts)} />,
+    },
+    { id: 'facts', label: 'All captured facts', title: 'All captured facts and original review inputs',
+      content: <CapturedEvidence snapshot={snapshot} /> },
+  ]
+  const windows = tradeReviewWindows(snapshot)
+  const title = result?.overall_assessment ? 'Trade assessment' : labels ? 'Coach interpretation'
+    : coachLabels[result?.assessment] + ' · earlier review method'
+  return <ReviewReader review={review} snapshot={snapshot} sections={sections} initialSection={initialSection} windows={windows}>
+    {result && <ReviewAnalysis title={title} noteTitle="Main concern" note={result.main_concern}>
       <p>{result.summary}</p>
-      <div className="coach-concern"><h4>Main concern</h4><p>{result.main_concern}</p></div>
-    </section>}
-    <CoachSignals review={review} labels={labels} alignment={alignment} />
-    {labels?.atEntry && <p>{labels.headline}</p>}
-    {!alignment && Number.isFinite(readout?.market_net_score) && <p className="coach-coverage">Market net {signedScore(readout.market_net_score)}</p>}
-    {readout?.price_action.partial_coverage && !labels.atEntry && <p className="coach-stale">Some zones have incomplete history.</p>}
-    <IndependentReview review={review} snapshot={snapshot} />
-    <ReviewDetails review={review} labels={labels} alignment={alignment} premiseSection={premiseSection} />
-  </>
+      <CoachSignals review={review} labels={labels} alignment={alignment} />
+      {labels?.atEntry && <p className="coach-coverage">{labels.headline}</p>}
+      {!alignment && !snapshot.latest_summary && Number.isFinite(readout?.market_net_score) &&
+        <p className="coach-coverage">Market net {signedScore(readout.market_net_score)}</p>}
+      {readout?.price_action.partial_coverage && !labels.atEntry && <p className="coach-stale">Some zones have incomplete history.</p>}
+    </ReviewAnalysis>}
+  </ReviewReader>
 }
