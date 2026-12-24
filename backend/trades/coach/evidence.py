@@ -17,6 +17,8 @@ from market.zone_patterns import analyze_zone_patterns, VERSION as PATTERN_VERSI
 from trades.coach.premise import premise_evidence
 from trades.coach.zone_context import earlier_zone_candles
 from events.economic_calendar import read_calendar, refresh_calendar
+from events.releases import release_context
+from market.review_context import market_context
 from database import get_connection
 
 VERSION='trade_coach_evidence_v6'
@@ -101,6 +103,7 @@ def build_snapshot(identifier,request):
             datetime.fromisoformat(original_calendar['as_of']) == entry_time else read_calendar(con, entry_time))
         snapshot['review_calendar'] = read_calendar(con, cutoff)
     snapshot['entry_zones_corrected'] = corrections is not None
+    snapshot['market_context'] = market_context(snapshot, release_context(cutoff))
     snapshot['premise_evidence'] = premise_evidence(snapshot, saved['analysis']['reconstructed_snapshot']['source_candles'],
                                                     entry_zones, current_zones)
     return snapshot

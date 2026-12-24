@@ -62,6 +62,7 @@ class SetupCalendarTests(unittest.TestCase):
             revised = self.client.post(url + "/revisions", json=edit).json()
             for record in (saved, self.client.get(url).json(), revised):
                 self.assertEqual(record["snapshot"]["economic_calendar"], calendar)
+                self.assertEqual(record["snapshot"]["official_releases"], preview["snapshot"]["official_releases"])
                 self.assertEqual(record["snapshot"]["full_setup_score"], preview["snapshot"]["full_setup_score"])
             read.assert_not_called()
         self.refresh.assert_called_once()
@@ -101,7 +102,7 @@ class SetupCalendarTests(unittest.TestCase):
                     answer["supporting_facts" if f["role"] == "supports" else "conflicting_facts"].append(f["id"])
             return SimpleNamespace(status="completed", output_text=json.dumps(answer))
         self.provider.side_effect = reply
-        with patch.object(cal, "read_calendar") as read:
+        with patch.object(cal, "read_calendar") as read, patch("setups.api.release_context", side_effect=AssertionError("Refetched releases")):
             attempt = self.client.post(url, json=request).json()
             self.assertEqual(attempt["status"], "completed", attempt)
             self.assertEqual(self.client.post(url, json=request).json(), attempt)
@@ -114,6 +115,10 @@ class SetupCalendarTests(unittest.TestCase):
         self.assertIn(fact, attempt["score_context"]["facts"])
         self.assertEqual(fact["evidence"]["economic_calendar"], snap["economic_calendar"])
         self.assertIn("Published decision", json.dumps(fact))
+        self.assertEqual(sent["market_context"]["news"], snap["official_releases"])
+        self.assertEqual(attempt["result"]["independent_review"]["news_read"]["fact_ids"], ["ecb"])
+        self.assertEqual(sent["market_context"], attempt["score_context"]["market_context"])
+        self.assertEqual(sent["market_context"]["news"]["reports"][0]["id"], "ecb")
         result = attempt["result"]
         self.assertIn(fact["id"], result["context_facts"])
         merged = ai.assessment_snapshot(snap, attempt["score_context"])

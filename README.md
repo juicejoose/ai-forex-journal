@@ -29,6 +29,30 @@ The backend reads the Fed’s monthly HTML calendar, the ECB Governing Council c
 
 Timestamped observations are retained in SQLite. A review freezes the calendar available at its cutoff and uses only observations captured by the recorded entry time for entry evidence. Coverage starts when the app first checks a source. An unavailable calendar still permits trade scoring and review.
 
+## Independent market perspective
+
+In **Trades** or **Setup evaluator**, generate a new AI review and choose **Expand**. The independent perspective applies general trading principles to the evidence saved at the review cutoff. For example, matching averages can reflect overlapping candles. In a setup the AI questions the proposed direction before any assumed entry. In an open trade it compares the entry premise with what changed during the hold. Before the first new H4 close, confirmation remains pending.
+
+Open **Counterargument & blind spots** for the strongest challenge to the proposed direction, one or two gaps in the evidence, and a relevant condition to monitor when available. **Cited facts** shows the saved evidence behind each interpretation, including the selected setup range when cited. Python checks the references and supplies the exact condition text. The AI’s interpretation can still be wrong. Economic events remain timing context only.
+
+This adds no strategy points, trade instructions or additional model requests. The existing request uses more tokens. Older assessments retain their original format. Opening a saved review makes no AI request.
+
+### Market structure, volatility and higher timeframes
+
+In a new review, expand **Structure, volatility & timeframes** to see the AI interpretation alongside the saved Python readings. These calculations use the same completed H4 midpoint candles as the review, independently of the chart view and setup score window. They leave the four-factor strategy unchanged.
+
+- **H4 swings** use up to 60 consecutive completed bars. A swing high must exceed both neighboring highs on each side. The inverse applies to lows. A swing becomes known only after the second following candle closes. The most recent two highs and two lows must both rise or both fall to establish direction. Ties or disagreement are mixed. Missing pairs leave direction unknown.
+- **H4 ATR14** uses up to 300 bars. True range includes gaps from the previous close. Wilder smoothing starts with the mean of 14 true ranges. The ratio compares the latest ATR with the mean of the previous 20 ATR readings, excluding the latest. It measures movement size in pips and awards no directional points.
+- **Daily and weekly closes** are reconstructed from six H4 candles per New York session and 30 per Monday–Friday trading week. Only periods ending by the saved close count. Three strictly rising or falling closes establish direction. Incomplete periods and gaps leave the comparison unavailable. No extra OANDA request is required.
+
+### Official releases
+
+**Official releases** shows the latest available result per source from the 45-day archive window. The app saves recognized numbers and official links from [Fed decisions](https://www.federalreserve.gov/feeds/press_monetary.xml), [ECB decisions](https://www.ecb.europa.eu/rss/press.html), [U.S. CPI](https://www.bls.gov/news.release/cpi.nr0.htm) and [U.S. employment](https://www.bls.gov/news.release/empsit.nr0.htm). The existing decision feeds capture notices while they are recent. A source the app missed can leave a gap. Economic calendar schedules still supply timing only.
+
+The app checks BLS reports at most every four hours during calendar refreshes. If a release page is unavailable, the [BLS public API](https://www.bls.gov/developers/api_signature_v2.htm) supplies seasonally adjusted monthly CPI-U index levels or the unemployment rate. Python computes CPI change from consecutive monthly levels. The fallback labels possible revisions and records the observation time. The exact publication time is unknown. The reference month must have ended within the lookback. No new key is needed.
+
+Each setup freezes the releases available at its original cutoff. For older setups, new assessments use only records already archived by that cutoff. Trade reviews freeze the observations available at review time, separately from the entry record. Source pages may subsequently change. If no results are available, the AI must return no news commentary. Otherwise its news commentary must cite available report IDs. The model receives no article bodies and has no broad news search, consensus forecasts or verified market reactions.
+
 ## Open-trade AI coach
 
 In **Trades → AI Coach → Expand → Zone history · before and since entry**, expand a level to compare rejections, breakouts, held retests and invalidated retests. New reviews include every observed pattern from the supplied origin through the review cutoff. The coach receives a compact timeline, the latest five visits with candle details and the last visit as it stood at entry. Repeated appearances of the same visit represent one interaction. Historical reactions to a corrected or later level are retrospective.
@@ -150,7 +174,7 @@ The copies keep the price boundaries, type, timeframe and any origin or observat
 
 **Now** checks the same calendar cache as Trades when loading or refreshing the preview. **Refresh chart** updates the cutoff. Saving, reopening, editing and requesting AI keep the preview calendar fixed. Historical cutoffs use only local records observed by that time. Older setups can show an archived schedule when those records exist. Missing coverage means unknown events. Late schedule changes and results published or received after the cutoff are excluded.
 
-When calendar data is available, each new AI assessment saves the schedule as required timing context alongside the selected score windows. Scheduled events cannot contribute strategy points, support or opposition. CPI provides timing only. The AI assessment remains optional.
+When calendar data is available, each new AI assessment saves the schedule as required timing context alongside the selected score windows. Scheduled events cannot contribute strategy points, support or opposition. Scheduled CPI events provide timing only. Published figures appear separately under **Official releases**. The AI assessment remains optional.
 
 **Fixed chart preview** — Loading the chart saves temporary server-owned evidence. Capture reuses those exact candles, indicator values, scores, strategy version and quote without fetching newer prices or recalculating the strategy. Zone geometry/history and optional trade-plan calculations are added from the supplied annotations. The browser sends inputs and a preview ID. **Refresh chart** replaces the preview and keeps your draft zones and plan. Changing the mode, cutoff or quote option automatically loads a new preview. Editing the plan keeps the current preview. Finalization time is recorded separately. Annotations made after loading are labelled accordingly. Preview capture is rejected if the calculation code changed or the preview expired. The preview keeps 300 earlier OHLC candles for zone history and the original session calculation. The same OANDA request includes 160 older candles to initialize indicators for the full setup score. These extra prices stay separate from zone history.
 
@@ -547,6 +571,9 @@ Selected backend test coverage:
 
 | File | Tests | Coverage |
 | --- | ---: | --- |
+| `tests/test_review_market_context.py` | 5 | Swing confirmation, ATR, complete daily and weekly periods, DST, gaps and cutoff protection |
+| `tests/test_official_releases.py` | 7 | Release parsing, BLS fallback, cached observations, revisions and AI citation checks |
+| `tests/test_independent_review.py` | 6 | Saved facts, conflicts, calendar boundaries, optional conditions and unscored interpretation |
 | `tests/test_market_data.py` | 14 | Session boundaries, candle validation, history cutoff, and provider errors |
 | `tests/test_journal_evidence.py` | 13 | Saving, immutable original evidence, repeated saves, and older database migration |
 | `tests/test_journal_grounding.py` | 19 | Candle references, rendered values/times, structured output, rejected drafts, and the Sol/medium request sent by the SDK |

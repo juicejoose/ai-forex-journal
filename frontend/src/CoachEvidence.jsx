@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { assessmentInputs } from './assessmentInputs.js'
+import { assessmentInputs, independentEvidence } from './assessmentInputs.js'
 import { setupTime } from './setupEvaluation.js'
 import { patternLabel } from './setupPatterns.js'
+import ReviewMarketContext from './ReviewMarketContext.jsx'
 
 const names = { ema20: 'EMA20', sma190: 'SMA190', rsi14: 'RSI14', rsi14_sma14: 'RSI14 SMA14', entry_reason: 'Reason for entry',
   ema_sma_distance: 'EMA/SMA distance', rsi_signal: 'RSI signal', factor_id: 'Factor ID',
@@ -33,6 +34,38 @@ export function EvidenceDisclosure({summary, children}) {
   return <details className="coach-disclosure" onToggle={event => setExpanded(event.currentTarget.open)}>
     <summary>{summary}</summary>{expanded && children}
   </details>
+}
+
+function Observation({ item, label, lead = false }) {
+  return <div className="coach-observation">
+    <h4>{label}{lead && <small>Unscored</small>}</h4>
+    <p>{item.explanation}</p>
+    <details>
+      <summary aria-label={`Cited facts for ${label}`}>Cited facts ({item.cited.length})</summary>
+      <ul>{item.cited.map(fact => <li key={fact.id}>{fact.text}</li>)}</ul>
+    </details>
+  </div>
+}
+
+export function IndependentReview({ review, snapshot }) {
+  if (!review.result?.independent_review) return null
+  const evidence = independentEvidence(review, snapshot)
+  if (!evidence) return <p>Independent perspective unavailable because some saved evidence is missing.</p>
+  const { perspective, counterargument, blindSpots, check } = evidence
+  return <section className="independent-review" aria-label="Independent market perspective">
+    <Observation label="Independent market perspective" item={perspective} lead />
+    <ReviewMarketContext review={review} snapshot={snapshot} />
+    <details className="coach-challenge">
+      <summary>Counterargument &amp; blind spots</summary>
+      <Observation label="Counterargument" item={counterargument} />
+      {blindSpots.map((item, index) => <Observation key={index} item={item}
+        label={blindSpots.length === 1 ? 'Blind spot' : `Blind spot ${index + 1}`} />)}
+      {check && <div className="coach-next-check">
+        <h4>{check.kind === 'invalidation' ? 'Possible invalidation' : 'What to monitor'}</h4>
+        <p>{check.text}</p>
+      </div>}
+    </details>
+  </section>
 }
 
 export function AssessmentRecord({ review, snapshot, ruleSet }) {

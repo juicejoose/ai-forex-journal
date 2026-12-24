@@ -4,12 +4,13 @@ import re
 from typing import Literal
 
 from pydantic import Field, ValidationError
+import independent_review as independent
 from journals.grounding import StrictModel, InvalidJournalEvidence, _check_explanation
 from market.zone_history import history_summary, history_description
 from market.zone_patterns import pattern_summary, pattern_description
 from setups.trade_plan import trade_plan_description
 
-PROMPT_VERSION = "setup_review_v8_zone_history"
+PROMPT_VERSION = "setup_review_v10_market_context"
 
 
 class SetupAssessment(StrictModel):
@@ -21,6 +22,7 @@ class SetupAssessment(StrictModel):
     context_facts: list[str] = Field(max_length=12)
     watch_conditions: list[str] = Field(max_length=8)
     invalidation_conditions: list[str] = Field(max_length=8)
+    independent_review: independent.IndependentReview
 
 
 class SetupZoneAssessment(SetupAssessment):
@@ -150,11 +152,12 @@ the explanation, separately from technical support or conflict. Never use
 events to determine the verdict, points, direction or invalidation conditions.
 The calendar is relative to cutoff_at, even on later reviews. Scheduled times
 do not establish that an event occurred. Only a supplied release can establish
-publication or a supplied result. CPI is schedule only. Never infer a forecast,
+publication or a supplied result. Calendar CPI entries are schedule only. Never infer a forecast,
 surprise, market reaction, causation or later outcome. An archived calendar
 uses records available by the cutoff. Missing or stale coverage limits claims.
 If the fact is absent, timing is unknown. Never invent news or infer a clear
-calendar. No external news, lower-timeframe events, volume claims or future candles.
+calendar. Use only separately supplied official reports for news_read.
+No outside news, lower-timeframe events, volume claims or future candles.
 Historical mode is a reconstruction using zones entered afterward; never call
 it a contemporaneous pre-trade record or proof of what the user knew then.
 
@@ -165,6 +168,13 @@ and score_comparison must be qualitative, brief and plain text: no figures, perc
 number words, brackets, newlines or IDs. Only indicator names EMA20, SMA190,
 RSI14, RSI14 SMA14 and H4 may contain numerals. Explain agreement, opposition,
 zone context and missing confirmation without claiming certainty.
+""" + independent.INSTRUCTIONS + """
+For this setup, question the proposed direction as of the saved cutoff, before
+any assumed entry. Consider whether apparent confluence comes from overlapping
+score windows or related indicators, whether a zone has a relevant rule match
+or only proximity, and which confirmation is still missing. Focus on the most
+material issue. Only discuss plan placement in planned_trade mode. Never assume
+a fill, suggest a trade or judge a historical setup by the outcome.
 """
 
 
@@ -310,8 +320,9 @@ def assessment_snapshot(snapshot, context):
             # Enrich the existing zone reference, preserving its ID, role and saved text.
             fact = {**fact, "evidence": {**evidence, "zone": zones[zone_id]}}
         facts.append(fact)
-    windows = {k: v for k, v in context.items() if k not in ("facts", "reconstruction_key", "zone_reviews")}
+    windows = {k: v for k, v in context.items() if k not in ("facts", "reconstruction_key", "zone_reviews", "market_context")}
     return {**snapshot, "score_windows": windows, "zone_reviews": zones,
+            "market_context": context.get("market_context"),
             "catalog": {**catalog, "facts": [*facts, *context["facts"]]}}
 
 
@@ -345,6 +356,7 @@ def parse_assessment(raw, snapshot):
                 raise ValueError("Unsupported certainty or confirmation")
         facts = {f["id"]: f for f in snapshot["catalog"]["facts"]}
         conditions = {c["id"]: c for c in snapshot["catalog"]["conditions"]}
+        independent.validate_independent_review(parsed.independent_review, facts, conditions, snapshot.get("market_context"))
         for name, allowed in (("supporting_facts", {"supports"}), ("conflicting_facts", {"conflicts"}),
                               ("context_facts", {"context", "missing"})):
             identifiers = getattr(parsed, name)
@@ -383,6 +395,7 @@ def ai_input(snapshot):
         "cutoff_at": snapshot["cutoff_at"], "data_through": snapshot["data_through"],
         "prior_session_context": snapshot["prior_session_context"],
         "score_windows": snapshot.get("score_windows"),
+        "market_context": snapshot.get("market_context"),
         "strategy": snapshot["rule_evaluation"]["rule_set"],
         "price_action_version": snapshot.get("price_action_version", "zone_geometry_v1"),
         "zone_pattern_version": snapshot.get("zone_pattern_version"),

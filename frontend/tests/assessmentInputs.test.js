@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { assessmentInputs } from '../src/assessmentInputs.js'
+import { assessmentInputs, independentEvidence } from '../src/assessmentInputs.js'
 
 const rules = { factors: [{ id: 'rsi_extreme', source: 'rsi14_sma14' }, { id: 'momentum', slowdown: {} }] }
 const describe = (review, snapshot) => assessmentInputs(review, snapshot).flat().join(' ')
@@ -28,4 +28,49 @@ test('setup inputs use the selected assessment’s score windows and saved RSI m
   const older = describe({}, { rule_evaluation: { rule_set: { factors: [{ id: 'rsi_extreme' }] } } })
   assert.match(older, /RSI14/)
   assert.doesNotMatch(older, /smoothed|custom range|full setup/)
+})
+
+const snapshot = { catalog: {
+  facts: [{ id: 'F1', text: 'Momentum is falling.' }],
+  conditions: [{ id: 'I1', kind: 'invalidation', text: 'A later close below support would challenge this premise.' }],
+} }
+const independent = {
+  perspective: { explanation: 'Support may be weakening.', fact_ids: ['F1'] },
+  counterargument: { explanation: 'A brief pause could explain the slowdown.', fact_ids: ['F1'] },
+  blind_spots: [{ explanation: 'Persistence remains uncertain.', fact_ids: ['F1'] }],
+  check_id: 'I1',
+}
+
+test('a trade interpretation resolves saved facts and a separate optional condition', () => {
+  const trade = { ...snapshot, trade: {} }
+  const review = { result: { independent_review: independent } }
+  const evidence = independentEvidence(review, trade)
+  assert.equal(evidence.perspective.cited[0], snapshot.catalog.facts[0])
+  assert.equal(evidence.check, snapshot.catalog.conditions[0])
+  assert.match(describe(review, trade), /general trading principles/)
+  const noCheck = { result: { independent_review: { ...independent, check_id: null } } }
+  assert.equal(independentEvidence(noCheck, trade).check, undefined)
+})
+
+test('two assessments of the same setup resolve their own custom range', () => {
+  const perspective = { ...independent.perspective, fact_ids: ['score_custom', 'F1'] }
+  const result = { independent_review: { ...independent, perspective } }
+  for (const text of ['Longer saved window', 'Shorter saved window']) {
+    const review = { result, score_context: { facts: [{ id: 'score_custom', text }] } }
+    const evidence = independentEvidence(review, snapshot)
+    assert.deepEqual(evidence.perspective.cited.map(f => f.text), [text, 'Momentum is falling.'])
+  }
+  assert.equal(independentEvidence({ result }, snapshot), null)
+})
+
+test('older, failed and incomplete reviews cannot display a new opinion without its evidence', () => {
+  for (const result of [null, {}]) {
+    assert.equal(independentEvidence({ result }, snapshot), null)
+    assert.doesNotMatch(describe({ result }, snapshot), /Independent perspective/)
+  }
+  for (const change of [{ check_id: 'F1' }, { blind_spots: [] }, { counterargument: null },
+    { perspective: { explanation: 'Unverified', fact_ids: ['F1', 'F2'] } }]) {
+    const review = { result: { independent_review: { ...independent, ...change } } }
+    assert.equal(independentEvidence(review, snapshot), null)
+  }
 })

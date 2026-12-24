@@ -24,6 +24,9 @@ FED_LABELS = {'FOMC Meeting': 'FOMC rate decision', 'FOMC Minutes': 'FOMC minute
 def fetch(url):
     request = Request(url, headers={'User-Agent': 'ForexJournal/1.0 (economic calendar)'})
     with urlopen(request, timeout=6) as response:
+        destination = urlsplit(response.geturl())
+        if destination.scheme != 'https' or destination.netloc != urlsplit(url).netloc:
+            raise ValueError('Unexpected official source redirect')
         content = response.read(2_000_001)
     if len(content) > 2_000_000:
         raise ValueError('Oversized calendar response')

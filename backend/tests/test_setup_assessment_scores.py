@@ -53,7 +53,9 @@ class AssessmentScoreTests(unittest.TestCase):
         self.assertEqual(first['status'], 'completed', first)
         window = first['score_context']
         model = json.loads(self.provider.call_args.kwargs['input'])
-        self.assertEqual(model['score_windows'], {k: v for k, v in window.items() if k != 'facts'})
+        self.assertEqual(model['score_windows'], {k: v for k, v in window.items() if k not in ('facts', 'market_context')})
+        self.assertEqual(model['market_context'], window['market_context'])
+        self.assertEqual(model['market_context']['through'], self.snap['data_through'])
         self.assertEqual(model['facts'], self.snap['catalog']['facts'] + window['facts'])
         self.assertEqual(model['conditions'], self.snap['catalog']['conditions'])
         self.assertEqual(model['observations'], self.snap['entry']['observations'])
@@ -145,6 +147,7 @@ class AssessmentScoreTests(unittest.TestCase):
         attempt, _ = storage.begin_evaluation(self.record['id'], uuid4(), 'offline', 'old')
         old = valid_assessment(self.snap)
         old.pop('score_comparison')
+        old.pop('independent_review')
         storage.finish_evaluation(attempt['id'], result=old)
         with database.get_connection(write=True) as con:
             con.execute('DROP TRIGGER setup_evaluation_scores_fixed')

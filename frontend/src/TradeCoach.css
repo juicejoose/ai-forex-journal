@@ -85,6 +85,35 @@
 .trade-review-dialog .coach-signals dt { font-size: .73rem; }
 .trade-review-dialog .coach-signals dd { text-align: left; font-size: .84rem; line-height: 1.4; }
 .trade-review-dialog .coach-coverage { font-size: .78rem; }
+.independent-review {
+  margin-block: .8rem;
+  padding: .65rem .85rem .35rem;
+  background: color-mix(in srgb, var(--accent) 5%, var(--bg));
+  border-left: 3px solid var(--accent);
+  border-radius: 0 7px 7px 0;
+  overflow-wrap: anywhere;
+  color: var(--text-h);
+}
+.coach-dialog .independent-review h4 { font-size: .82rem; margin: 0; font-weight: 600; }
+.independent-review > .coach-observation h4 { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .1rem .6rem; }
+.independent-review h4 small { font-size: .7rem; color: var(--text); font-weight: 400; }
+.coach-dialog .independent-review p { margin: .15rem 0; font-size: .81rem; line-height: 1.55; color: var(--text-h); }
+.independent-review summary { cursor: pointer; font-size: .75rem; padding-block: .3rem; color: var(--text); }
+.independent-review ul { padding-left: 1.1rem; margin: .1rem 0 .45rem; }
+.independent-review li { line-height: 1.55; font-size: .79rem; font-variant-numeric: tabular-nums; }
+.coach-challenge { border-top: 1px solid var(--border); margin-top: .2rem; }
+.coach-challenge > summary { color: var(--text-h); font-weight: 500; font-size: .81rem; padding-block: .5rem .25rem; }
+.coach-challenge > div { margin: .6rem 0 .3rem; }
+.coach-next-check { padding-top: .65rem; border-top: 1px solid var(--border); }
+.coach-challenge > summary > span { font-size: .73rem; font-weight: 400; color: var(--text); }
+.coach-market-readings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); margin: .6rem 0; gap: .5rem; }
+.coach-market-readings > div, .coach-report { background: var(--bg); border-radius: .4rem; border: 1px solid var(--border); padding: .55rem .65rem; }
+.coach-market-readings dt, .coach-report a { color: var(--text-h); font-size: .78rem; font-weight: 600; }
+.coach-market-readings dd { font-size: .78rem; line-height: 1.55; font-variant-numeric: tabular-nums; margin: 0; }
+.coach-dialog .coach-challenge .coach-context-note, .coach-report small { display: block; font-size: .72rem; color: var(--text); line-height: 1.5; }
+.coach-report a { text-decoration: underline; text-underline-offset: .15rem; }
+.coach-report a:focus-visible { outline: 2px solid var(--accent); }
+.coach-report b { font-weight: 600; color: var(--text); font-size: .7rem; }
 .coach-review-details { margin-top: .85rem; }
 .coach-review-details > details { margin: 0; border-top: 1px solid var(--border); }
 .coach-review-details > details > summary { padding: .65rem 0; font-weight: 500; color: var(--text-h); font-size: .81rem; }
@@ -94,6 +123,7 @@
 .coach-fields > .coach-inputs { grid-template-columns: 1fr; gap: .4rem; padding-bottom: .65rem; }
 .coach-inputs dd { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem 1rem; line-height: 1.5; }
 .coach-inputs dd > div:first-child { grid-column: 1 / -1; }
+.coach-inputs dd > div:last-child:nth-child(even) { grid-column: 1 / -1; }
 .coach-inputs b { display: block; font-weight: 600; }
 @media (max-width: 600px) {
   .coach-inputs dd { grid-template-columns: 1fr; }
