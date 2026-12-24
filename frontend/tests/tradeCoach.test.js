@@ -96,7 +96,7 @@ test('premise reviews require their saved evidence and checks while older review
     covers_latest_close:true,entry_score:{covers_latest_scheduled_close:true},directional_net_change:-0.5,catalog:{facts:[],readout},premise_evidence:[]}
   const check={window:'since_entry',source:'entry_reason',status:'unverifiable',excerpt:'My plan',explanation:'No measurable condition.',evidence_ids:[]}
   const value={id:'r',trade_id:'trade',status:'completed',snapshot,result:{assessment:'supported',premise_checks:[check]}}
-  for (const version of ['trade_coach_evidence_v3','trade_coach_evidence_v4','trade_coach_evidence_v5','trade_coach_evidence_v6']) {
+  for (const version of ['trade_coach_evidence_v3','trade_coach_evidence_v4','trade_coach_evidence_v5','trade_coach_evidence_v6','trade_coach_evidence_v7']) {
     const review = {...value, snapshot:{...snapshot, version}}
     assert.equal(validCoachReview(review,'trade'),true)
     assert.equal(validCoachReview({...review,result:{assessment:'supported'}},'trade'),false)

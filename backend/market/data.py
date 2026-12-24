@@ -111,7 +111,7 @@ def _fetch_candles(end: datetime | None, count: int = WARMUP_COUNT + 50, *, star
 
 
 def _parse_candles(data: dict, cutoff: datetime, *, include_forming=False) -> list[Candle]:
-    """Completed candles by default; forming candles are opt-in for display only."""
+    """Only charts and isolated provisional observations opt into unfinished candles."""
     try:
         if (not isinstance(data, dict) or data.get("instrument") != "EUR_USD"
                 or data.get("granularity") != "H4" or not isinstance(data.get("candles"), list)):

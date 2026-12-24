@@ -46,6 +46,34 @@ class AssessmentScoreTests(unittest.TestCase):
     def evaluate(self, body):
         return self.client.post(self.url + '/evaluate', json=body)
 
+    def test_frozen_live_preview_reaches_ai_after_zone_selection_with_no_refresh(self):
+        from tests.test_forming_review import live_snapshot
+        selection = {'mode': 'live', 'include_quote': True, 'as_of': None}
+        preview = storage.store_preview(uuid4(), selection, live_snapshot(zones=[]))
+        response = self.client.post('/setup-snapshots', json=inputs(preview_id=preview['id'], **selection))
+        self.assertEqual(response.status_code, 201, response.text[:200])
+        self.snap = response.json()['snapshot']
+        self.url = '/setup-snapshots/' + response.json()['id']
+        def answer(**kwargs):
+            reply = self.respond(**kwargs)
+            result = json.loads(reply.output_text)
+            result['overall_assessment']['context_ids'].append('forming')
+            result['overall_assessment']['explanation'] = 'The dip below support remains unconfirmed until the candle closes.'
+            reply.output_text = json.dumps(result)
+            return reply
+        self.provider.side_effect = answer
+        result = self.evaluate({'request_id': str(uuid4())}).json()
+        self.assertEqual(result['status'], 'completed', result.get('error_message'))
+        payload = json.loads(self.provider.call_args.kwargs['input'])
+        self.assertEqual(payload['forming_candle']['zone_reads'][0]['state'], 'possible_break')
+        self.assertEqual(payload['forming_candle'], self.snap['forming_candle'])
+        self.assertEqual(payload['score_windows']['latest']['end'], self.snap['data_through'])
+        reopened = self.client.get(self.url).json()
+        self.assertEqual(reopened['snapshot']['forming_candle'], payload['forming_candle'])
+        self.assertEqual(reopened['evaluations'][0]['result'], result['result'])
+        self.market.assert_not_called()
+        self.provider.assert_called_once()
+
     def test_assessment_uses_server_scores_and_persists_each_selection(self):
         start = self.rows[-17]['open_time']
         request = {'request_id': str(uuid4()), 'range_start': start}

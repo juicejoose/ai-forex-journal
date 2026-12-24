@@ -323,7 +323,7 @@ class SetupPersistenceAndAPITests(unittest.TestCase):
         self.assertEqual(first["status"], "completed")
         self.assertEqual(first["provider_model"], "test-model")
         self.assertEqual(first["requested_model"], "gpt-6.2-sol")
-        self.assertEqual(first["prompt_version"], "setup_review_v11_overall")
+        self.assertEqual(first["prompt_version"], "setup_review_v12_forming")
         self.assertEqual(first["result"]["overall_assessment"], sample_overall(self.snap["catalog"]))
         self.assertEqual(first["result"]["independent_review"], sample_independent_review(self.snap["catalog"]))
         self.assertEqual(self.client.post(url, json=body).json(), first)

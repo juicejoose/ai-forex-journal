@@ -269,7 +269,7 @@ class CoachTests(unittest.TestCase):
                              entry_observations='I was watching a speech.')
         review = self.review(record, {'request_id':str(uuid4()), 'observations':'New review-only note.'})
         snap = review['snapshot']
-        self.assertEqual(review['prompt_version'], 'trade_coach_v11_overall')
+        self.assertEqual(review['prompt_version'], 'trade_coach_v12_forming')
         self.assertEqual(review['result']['premise_checks'][0]['excerpt'], record['entry']['entry_reason'])
         facts = snap['premise_evidence']
         for f in facts:
@@ -403,9 +403,44 @@ class CoachTests(unittest.TestCase):
         self.assertEqual(b['snapshot']['quote']['status'],'unavailable')
         self.assertEqual(b['snapshot']['reference_price']['basis'],'last_completed_close')
         self.assertEqual(b['snapshot']['reference_price']['time'],b['data_through'])
+        self.assertIsNone(b['snapshot']['forming_candle'])
+
+    def test_possible_support_break_reaches_overall_review_and_is_frozen_separately(self):
+        record = self.create()
+        baseline = self.review(record)['snapshot']
+        bar = baseline['forming_candle']
+        self.assertEqual(bar['open_time'], baseline['data_through'])
+        self.assertNotIn('forming_candle', baseline['market_context'])
+        level = min(bar['open'], baseline['source_candles'][-1]['close']) - 0.0002
+        zone = dict(kind='support', label='Base', lower=f'{level:.5f}', upper=f'{level + .0001:.5f}')
+        fetch = provider(NOW)
+        def breakout(end, count=350, *, start=None):
+            raw = fetch(end, count, start=start)
+            for row in raw['candles']:
+                if not row['complete']:
+                    row['mid'].update(l=f'{level - .0006:.5f}', c=f'{level - .0004:.5f}')
+            return raw
+        def flagged(**kwargs):
+            payload = json.loads(kwargs['input'])
+            self.assertEqual(payload['forming_candle']['zone_reads'][0]['state'], 'possible_break')
+            self.assertEqual(payload['overall_basis']['context_roles']['forming'], 'context')
+            result = assessment(payload)
+            result['overall_assessment']['context_ids'].append('forming')
+            result['overall_assessment']['explanation'] = 'Support is under pressure but the move is unconfirmed until the candle closes.'
+            return SimpleNamespace(status='completed', output_text=json.dumps(result), model='test', id='test')
+        self.market.side_effect = breakout
+        self.ai.side_effect = flagged
+        review = self.review(record, {'request_id':str(uuid4()), 'zones':[zone]})
+        saved = self.client.get(self.url(record) + '/' + review['id']).json()['snapshot']
+        self.assertEqual(saved['forming_candle']['zone_reads'][0]['beyond_pips'], 4)
+        self.assertEqual(saved['forming_candle'], review['snapshot']['forming_candle'])
+        for key in ('entry_score', 'latest', 'full_trade', 'source_candles', 'market_context'):
+            self.assertEqual(saved[key], baseline[key])
 
     def test_no_close_during_hold_does_not_claim_zero_average(self):
         record=self.create(entry_at='2026-11-10T10:00:00-05:00');result=self.review(record)
+        self.assertTrue(result['snapshot']['forming_candle']['overlaps_entry'])
+        self.assertEqual(result['result']['overall_assessment']['verdict'], 'insufficient_evidence')
         snap=result['snapshot'];self.assertEqual(snap['full_trade']['summary']['candle_count'],0)
         self.assertIsNone(snap['full_trade']['summary']['net_score']);self.assertEqual(snap['recent_candles'],[])
         self.assertIsNone(result['hold_alignment'])
@@ -453,7 +488,7 @@ class CoachTests(unittest.TestCase):
         other = dict(level, label='No origin', origin_at=None)
         review = self.review(record, {'request_id':str(uuid4()), 'zones':[level, other]})
         snapshot = review['snapshot']
-        self.assertEqual(snapshot['version'], 'trade_coach_evidence_v6')
+        self.assertEqual(snapshot['version'], 'trade_coach_evidence_v7')
         self.assertEqual(snapshot['earlier_zone_candles'][0]['open_time'], origin)
         self.assertEqual(snapshot['zones'][0]['history']['coverage_start'], origin)
         for key in ('source_candles','entry_score','full_trade','latest','premise_evidence'):

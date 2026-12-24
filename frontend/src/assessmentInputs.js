@@ -40,6 +40,10 @@ export function assessmentInputs(review, snapshot) {
   }
   add('Price action', 'Price near support and resistance, zone history and any rejection, breakout or retest rules met at the latest close.',
     technical, technical, technical)
+  if (hasOverall && formingEvidence(snapshot)) {
+    add('Forming H4 candle', 'Body, wicks, zone tests, developing indicators and a hypothetical bias at the captured price. These can qualify the overall assessment while confirmation is pending.',
+      '—', '—', 'Context')
+  }
   add('Scheduled events', 'When available, the calendar provides timing context only.', 'Timing', '—', 'Timing')
   if (independent?.market_read) {
     add('H4 structure', 'Confirmed swing highs and lows.', '—', 'Signal', 'Signal')
@@ -59,6 +63,23 @@ export const overallLabels = {
   supported: 'Supported', contradicted: 'Contradicted', mixed: 'Mixed evidence', insufficient_evidence: 'Insufficient evidence',
 }
 
+export function formingEvidence(snapshot) {
+  const bar = snapshot.forming_candle
+  if (!bar || (!snapshot.trade && snapshot.mode !== 'live') || bar.complete !== false ||
+      !(Date.parse(bar.open_time) <= Date.parse(bar.as_of) && Date.parse(bar.as_of) < Date.parse(bar.scheduled_close)) ||
+      Date.parse(bar.as_of) !== Date.parse(snapshot.cutoff_at) || !bar.indicators || !bar.if_closed_now ||
+      !Array.isArray(bar.zone_reads) || ![bar.open, bar.low, bar.high, bar.last].every(Number.isFinite)) return null
+  const zones = bar.zone_reads.filter(zone => zone.state !== 'no_test')
+  const breaks = zones.filter(zone => zone.state === 'possible_break')
+  const wicks = zones.filter(zone => zone.state === 'wick_back')
+  const focus = breaks[0] ?? wicks[0]
+  let headline = 'Forming H4 candle'
+  if (breaks.length > 1) headline = `Possible breaks at ${breaks.length} zones`
+  else if (breaks.length) headline = `Possible break ${focus.kind === 'support' ? 'below support' : 'above resistance'}`
+  else if (wicks.length) headline = `${focus.kind === 'support' ? 'Dip below support' : 'Move above resistance'} retraced`
+  return { bar, zones, headline, hasAlert: Boolean(focus) }
+}
+
 function reviewFacts(review, snapshot) {
   return new Map([...snapshot.catalog.facts, ...(review.score_context?.facts ?? [])].map(fact => [fact.id, fact]))
 }
@@ -71,6 +92,7 @@ export function overallEvidence(review, snapshot) {
   const independent = independentEvidence(review, snapshot)
   if (!independent) return null
   const market = savedMarketContext(review, snapshot)
+  const forming = formingEvidence(snapshot)
   const readings = {
     counterargument: ['Counterargument', independent.counterargument.explanation],
     blind_spots: ['Blind spots', independent.blindSpots.map(spot => spot.explanation).join(' ')],
@@ -80,6 +102,7 @@ export function overallEvidence(review, snapshot) {
   }
   if (market?.volatility) readings.volatility = ['H4 ATR14', market.volatility.atr_pips.toFixed(1) + ' pips']
   if (market?.newsRead) readings.news = ['Official releases', market.newsRead.explanation]
+  if (forming) readings.forming = ['Forming H4', forming.headline + ' · Unconfirmed']
   const facts = reviewFacts(review, snapshot)
   const cited = item.fact_ids.map(id => facts.get(id))
   if (!cited.every(fact => typeof fact?.text === 'string' && fact.text.trim()) ||
