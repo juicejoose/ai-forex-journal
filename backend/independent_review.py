@@ -29,7 +29,8 @@ Reason from the saved observations before reading meaning into the user's thesis
 Consider indicator lag, signal overlap, temporary versus sustained movement,
 or the difference between a directional bias and confirmation at a particular
 level. Pick a relevant principle and explain the implication in plain English.
-Avoid generic cautions, a checklist of principles or a second overall verdict.
+Avoid generic cautions or a checklist of principles. Only overall_assessment gives
+the combined verdict.
 
 - perspective: Explain a relationship the headline may obscure and why it matters.
   For example, signals derived from the same prices can agree without providing
@@ -56,7 +57,8 @@ Avoid generic cautions, a checklist of principles or a second overall verdict.
   Distinguish limited coverage and older reports from fresh information. No
   consensus, surprise, policy forecast, directional vote, causation or inferred
   market reaction. Do not attribute later reports to the original entry decision.
-  These reports may be discussed only in news_read.
+  Keep report details here. Only the qualitative implications may carry over
+  to overall_assessment, with a news reference.
 - counterargument: Make the strongest credible case against the user's direction.
   If any fact has role conflicts, cite at least one of those facts. Otherwise,
   question an assumption underpinning the idea and explain what remains unproven.
@@ -88,6 +90,14 @@ _UNSUPPORTED = re.compile(
 )
 
 
+def check_interpretation(explanation):
+    _check_explanation(explanation)
+    text = " ".join(explanation.casefold().split())
+    if _UNSUPPORTED.search(text):
+        raise ValueError("Unsupported interpretation")
+    return text
+
+
 def validate_independent_review(review, facts, conditions, context):
     """Check references and boundaries. Interpretation of a valid fact remains qualitative."""
     seen = set()
@@ -103,10 +113,9 @@ def validate_independent_review(review, facts, conditions, context):
     if review.news_read:
         prose.append(review.news_read.explanation)
     for explanation in prose:
-        _check_explanation(explanation)
-        text = " ".join(explanation.casefold().split())
-        if text in seen or _UNSUPPORTED.search(text):
-            raise ValueError("Repeated or unsupported interpretation")
+        text = check_interpretation(explanation)
+        if text in seen:
+            raise ValueError("Repeated interpretation")
         seen.add(text)
     for item in technical:
         if len(set(item.fact_ids)) != len(item.fact_ids):

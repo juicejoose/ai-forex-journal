@@ -1,3 +1,5 @@
+import { savedMarketContext } from './reviewMarketContext.js'
+
 // Describe the saved scoring method without copying prices, notes or results into the explanation.
 export function assessmentInputs(review, snapshot) {
   const trade = Boolean(snapshot.trade)
@@ -7,38 +9,91 @@ export function assessmentInputs(review, snapshot) {
   const rsiLabel = rsi?.source === 'rsi14_sma14' ? 'RSI14 smoothed with SMA14' : 'RSI14'
   const momentum = factors.some(factor => factor.slowdown) ? 'Squeeze Momentum direction and pace' : 'Squeeze Momentum'
 
-  const inputs = [['Four factors', `Python scores completed H4 candles using two closes vs EMA20, EMA20 vs SMA190, ${rsiLabel}, and ${momentum}.`]]
+  const inputs = []
+  const independent = review.result?.independent_review
+  const hasOverall = Boolean(review.result?.overall_assessment)
+  const atEntry = trade && snapshot.catalog?.readout?.hold_closes === 0
+  function add(title, description, primary, market, overall) {
+    const roles = [primary]
+    if (independent) roles.push(market)
+    if (hasOverall) roles.push(overall)
+    inputs.push([title, description, roles])
+  }
+  const technical = atEntry ? 'Context' : 'Signal'
+  add('Four factors', `Python scores completed H4 candles using two closes vs EMA20, EMA20 vs SMA190, ${rsiLabel}, and ${momentum}.`,
+    technical, technical, technical)
   if (trade) {
-    const atEntry = snapshot.catalog?.readout?.hold_closes === 0
-    inputs.push(['Trade alignment', atEntry
+    add('Trade alignment', atEntry
       ? 'Until a new H4 candle closes, the coach uses the entry score and your reason for entering.'
-      : 'The latest H4 score sets alignment with your direction. The coach compares it with the entry score, up to six recent closes and the trade-to-date average.'])
-    inputs.push(['Trade context', 'Your entry reasoning and notes, price, estimated pips, and any initial stop and target.'])
+      : 'The latest H4 score sets alignment with your direction. The coach compares it with the entry score, up to six recent closes and the trade-to-date average.',
+    technical, technical, technical)
+    add('Trade premise', 'Your entry reasoning and notes, price, estimated pips, and any initial stop and target.',
+      'Context', 'Context', 'Context')
   } else {
     const scores = review.score_context
     const session = snapshot.prior_session_context ? 'prior session' : 'session'
     const windows = [scores?.full && 'full setup', scores?.custom && 'custom range', session, 'latest completed H4'].filter(Boolean)
-    inputs.push(['Setup direction', `The AI checks your proposed direction against the ${new Intl.ListFormat('en').format(windows)} scores.`])
-    inputs.push(['Setup context', 'Your chart notes, reference price and any planned entry, stop, target and reward-to-risk ratio.'])
+    add('Score windows', `The AI checks your proposed direction against the ${new Intl.ListFormat('en').format(windows)} scores.`,
+      'Signal', 'Signal', 'Signal')
+    add('Setup notes & plan', 'Your chart notes, reference price and any planned entry, stop, target and reward-to-risk ratio.',
+      'Context', 'Context', 'Context')
   }
-  inputs.push(['Price action', 'The AI reviews price near saved support and resistance zones, including any rejections, breakouts and retests flagged by Python.'])
-  inputs.push(['Economic events', 'When available, the calendar provides timing context only.'])
-  if (review.result?.independent_review) {
-    inputs.push(['Independent perspective', 'The AI applies general trading principles to saved evidence to question assumptions and identify blind spots. This adds no strategy points.'])
+  add('Price action', 'Price near support and resistance, zone history and any rejection, breakout or retest rules met at the latest close.',
+    technical, technical, technical)
+  add('Scheduled events', 'When available, the calendar provides timing context only.', 'Timing', '—', 'Timing')
+  if (independent?.market_read) {
+    add('H4 structure', 'Confirmed swing highs and lows.', '—', 'Signal', 'Signal')
+    add('Daily & weekly', 'Direction from the last three complete closes on each timeframe.', '—', 'Signal', 'Signal')
+    add('Volatility', 'H4 ATR14 compared with its prior average.', '—', 'Context', 'Context')
+    add('Official releases', 'Fed and ECB decisions, U.S. inflation and jobs figures recorded by the cutoff.' +
+      (independent.news_read ? '' : ' No verified result was available.'), '—', 'Context', 'Context')
   }
-  if (review.result?.independent_review?.market_read) {
-    inputs.push(['Market context', 'Confirmed H4 swings, ATR14 compared with its prior average, and the last three complete daily and weekly closes.'])
-    inputs.push(['Official releases', 'Recent Fed and ECB decisions and U.S. inflation and jobs figures, when published and recorded by the cutoff.'])
+  if (independent) {
+    add('Counterargument & blind spots', 'The AI applies general trading principles to question the premise and identify missing confirmation.',
+      '—', 'Context', 'Context')
   }
   return inputs
+}
+
+export const overallLabels = {
+  supported: 'Supported', contradicted: 'Contradicted', mixed: 'Mixed evidence', insufficient_evidence: 'Insufficient evidence',
+}
+
+function reviewFacts(review, snapshot) {
+  return new Map([...snapshot.catalog.facts, ...(review.score_context?.facts ?? [])].map(fact => [fact.id, fact]))
+}
+
+export function overallEvidence(review, snapshot) {
+  const item = review.result?.overall_assessment
+  if (!item || !Object.hasOwn(overallLabels, item.verdict) || typeof item.explanation !== 'string' ||
+      !item.explanation.trim() || !Array.isArray(item.fact_ids) || !item.fact_ids.length ||
+      !Array.isArray(item.context_ids) || !item.context_ids.length) return null
+  const independent = independentEvidence(review, snapshot)
+  if (!independent) return null
+  const market = savedMarketContext(review, snapshot)
+  const readings = {
+    counterargument: ['Counterargument', independent.counterargument.explanation],
+    blind_spots: ['Blind spots', independent.blindSpots.map(spot => spot.explanation).join(' ')],
+  }
+  for (const [key, label] of [['structure', 'H4 swing structure'], ['daily', 'Daily closes'], ['weekly', 'Weekly closes']]) {
+    if (market?.[key].direction) readings[key] = [label, market[key].direction]
+  }
+  if (market?.volatility) readings.volatility = ['H4 ATR14', market.volatility.atr_pips.toFixed(1) + ' pips']
+  if (market?.newsRead) readings.news = ['Official releases', market.newsRead.explanation]
+  const facts = reviewFacts(review, snapshot)
+  const cited = item.fact_ids.map(id => facts.get(id))
+  if (!cited.every(fact => typeof fact?.text === 'string' && fact.text.trim()) ||
+      !item.context_ids.every(id => Object.hasOwn(readings, id))) return null
+  const pending = snapshot.catalog.readout?.hold_closes === 0
+  return { verdict: item.verdict, label: pending ? 'Awaiting H4 close' : overallLabels[item.verdict],
+    explanation: item.explanation, cited, readings: item.context_ids.map(id => readings[id]) }
 }
 
 // A saved setup can have several assessments that reuse the same fact IDs for different ranges.
 export function independentEvidence(review, snapshot) {
   const data = review.result?.independent_review
   if (!data) return null
-  const facts = new Map([...snapshot.catalog.facts, ...(review.score_context?.facts ?? [])]
-    .map(fact => [fact.id, fact]))
+  const facts = reviewFacts(review, snapshot)
   const observation = item => {
     if (typeof item?.explanation !== 'string' || !item.explanation.trim() ||
         !Array.isArray(item.fact_ids) || !item.fact_ids.length) return null

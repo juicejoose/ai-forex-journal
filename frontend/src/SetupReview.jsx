@@ -10,7 +10,7 @@ import { chartStamp, chartTime } from './marketChartData.js'
 import './TradeCoach.css'
 import './TradeScores.css'
 import { ZoneHistoryCard } from './SetupZoneHistory.jsx'
-import { AssessmentRecord, IndependentReview } from './CoachEvidence.jsx'
+import { AssessmentRecord, IndependentReview, OverallAssessment } from './CoachEvidence.jsx'
 import SetupZoneEvidence from './SetupZoneEvidence.jsx'
 import { MarketCandleDetails } from './MarketEvidence.jsx'
 import SavedTradePlan from './SetupTradePlan.jsx'
@@ -65,6 +65,9 @@ function Assessment({ attempt, snapshot }) {
   const { windows, supporting, conflicting, context, watch, invalidations } = savedAssessmentEvidence(attempt, snapshot)
   return <article className="se-assessment">
     <div className="coach-takeaway">
+      {result.overall_assessment && <div className="coach-verdict-line">
+        <h4>Setup assessment</h4><Verdict result={result} />
+      </div>}
       <p className="se-explanation">{result.explanation}</p>
       {result.score_comparison && <div className="coach-concern">
         <h4>Score comparison</h4><p>{result.score_comparison}</p>
@@ -107,7 +110,7 @@ function SavedAssessments({ completed, snapshot, renderRangeNotice }) {
   const attempt = completed.find(item => item.id === selectedId) ?? completed[0]
   return <section className="se-ai-reviews" aria-label="Saved AI assessments">
     <div className="se-row">
-      <Verdict result={attempt.result} />
+      {attempt.result.overall_assessment ? <span className="se-help">Saved assessment</span> : <Verdict result={attempt.result} />}
       {completed.length > 1 ?
         <select aria-label="Saved assessments" value={attempt.id} onChange={event => setSelectedId(event.target.value)}>
           {completed.map((item, index) => <option key={item.id} value={item.id}>
@@ -116,6 +119,7 @@ function SavedAssessments({ completed, snapshot, renderRangeNotice }) {
         </select> :
         <span className="se-help">Assessed {setupTime(attempt.completed_at)}</span>}
     </div>
+    {attempt.result.overall_assessment && <OverallAssessment key={`overall-${attempt.id}`} review={attempt} snapshot={snapshot} />}
     {renderRangeNotice(attempt)}
     <Assessment key={attempt.id} attempt={attempt} snapshot={snapshot} />
   </section>
@@ -143,11 +147,16 @@ function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, 
         onClick={expand}>Expand <span aria-hidden="true">↗</span></button>
     </div>
     {latest ? <div className="se-ai-preview">
-      <div className="se-row">
-        <Verdict result={latest.result} />
-        <span className="se-help">{setupTime(latest.completed_at)}</span>
-      </div>
-      <p>{latest.result.explanation}</p>
+      {latest.result.overall_assessment ?
+        <OverallAssessment review={latest} snapshot={snapshot} compact>
+          <span className="se-help">{setupTime(latest.completed_at)}</span>
+        </OverallAssessment> : <>
+          <div className="se-row">
+            <Verdict result={latest.result} />
+            <span className="se-help">{setupTime(latest.completed_at)}</span>
+          </div>
+          <p>{latest.result.explanation}</p>
+        </>}
     </div> : help}
     {renderRangeNotice(latest)}
     {children}

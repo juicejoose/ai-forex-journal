@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 from fastapi.testclient import TestClient
-from tests.test_setup_evaluator import main, ENVIRONMENT, quote_at, snapshot, sample_independent_review
+from tests.test_setup_evaluator import main, ENVIRONMENT, quote_at, snapshot, sample_independent_review, sample_overall
 from tests.test_trade_log import trade, full_exit
 from tests.test_trade_timeline import provider, at, NOW, ENTERED
 import database as db
@@ -45,6 +45,7 @@ def assessment(catalog):
     return {'premise_checks':[premise],'summary':'The completed factor readings provide a technical view of support and conflict for the recorded trade direction. Further confirmation remains uncertain.',
             'main_concern':'Initial management levels may differ from the current plan.',
             'independent_review': sample_independent_review(catalog),
+            'overall_assessment': sample_overall(catalog, catalog['overall_basis']['limitation']),
             'supporting_facts':support,'conflicting_facts':conflict,
             'change_facts':[f['id'] for f in facts if f['role']=='change'],
             'context_facts':[f['id'] for f in facts if f['role'] in ('context','missing') and f['required']],
@@ -221,6 +222,7 @@ class CoachTests(unittest.TestCase):
         self.ai.side_effect=checked
         review=self.review(record);snap=review['snapshot']
         self.assertIn('independent_review', self.ai.call_args.kwargs['text']['format']['schema']['required'])
+        self.assertIn('overall_assessment', self.ai.call_args.kwargs['text']['format']['schema']['required'])
         self.assertEqual(review['result']['independent_review'], sample_independent_review(snap['catalog']))
         self.assertEqual(review['result']['assessment'], snap['catalog']['readout']['strategy_alignment'])
         stored = self.client.get(self.url(record) + '/' + review['id']).json()
@@ -244,12 +246,30 @@ class CoachTests(unittest.TestCase):
         self.assertTrue(all(at(ENTERED)<at(c['close_time'])<=NOW for c in snap['full_trade']['candles']))
         self.assertTrue(any('external news' in text for text in snap['catalog']['limitations']))
 
+    def test_overall_trade_verdict_can_differ_from_python_alignment(self):
+        snap = self.review(self.create())['snapshot']
+        original = deepcopy(snap['catalog']['readout'])
+        fact = next(f for f in snap['catalog']['facts'] if f['role'] in ('supports', 'conflicts'))
+        # Give the weekly closes the opposite role to the cited H4 signal.
+        bullish = (fact['role'] == 'supports') == (snap['trade']['direction'] == 'long')
+        snap['market_context']['weekly']['direction'] = 'falling' if bullish else 'rising'
+        answer = assessment(ai.ai_input(snap))
+        answer['overall_assessment'] = {
+            'verdict': 'mixed', 'explanation': 'The latest signal and weekly closes disagree.',
+            'fact_ids': [fact['id']], 'context_ids': ['weekly'],
+        }
+        parsed = ai.parse(json.dumps(answer), snap)
+        self.assertEqual(parsed['overall_assessment']['verdict'], 'mixed')
+        self.assertEqual(parsed['assessment'], original['strategy_alignment'])
+        self.assertNotEqual(parsed['assessment'], 'mixed')
+        self.assertEqual(snap['catalog']['readout'], original)
+
     def test_premise_is_anchored_to_entry_words_and_dated_market_facts(self):
         record = self.create(entry_reason='I expected momentum to rise after entry.',
                              entry_observations='I was watching a speech.')
         review = self.review(record, {'request_id':str(uuid4()), 'observations':'New review-only note.'})
         snap = review['snapshot']
-        self.assertEqual(review['prompt_version'], 'trade_coach_v10_market_context')
+        self.assertEqual(review['prompt_version'], 'trade_coach_v11_overall')
         self.assertEqual(review['result']['premise_checks'][0]['excerpt'], record['entry']['entry_reason'])
         facts = snap['premise_evidence']
         for f in facts:
@@ -330,6 +350,10 @@ class CoachTests(unittest.TestCase):
         good = assessment(ai.ai_input(snap))
         good['premise_checks'][0].update(window='since_entry',status='awaiting_confirmation')
         self.assertEqual(ai.parse(json.dumps(good),snap)['assessment'], 'no_new_close')
+        self.assertEqual(good['overall_assessment']['verdict'], 'insufficient_evidence')
+        premature = deepcopy(good)
+        premature['overall_assessment']['verdict'] = 'supported'
+        with self.assertRaises(InvalidJournalEvidence): ai.parse(json.dumps(premature), snap)
         good['premise_checks'][0].update(status='supported',evidence_ids=[snap['premise_evidence'][0]['id']])
         with self.assertRaises(InvalidJournalEvidence): ai.parse(json.dumps(good),snap)
 
@@ -568,5 +592,6 @@ class CoachTests(unittest.TestCase):
         directional=next(f for f in snap['catalog']['facts'] if f['role'] in ('supports','conflicts'))
         with self.assertRaises(InvalidJournalEvidence):ai.parse(json.dumps({**good,'context_facts':good['context_facts']+[directional['id']]}),snap)
         snap['catalog']['readout']['strategy_alignment']='insufficient_evidence'
+        good['overall_assessment']['verdict']='insufficient_evidence'
         with self.assertRaises(InvalidJournalEvidence):ai.parse(json.dumps({**good,'assessment':'supported'}),snap)
         self.assertEqual(ai.parse(json.dumps(good),snap)['assessment'],'insufficient_evidence')

@@ -59,6 +59,17 @@ def sample_independent_review(catalog):
     }
 
 
+def sample_overall(catalog, limited=False):
+    facts = catalog["facts"]
+    support = next((f["id"] for f in facts if f["role"] == "supports"), None)
+    conflict = next((f["id"] for f in facts if f["role"] == "conflicts"), None)
+    verdict = ("insufficient_evidence" if limited else "mixed" if support and conflict else
+               "supported" if support else "contradicted" if conflict else "insufficient_evidence")
+    return {"verdict": verdict, "explanation": "The factor readings need to be considered alongside the risk of overlapping evidence.",
+            "fact_ids": [key for key in (support, conflict) if key] or [facts[0]["id"]],
+            "context_ids": ["blind_spots"]}
+
+
 def valid_assessment(snap):
     facts = snap["catalog"]["facts"]
     support = [f["id"] for f in facts if f["role"] == "supports"][:3]
@@ -68,6 +79,7 @@ def valid_assessment(snap):
                "mixed" if support and conflicts else "supported" if support else
                "contradicted" if conflicts else "insufficient_evidence")
     return {"assessment": verdict,
+        "overall_assessment": sample_overall(snap["catalog"], direction == "insufficient_data"),
         "independent_review": sample_independent_review(snap["catalog"]),
         "score_comparison": "The session and latest close broadly agree, while the wider context remains uncertain.",
         "explanation": "The proposed direction has support, but opposing momentum and unconfirmed price action call for caution.",
@@ -311,12 +323,14 @@ class SetupPersistenceAndAPITests(unittest.TestCase):
         self.assertEqual(first["status"], "completed")
         self.assertEqual(first["provider_model"], "test-model")
         self.assertEqual(first["requested_model"], "gpt-6.2-sol")
-        self.assertEqual(first["prompt_version"], "setup_review_v10_market_context")
+        self.assertEqual(first["prompt_version"], "setup_review_v11_overall")
+        self.assertEqual(first["result"]["overall_assessment"], sample_overall(self.snap["catalog"]))
         self.assertEqual(first["result"]["independent_review"], sample_independent_review(self.snap["catalog"]))
         self.assertEqual(self.client.post(url, json=body).json(), first)
         self.provider.assert_called_once()
         args = self.provider.call_args.kwargs
         self.assertIn("independent_review", args["text"]["format"]["schema"]["required"])
+        self.assertIn("overall_assessment", args["text"]["format"]["schema"]["required"])
         self.assertEqual(args["model"], first["requested_model"])
         self.assertFalse(args["store"])
         self.assertEqual(args["reasoning"], {"effort": "medium"})
