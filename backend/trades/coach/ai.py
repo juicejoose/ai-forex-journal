@@ -12,7 +12,7 @@ from trades.coach.zone_context import coach_zone_context
 from trades.coach.readout import build_readout, current_zone_events
 from trades.coach.premise import PremiseCheck, validate_premise
 
-PROMPT_VERSION='trade_coach_v15_classification'
+PROMPT_VERSION='trade_coach_v16_weighting'
 
 
 class CoachAssessment(StrictModel):
@@ -26,7 +26,7 @@ class CoachAssessment(StrictModel):
     watch_conditions: list[str] = Field(max_length=4)
     invalidation_conditions: list[str] = Field(max_length=4)
     independent_review: independent.IndependentReview
-    overall_assessment: overall.OverallAssessment
+    overall_assessment: overall.OverallExplanation
 
 
 INSTRUCTIONS='''You are a technical review copilot for an already-open, manually recorded EUR/USD H4 trade.
@@ -35,7 +35,7 @@ and the main concern or missing confirmation. Keep summary to two or three brief
 Use only the frozen evidence below. Python owns all values, factors, comparisons, patterns and
 conditions. Return only the required JSON. Never alter four-factor scores or invent evidence.
 Current supporting/conflicting facts concern the latest completed candle and any zone rule
-match on that candle. Earlier events and the trade-wide average are context, not ongoing
+match on that candle. Earlier events and the overlapping trade-wide average are context, not ongoing
 confirmation. A long is supported
 by bullish factors; a short by bearish ones. Include every required fact in its matching list.
 Use the trade's progression in the summary and overall assessment when material.
@@ -49,7 +49,8 @@ with the full average to distinguish a recent shift from sustained agreement or 
 readout.earlier_score_blocks summarizes all closes before the individual rows, oldest first.
 Compare block averages and counts cautiously, especially small or uneven samples. Never infer
 unseen paths from endpoints, missing values as zero, or extra confirmation from overlapping
-windows. All history is context only. It cannot override latest alignment or add points.
+windows. History cannot override latest alignment. Only Python's separate overall
+weighting uses the earlier completed closes as a single non-overlapping component.
 Use the full_trade fact ID when citing full-hold counts, runs or earlier blocks. Cite
 individual recent facts selectively. Never list all recent facts just because they exist.
 change_facts describe Python's entry-versus-latest comparisons, not a continuous trend.
@@ -243,6 +244,7 @@ def ai_input(snapshot):
             'forming_candle':snapshot.get('forming_candle'),
             'overall_basis':overall.basis(snapshot),
             'evidence_classification':snapshot.get('evidence_classification'),
+            'weighting':snapshot.get('weighting'),
             **snapshot['catalog']}
 
 
@@ -280,4 +282,4 @@ def parse(raw,snapshot):
         raise InvalidJournalEvidence('The coach response did not pass its evidence checks.') from exc
     readout = catalog['readout']
     headline = readout['strategy_alignment'] if readout['hold_closes'] else 'no_new_close'
-    return {**result.model_dump(), 'assessment': headline}
+    return {**overall.render(result, snapshot), 'assessment': headline}

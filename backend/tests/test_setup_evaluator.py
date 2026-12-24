@@ -59,18 +59,19 @@ def sample_independent_review(catalog):
     }
 
 
-def sample_overall(catalog, limited=False):
+def sample_overall(catalog, limited=False, *, weighted=False):
     facts = catalog["facts"]
     support = next((f["id"] for f in facts if f["role"] == "supports"), None)
     conflict = next((f["id"] for f in facts if f["role"] == "conflicts"), None)
     verdict = ("insufficient_evidence" if limited else "mixed" if support and conflict else
                "supported" if support else "contradicted" if conflict else "insufficient_evidence")
-    return {"verdict": verdict, "explanation": "The factor readings need to be considered alongside the risk of overlapping evidence.",
+    return {**({} if weighted or catalog.get("weighting") else {"verdict": verdict}),
+            "explanation": "The factor readings need to be considered alongside the risk of overlapping evidence.",
             "fact_ids": [key for key in (support, conflict) if key] or [facts[0]["id"]],
             "context_ids": ["blind_spots"]}
 
 
-def valid_assessment(snap):
+def valid_assessment(snap, *, weighted=False):
     facts = snap["catalog"]["facts"]
     support = [f["id"] for f in facts if f["role"] == "supports"][:3]
     conflicts = [f["id"] for f in facts if f["role"] == "conflicts"][:3]
@@ -79,7 +80,7 @@ def valid_assessment(snap):
                "mixed" if support and conflicts else "supported" if support else
                "contradicted" if conflicts else "insufficient_evidence")
     return {"assessment": verdict,
-        "overall_assessment": sample_overall(snap["catalog"], direction == "insufficient_data"),
+        "overall_assessment": sample_overall(snap["catalog"], direction == "insufficient_data", weighted=weighted),
         "independent_review": sample_independent_review(snap["catalog"]),
         "score_comparison": "The session and latest close broadly agree, while the wider context remains uncertain.",
         "explanation": "The proposed direction has support, but opposing momentum and unconfirmed price action call for caution.",
@@ -269,7 +270,7 @@ class SetupPersistenceAndAPITests(unittest.TestCase):
         self.snap = snapshot()
         self.builder = self.enterContext(patch("setups.api.build_setup_snapshot", return_value=self.snap))
         self.provider = self.enterContext(patch.object(main.client.responses, "create"))
-        self.provider.return_value = SimpleNamespace(status="completed", output_text=json.dumps(valid_assessment(self.snap)),
+        self.provider.return_value = SimpleNamespace(status="completed", output_text=json.dumps(valid_assessment(self.snap, weighted=True)),
                                                      model="test-model", id="test-response")
 
     def capture(self, body=None):
@@ -323,8 +324,9 @@ class SetupPersistenceAndAPITests(unittest.TestCase):
         self.assertEqual(first["status"], "completed")
         self.assertEqual(first["provider_model"], "test-model")
         self.assertEqual(first["requested_model"], "gpt-6.2-sol")
-        self.assertEqual(first["prompt_version"], "setup_review_v15_classification")
-        self.assertEqual(first["result"]["overall_assessment"], sample_overall(self.snap["catalog"]))
+        self.assertEqual(first["prompt_version"], "setup_review_v16_weighting")
+        self.assertEqual(first["result"]["overall_assessment"], {
+            **sample_overall(self.snap["catalog"], weighted=True), "verdict": first["score_context"]["weighting"]["verdict"]})
         self.assertEqual(first["result"]["independent_review"], sample_independent_review(self.snap["catalog"]))
         self.assertEqual(self.client.post(url, json=body).json(), first)
         self.provider.assert_called_once()

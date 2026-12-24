@@ -5,9 +5,10 @@ import { guideLegend, guideRows, reviewRecord, reviewStamp } from './reviewDetai
 export function AssessmentGuide({ review, snapshot }) {
   const [selected, setSelected] = useState(null)
   const primary = snapshot.trade ? 'Trade' : 'Setup'
+  const weighted = (snapshot.trade ? snapshot : review.score_context)?.weighting?.version === 1
   const columns = [[primary, primary + ' assessment']]
   if (review.result.independent_review) columns.push(['Market', 'Independent perspective'])
-  if (review.result.overall_assessment) columns.push(['Overall', 'Overall AI assessment'])
+  if (review.result.overall_assessment) columns.push(['Overall', weighted ? 'Weighted assessment' : 'Overall AI assessment'])
   const visible = selected === null ? columns : [columns[selected]]
   const rows = guideRows(assessmentInputs(review, snapshot), selected)
   const classified = Boolean(rows[0]?.[3])
@@ -48,7 +49,9 @@ export function AssessmentGuide({ review, snapshot }) {
         </tbody>
       )}
     </table>
-    {columns.length === 3 && <p className="rd-help">{classified
+    {columns.length === 3 && <p className="rd-help">{weighted
+      ? 'Python weights separate H4 periods once, then adds swing direction and persistence, zone reactions and higher timeframe direction. The AI explains the saved total.'
+      : classified
       ? 'Classes describe the inputs available for this review. They carry no numerical weights. See What shaped this verdict for the evidence cited.'
       : 'The overall verdict weighs both analyses without adding strategy points.'}</p>}
   </div>

@@ -3,23 +3,40 @@ from typing import Literal
 
 from pydantic import Field
 
+import assessment_weighting
 import evidence_classification
 from independent_review import check_interpretation
 from journals.grounding import StrictModel
 
 
-class OverallAssessment(StrictModel):
-    verdict: Literal["supported", "contradicted", "mixed", "insufficient_evidence"]
+class OverallExplanation(StrictModel):
     explanation: str = Field(min_length=1, max_length=420)
     fact_ids: list[str] = Field(min_length=1, max_length=4)
     context_ids: list[Literal["structure", "structure_detail", "daily", "weekly", "volatility", "news", "forming",
                               "counterargument", "blind_spots"]] = Field(min_length=1, max_length=5)
 
 
+class OverallAssessment(OverallExplanation):
+    """Older unweighted assessments included the model's verdict."""
+    verdict: Literal["supported", "contradicted", "mixed", "insufficient_evidence"]
+
+
 INSTRUCTIONS = """
-After the individual analyses, write overall_assessment as the single main headline.
-Decide how well the frozen evidence supports the user's long or short direction at
-the cutoff. Keep the original setup assessment or Python trade alignment intact.
+For overall_assessment explain Python's frozen weighting.verdict relative to the
+proposed or recorded side. This is a signed alignment score, never a probability.
+Do not supply, recompute, upgrade or downgrade the verdict or any points.
+Use weighting only for the overall explanation. Keep the individual setup
+assessment, independent perspective and latest H4 trade alignment separate.
+The component points already include direction and weight. Positive favors the
+user's side even for shorts. Null means unavailable. Empty strategy periods
+redistribute within the strategy allocation. Other unavailable inputs reduce
+coverage. Describe the strongest contributors and any material tension or gaps.
+Only the non-overlapping strategy periods, confirmed swing direction and its
+persistence adjustment, strongest eligible latest zone rule and higher timeframe
+directions contribute. Earlier in-trade closes have their own weighted average.
+Do not add overlapping averages, streaks or momentum again. Cite the full trade
+or applicable score window when discussing the earlier periods. Use qualitative
+language. Python displays the actual figures and the full contribution table.
 Use market_context in the independent review and the overall assessment only.
 Keep the original analysis grounded in the strategy, plan, zones, notes and
 timing evidence provided for that analysis.
@@ -47,14 +64,14 @@ reconstruct it from a quote, chart or later price.
 
 Explain the decisive agreement or tension between the original evidence and
 the independent reading in one or two short sentences. Prefer specific implications
-to a recap. Weigh materiality without fixed weights, extra strategy points or
+to a recap. Explain materiality without adding extra strategy points or
 double-counting overlapping observations. Keep all the same qualitative prose
 and evidence restrictions. The independent review remains a separate analysis.
 Use only general implications of verified news_read here. Keep report details in
 news_read. Calendar timing, releases and ATR can qualify risk, never decide direction.
 Use "structure" for confirmed H4 swing direction. Cite "structure_detail" when using
-swing persistence, freshness, BOS, CHoCH or the possible range check. These qualify
-the reading without adding a directional vote. A change of character is a warning,
+swing persistence, freshness, BOS, CHoCH or the possible range check. The persistence
+adjustment belongs to the same swing direction. A change of character is a warning,
 not a confirmed reversal. A swing break and a zone event on the same move may
 overlap. Never count that move twice or use a historical break as current confirmation.
 
@@ -63,19 +80,29 @@ Include a directional fact if any are available. In context_ids cite one to five
 distinct keys from overall_basis.context_roles that contributed to the synthesis.
 Prefer applicable structure, daily or weekly evidence. Cite news only for a supplied
 news_read. The role of each reference is relative to the proposed or recorded side.
-Only roles supports and conflicts count as directional evidence. Context and a
-hypothetical counterargument alone cannot establish opposition.
-- supported needs a cited supports role, contradicted needs a cited conflicts role.
-- mixed requires BOTH roles across the cited facts and context, with meaningful
-  competing signals. Do not default to mixed for a minor caveat.
-- insufficient_evidence means the evidence cannot sustain a directional review.
-  It is required when overall_basis.limitation is set. Explain the gap, especially
-  when a new H4 close is still pending.
+Context and hypothetical risks cannot supply additional votes. For mixed, explain
+the opposing contributions. For neutral, explain the limited directional evidence.
+For insufficient_evidence, explain the limitation, especially a pending H4 close.
 """ + evidence_classification.INSTRUCTIONS
 
 
 def classify(snapshot):
     return evidence_classification.classify(snapshot, basis(snapshot))
+
+
+def review_inputs(snapshot, *, setup_rows=None):
+    allowed = basis(snapshot)
+    return {
+        "evidence_classification": evidence_classification.classify(snapshot, allowed),
+        "weighting": assessment_weighting.calculate(snapshot, allowed["limitation"], setup_rows=setup_rows),
+    }
+
+
+def render(result, snapshot):
+    data = result.model_dump()
+    if snapshot.get("weighting"):
+        data["overall_assessment"]["verdict"] = snapshot["weighting"]["verdict"]
+    return data
 
 
 def basis(snapshot):
@@ -117,7 +144,11 @@ def basis(snapshot):
 def validate(overall, snapshot, facts):
     check_interpretation(overall.explanation)
     allowed = basis(snapshot)
-    if allowed["limitation"] and overall.verdict != "insufficient_evidence":
+    weighting = snapshot.get("weighting")
+    if not weighting and not isinstance(overall, OverallAssessment):
+        raise ValueError("The frozen weighted assessment is missing")
+    verdict = weighting["verdict"] if weighting else overall.verdict
+    if allowed["limitation"] and verdict != "insufficient_evidence":
         raise ValueError("Incomplete evidence cannot support a current verdict")
     roles = allowed["context_roles"]
     bar = snapshot.get("forming_candle")
@@ -135,9 +166,13 @@ def validate(overall, snapshot, facts):
                 or fact["evidence"].get("scope") == "economic_calendar"):
             raise ValueError("Unknown or schedule-only assessment fact")
         cited.add(fact["role"])
-    if (overall.verdict != "insufficient_evidence" and not cited.intersection({"supports", "conflicts"})
+    if (verdict != "insufficient_evidence" and not cited.intersection({"supports", "conflicts"})
             and any(f["role"] in ("supports", "conflicts") for f in facts.values())):
         raise ValueError("Missing primary directional evidence")
+    if weighting:
+        # The frozen component table justifies the Python verdict. The AI only
+        # selects references for its explanation, including non-directional cautions.
+        return
     cited.update(roles[key] for key in overall.context_ids)
     required = {"supported": {"supports"}, "contradicted": {"conflicts"},
                 "mixed": {"supports", "conflicts"}, "insufficient_evidence": set()}

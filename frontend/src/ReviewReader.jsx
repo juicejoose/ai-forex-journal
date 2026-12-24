@@ -7,6 +7,7 @@ import { reviewNavigation, reviewTabIndex } from './reviewNavigation.js'
 import { AssessmentGuide, AssessmentRecord } from './ReviewAbout.jsx'
 import FormingObservation from './FormingObservation.jsx'
 import VerdictEvidence from './VerdictEvidence.jsx'
+import AssessmentWeighting from './AssessmentWeighting.jsx'
 import './ReviewDetails.css'
 import { NewsContext, TechnicalContext, Counterargument } from './ReviewMarketContext.jsx'
 
@@ -60,6 +61,8 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
         props: { review, snapshot, windows, overall, forming, independent, children } },
       (overall || independent) && { id: 'verdict', label: overall ? 'What shaped this verdict' : 'Cited facts',
         view: VerdictEvidence, props: { overall, independent, snapshot } },
+      overall?.weighting && { id: 'weighting', label: 'Assessment weighting',
+        content: <AssessmentWeighting overall={overall} /> },
       forming && { id: 'forming', label: 'Forming H4 candle', view: FormingObservation,
         props: { saved: forming, rules: snapshot.trade ? snapshot.rule_set : snapshot.rule_evaluation?.rule_set,
           cited: overall && result.overall_assessment.context_ids.includes('forming') } },

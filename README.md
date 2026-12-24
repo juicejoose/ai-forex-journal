@@ -31,9 +31,24 @@ Timestamped observations are retained in SQLite. A review freezes the calendar a
 
 ## Overall AI assessment
 
-New **Trades** and **Setup evaluator** reviews lead with a verdict on the recorded or proposed direction. The AI weighs the original assessment alongside the independent market perspective in the same request. The original analyses and Python scores remain visible below the headline.
+New **Trades** and **Setup evaluator** reviews lead with Python’s weighted assessment of the recorded or proposed direction. The model explains the frozen result and cites the evidence. Its response schema excludes the overall score and verdict. The individual assessment, independent perspective and original four-factor scores remain separate. Older reviews keep their original results.
 
-**Supported** and **Contradicted** require matching directional evidence. **Mixed evidence** requires both supporting and opposing observations. For example, the setup can support a long while weekly closes point lower. Volatility, scheduled events and published economic figures can qualify the interpretation but cannot establish direction. **Insufficient evidence** flags gaps. An open trade awaiting its first completed H4 candle shows **Awaiting H4 close**.
+### Assessment weighting v1
+
+Open **Expand → Assessment weighting** for the saved breakdown, coverage and candle ranges. Positive points favor the proposed or recorded side. Negative points challenge it. The same market reading reverses sign for a short. The result measures alignment on a scale from −100 to +100. The weights are personal design choices without historical calibration or a probability interpretation.
+
+| Component | Setup Evaluator | Trades AI Coach |
+|---|---|---|
+| Four factors · 55 | Latest H4 20, custom range excluding latest 25, preceding setup closes 10 | Latest in-trade close 30, all earlier in-trade closes 25 |
+| H4 structure · 20 | Swing direction 15, persistence up to 5 | Same |
+| Zone reactions · 15 | Strongest eligible match at the latest close | Same |
+| Higher timeframes · 10 | Daily 7, weekly 3 | Same |
+
+Python divides each period’s average market net by the saved maximum per candle, applies the side and multiplies by the allocated points. Each completed close enters one strategy period. The entry baseline, overlapping averages and streaks carry no second allocation. An empty period redistributes its allocation proportionally across the remaining strategy periods. A nonempty period missing a score stays unavailable. Coverage sums the weights of usable inputs, including neutral readings. Optional gaps never increase another category’s weight. A trade awaiting its first in-trade close shows **Awaiting H4 close**. Missing required readings give **Insufficient evidence** without a numeric result.
+
+A persistent sequence earns 5 extra points in the swing direction, an established sequence 2.5 and an emerging sequence zero. The later of the two most recent swing confirmations must fall within the latest six completed H4 closes. A held retest contributes 15 points, a rejection 12 and a breakout 10. The strongest eligible match counts once. Equally strong opposing matches cancel. Proximity, older reactions, forming candles, volatility, news and trader notes have no direct points.
+
+The total is the sum of the displayed contributions rounded to hundredths. At +25 the verdict is **Supported** and at +60 **Strongly supported**. At −25 it is **Contradicted** and at −60 **Strongly contradicted**. Inside the open interval from −25 to +25, opposing contributions or tied opposing zone reactions yield **Mixed evidence**. Otherwise the reading is **Neutral**. For example, +2/5 across all long strategy periods earns +22. The remaining 45 points can outweigh that. At +5/5 the maximum opposing evidence leaves +10 and a mixed verdict. No AI override is enabled.
 
 Choose **Expand** to read both analyses. **What shaped this verdict** shows the observations the AI cited. At the bottom, **What the AI considers** compares the available signals, context and timing inputs for each analysis. It sits separately from **Assessment record**, which shows the cutoff, model and strategy version. Earlier reviews keep their saved results.
 
@@ -46,7 +61,7 @@ Python saves a versioned classification with each new trade review or setup asse
 - Daily and weekly closes provide supporting evidence. ATR and published releases describe risk. Schedules provide timing only. The forming candle is provisional and applies only to the overall verdict.
 - A setup checks the proposed idea and optional plan. A trade compares the stated premise with the entry baseline and subsequent closes. Initial levels describe placement. They cannot establish whether the trader followed their plan.
 
-Classes carry no numerical weights. Existing fact roles, citation checks and four-factor points still apply. Older reviews keep their original guide and are never reclassified on read.
+The weighting applies to the specified components only. A classification alone adds no points. Existing fact roles and four-factor points still apply. Older reviews keep their original guide and are never reclassified on read.
 
 ### Forming H4 candle
 
@@ -615,6 +630,7 @@ Selected backend test coverage:
 | `tests/test_independent_review.py` | 6 | Saved facts, conflicts, calendar boundaries, optional conditions and unscored interpretation |
 | `tests/test_overall_assessment.py` | 6 | Directional evidence, structure details, conflicting timeframes, news and calendar limits, and invalid citations |
 | `tests/test_evidence_classification.py` | 3 | Fact coverage, separate direction and purpose, older zone events and timing limits |
+| `tests/test_assessment_weighting.py` | 8 | Window boundaries, direction, coverage, zone caps, freshness, thresholds, cutoff and model authority |
 | `tests/test_forming_review.py` | 6 | Live support and resistance tests, provisional indicators, frozen previews, exclusions and citations |
 | `tests/test_market_data.py` | 14 | Session boundaries, candle validation, history cutoff, and provider errors |
 | `tests/test_journal_evidence.py` | 13 | Saving, immutable original evidence, repeated saves, and older database migration |

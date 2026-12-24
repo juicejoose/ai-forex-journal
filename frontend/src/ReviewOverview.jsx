@@ -8,6 +8,7 @@ const icons = {
   mixed: 'M3 7h17l-4-4m4 4-4 4M21 17H4l4-4m-4 4 4 4',
   insufficient_evidence: 'M5 12h.1M12 12h.1M19 12h.1',
   waiting: 'M12 5v7l5 3',
+  neutral: 'M5 12h14',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   strategy: 'M3 18l6-7 4 4 8-10m-6 0h6v6',
   perspective: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM16 8l-2.5 5.5L8 16l2.5-5.5Z',
@@ -23,14 +24,17 @@ function Icon({ name }) {
 function Verdict({ overall, forming, snapshot, onOpen }) {
   if (!overall) return <p className="coach-overall-missing">Overall assessment unavailable · Check saved evidence</p>
   const waiting = snapshot.catalog.readout?.hold_closes === 0
-  return <section className="review-verdict" aria-label="Overall AI assessment" data-tone={waiting ? 'waiting' : overall.verdict}>
+  return <section className="review-verdict" aria-label="Overall AI assessment" data-tone={waiting ? 'waiting' : overall.tone}>
     <div className="review-line">
-      <h4><span className="review-medallion"><Icon name={waiting ? 'waiting' : overall.verdict} /></span>
-        <span><small>Overall AI assessment</small>{overall.label}</span>
+      <h4><span className="review-medallion"><Icon name={waiting ? 'waiting' : overall.tone} /></span>
+        <span><small>{overall.weighting ? 'Weighted assessment' : 'Overall AI assessment'}</small>{overall.label}</span>
       </h4>
       <button type="button" onClick={() => onOpen('verdict')}>Why this verdict <Icon name="arrow" /></button>
     </div>
     <p>{overall.explanation}</p>
+    {overall.weighting && <button className="review-weight-link" type="button" onClick={() => onOpen('weighting')}>
+      {overall.weighting.score !== null && 'Coverage ' + overall.weighting.coverage + '% · '}View weighting <Icon name="arrow" />
+    </button>}
     {forming?.hasAlert && <button type="button" className="review-provisional" onClick={() => onOpen('forming')}>
       <span>{forming.headline} · Unconfirmed</span><Icon name="arrow" />
     </button>}

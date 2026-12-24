@@ -55,7 +55,7 @@ class SetupZoneReviewTests(unittest.TestCase):
 
     def answer(self, **kwargs):
         payload = json.loads(kwargs['input'])
-        result = valid_assessment(self.snap)
+        result = valid_assessment(self.snap, weighted=True)
         result['zone_comparison'] = 'Earlier resistance gave way, but the latest rejection challenges the idea.'
         for fact in payload['facts']:
             if 'score_window' in fact['evidence'] or (fact['evidence'].get('on_latest_candle')
@@ -83,6 +83,7 @@ class SetupZoneReviewTests(unittest.TestCase):
         self.assertEqual(reaction['use'], 'signal')
         self.assertEqual(reaction['fact_ids'], [zones['Z1']['latest_match']['fact_id']])
         self.assertEqual(zones['Z1']['latest_match']['relation'], 'conflicts')
+        self.assertEqual(next(p for p in sent['weighting']['components'] if p['key'] == 'zones')['points'], -12)
         self.assertNotIn('source_candles', sent)
         self.assertNotIn('zone_reviews', sent['score_windows'])
         self.assertEqual(sent['score_windows']['custom']['start'], self.start)
@@ -160,6 +161,8 @@ class SetupZoneReviewTests(unittest.TestCase):
         self.assertEqual(anchor['last_candle']['close_time'], context['custom']['start'])
         self.assertEqual(anchor['followup']['candle_count'], 0)
         evidence = ai.assessment_snapshot(self.snap, context)
+        attempt['result']['overall_assessment'].pop('verdict')
+        ai.parse_assessment(json.dumps(attempt['result']), evidence)
         missing = deepcopy(attempt['result'])
         missing['conflicting_facts'].remove(context['zone_reviews']['Z1']['latest_match']['fact_id'])
         with self.assertRaises(ai.InvalidJournalEvidence):

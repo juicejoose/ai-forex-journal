@@ -187,7 +187,7 @@ header + .review-reader, .se-row + .review-reader { border-top: 0; }
 @container review-menu (max-height: 37rem) {
   .review-tabs > div + div { margin-top: .22rem; }
   .review-group-name { padding-block: .15rem .08rem; }
-  .coach-dialog .review-tabs button { min-height: 1.5rem; padding-block: .2rem; }
+  .coach-dialog .review-tabs button { min-height: max(24px, 1.44rem); padding-block: .17rem; }
 }
 .review-content { grid-area: 1 / 1; padding: var(--inset); color: var(--text-h); overflow-wrap: anywhere; }
 .coach-dialog .review-content:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }

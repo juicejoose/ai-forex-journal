@@ -1,0 +1,41 @@
+.coach-dialog .review-overview .review-weight-link {
+  margin-top: .45rem; border-color: transparent; color: var(--accent); background: none; padding-inline: 0;
+}
+.weighting { font-size: .8rem; font-variant-numeric: tabular-nums; }
+.weight-head, .weight-total, .weight-family h5 {
+  display: flex; align-items: baseline; gap: .55rem; justify-content: space-between;
+}
+.weight-head { flex-wrap: wrap; }
+.weight-head strong { font-size: 1.04rem; }
+.weight-head span, .weighting p, .weight-key { color: var(--text); }
+.weight-head b { color: var(--text-h); }
+.weight-family { border-radius: 8px; border: 1px solid var(--border); margin-bottom: .5rem; overflow: hidden; }
+.weight-family h5 {
+  padding: .43rem .7rem; background: color-mix(in srgb, var(--market) 6%, var(--bg));
+}
+.weight-family h5 span { margin-left: auto; color: var(--text); font-weight: 500; }
+.weight-family h5 b { width: 4rem; text-align: right; }
+.weight-row {
+  display: grid; align-items: center; gap: .55rem; grid-template-columns: minmax(11rem, 1.4fr) 1fr 3.7rem 4rem;
+  padding: .38rem .7rem; font-size: .76rem;
+}
+.weight-row + .weight-row { border-top: 1px solid var(--border); }
+.weight-key { font-size: .69rem; padding-block: .65rem .32rem; }
+.weight-row > :nth-child(2) { text-align: center; white-space: nowrap; }
+.weight-row > :nth-child(n+3) { text-align: right; }
+.weighting .weight-row small { margin: .06rem 0 0; font-size: .69rem; }
+.weight-row small::first-letter { text-transform: uppercase; }
+.weighting [data-tone] b, .weight-family h5 b { color: var(--tone); }
+.weight-track { position: relative; height: .34rem; border-radius: .2rem; background: var(--social-bg); }
+.weight-track::before { content: ''; position: absolute; left: 50%; inset-block: -.18rem; width: 1px; background: var(--line); }
+.weight-track i { position: absolute; top: 0; height: 100%; background: var(--tone); border-radius: .18rem; }
+.weight-total { font-weight: 600; padding: .25rem .7rem .7rem; }
+.weighting details { border-top: 1px solid var(--border); }
+.weighting summary { cursor: pointer; color: var(--accent); font-weight: 550; padding: .7rem 0; }
+@container overview (max-width: 36rem) {
+  .weighting .weight-row { grid-template-columns: 1fr 3.3rem 3.5rem; gap: .25rem; padding-inline: .45rem; }
+  .weighting .weight-row > :nth-child(2) { display: none; }
+  .weighting .weight-family h5 { gap: .25rem; padding-inline: .45rem; }
+  .weighting .weight-family h5 b { width: 3.5rem; flex: none; }
+  .weighting .weight-family h5, .weighting .weight-row { font-size: .73rem; }
+}
