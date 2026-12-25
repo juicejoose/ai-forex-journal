@@ -157,11 +157,12 @@ def build_evidence_catalog(snapshot: dict, *, allow_partial=False) -> dict:
         end = _utc(snapshot["session"]["end_utc"])
         if allow_partial:
             from market.data import session_bounds
+            from market.hours import is_session
             from datetime import date
             label = date.fromisoformat(snapshot["journal_date"])
             as_of = _utc(snapshot["as_of"])
             expected = int((min(as_of, end) - start).total_seconds() // 14400)
-            if (snapshot.get("analysis_kind") != "intraday" or label.weekday() >= 5
+            if (snapshot.get("analysis_kind") != "intraday" or not is_session(label)
                     or (start, end) != session_bounds(label) or not 1 <= count <= 6
                     or count != expected or snapshot["session"]["candle_count"] != count
                     or snapshot["session"]["complete"] is not (count == 6)

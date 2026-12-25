@@ -69,6 +69,7 @@ export function AssessmentRecord({ review, snapshot }) {
       <h5>{snapshot.trade ? 'Trade review' : 'Setup assessment'}</h5>
       <span className="rd-pill" data-tone={complete ? 'positive' : 'caution'}>{review.status}</span>
     </div>
+    {snapshot.market_closure && <p className="rd-help">Market closed at cutoff — {snapshot.market_closure.name}. Prices through {reviewStamp(snapshot.data_through)}.</p>}
     <dl className="rd-stats rd-times">{timing.map(([label, time]) => <div key={label}>
       <dt>{label}</dt><dd>{reviewStamp(time)}</dd>
     </div>)}</dl>

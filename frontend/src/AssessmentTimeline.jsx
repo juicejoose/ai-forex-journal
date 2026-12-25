@@ -171,7 +171,7 @@ export default function AssessmentTimeline({ review, snapshot, initialWindow }) 
     </div>
     <div className="se-map-notes">
       <p>The AI received Python’s summaries and evidence for these windows. Overlapping windows share candles.</p>
-      <p>Row dates show the start in New York. Bar length shows candle count, with weekends skipped.</p>
+      <p>Row dates show the start in New York. Bar length counts candles and skips scheduled closures.</p>
       {trade && model.through <= model.entered && <p>No H4 candle had closed during the trade at review time. Only entry and context evidence were available.</p>}
       {trade && snapshot.covers_latest_close === false && <p>The latest scheduled H4 close was missing when the coach reviewed this trade.</p>}
       {!trade && !review.score_context?.full && <p>This assessment has no saved full setup window.</p>}

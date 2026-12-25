@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, StrictBool
 
 import database as db
 from market.data import NY, UTC, session_bounds
+from market.hours import next_session, is_session
 from market.strategy_rules import RULE_SET_ID
 
 router = APIRouter()
@@ -35,6 +36,14 @@ def init_schedule():
             )
         """)
         con.execute("INSERT OR IGNORE INTO journal_schedule (id) VALUES (1)")
+        # A server upgraded during a closure may already have queued that date.
+        row = _row(con)
+        if row["next_date"] and not row["claim_token"]:
+            queued = date.fromisoformat(row["next_date"])
+            if not is_session(queued):
+                following = next_session(queued)
+                con.execute("UPDATE journal_schedule SET next_date=?, ready_at=?, attempts=0 WHERE id=1",
+                            (following.isoformat(), session_bounds(following)[1].isoformat()))
         # Progress for the most recent user-confirmed calendar month only.
         con.execute("""
             CREATE TABLE IF NOT EXISTS journal_month_days (
@@ -42,12 +51,6 @@ def init_schedule():
                 claim_token TEXT, lease_until TEXT
             )
         """)
-
-
-def _weekday(day):
-    while day.weekday() >= 5:
-        day += timedelta(days=1)
-    return day
 
 
 def _row(con):
@@ -86,7 +89,7 @@ def configure(enabled, now):
             day = now.astimezone(NY).date()
             if now >= session_bounds(day)[1]:
                 day += timedelta(days=1)
-            day = _weekday(day)
+            day = next_session(day)
         # Turning off also invalidates a worker currently waiting on a provider.
         con.execute("""
             UPDATE journal_schedule SET next_date = ?, ready_at = ?, attempts = 0,
@@ -96,7 +99,7 @@ def configure(enabled, now):
 
 
 def _advance(con, day, status):
-    following = _weekday(day + timedelta(days=1))
+    following = next_session(day + timedelta(days=1))
     con.execute("""
         UPDATE journal_schedule SET next_date = ?, ready_at = ?, attempts = 0,
             claim_token = NULL, last_date = ?, last_status = ? WHERE id = 1
@@ -110,6 +113,9 @@ def _claim(now):
         if not row["next_date"] or now < datetime.fromisoformat(row["ready_at"]):
             return None
         day = date.fromisoformat(row["next_date"])
+        if not is_session(day):
+            _advance(con, day, "closed")
+            return None
         if db.has_scored_session(con, day, RULE_SET_ID):
             _advance(con, day, "existing")
             return None

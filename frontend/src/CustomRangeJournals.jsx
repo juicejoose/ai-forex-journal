@@ -65,7 +65,7 @@ export default function CustomRangeJournals({ activeTab, onBusyChange, onDirtyTa
   async function generate(event) {
     event.preventDefault()
     if (busy || !options) return
-    const details = customRangeDetails(start, end, options.max_calendar_days)
+    const details = customRangeDetails(start, end, options.max_calendar_days, options.closures)
     if (details.error) { setError(details.error); return }
     if (!canReplace()) return
     setError(''); setPending('generate')

@@ -3,7 +3,7 @@
 from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
 
-from market import data as md
+from market import data as md, hours
 from journals.grounding import InvalidJournalEvidence, build_evidence_catalog, _utc
 from market.strategy_rules import RULE_SET_ID, rule_set_definition, evaluate_strategy, _session_average
 
@@ -17,9 +17,9 @@ def trading_dates(start_date, end_date):
     if days > MAX_RANGE_DAYS:
         raise md.MarketDataError(f"Choose a range of at most {MAX_RANGE_DAYS} calendar days, including both dates.", 422)
     dates = [start_date + timedelta(days=i) for i in range(days)]
-    dates = [day for day in dates if day.weekday() < 5]
+    dates = [day for day in dates if hours.is_session(day)]
     if not dates:
-        raise md.MarketDataError("This range has no weekday trading sessions. Include at least one weekday.", 422)
+        raise md.MarketDataError("This range has no trading sessions. Choose a weekday when EUR/USD was open.", 422)
     return dates
 
 
@@ -29,7 +29,7 @@ def get_range_market_data(start_date, end_date):
     if md.session_bounds(end_date)[1] > datetime.now(timezone.utc):
         raise md.MarketDataError("Choose an end date whose 5 p.m. New York cutoff has passed.", 422)
     start, end = md.session_bounds(dates[0])[0], md.session_bounds(dates[-1])[1]
-    expected = [md.session_bounds(day)[0] + i * md.CANDLE_DURATION for day in dates for i in range(6)]
+    expected = list(hours.scheduled_bars(start, end))
     raw = md._fetch_candles(end, count=md.WARMUP_COUNT + len(expected) + 50)
     retrieved = datetime.now(timezone.utc)
     candles = md._parse_candles(raw, end)
@@ -46,6 +46,7 @@ def get_range_market_data(start_date, end_date):
         "calendar_day_count": (end_date - start_date).days + 1,
         "trading_dates": [day.isoformat() for day in dates], "trading_day_count": len(dates),
     })
+    snapshot["range"]["closures"] = hours.closures_between(start_date, end_date)
     return snapshot
 
 

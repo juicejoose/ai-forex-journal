@@ -134,11 +134,11 @@ export default function JournalMonth({ month, disabled, onProcessed }) {
     </button>}
     {preview && <div className="jh-month-panel">
       <div className="jh-month-copy" role="status">
-        <strong>{formatMonth(month)} · {count ? `${count} missing ${count === 1 ? 'weekday' : 'weekdays'}` : 'No missing days to generate'}</strong>
+        <strong>{formatMonth(month)} · {count ? `${count} missing ${count === 1 ? 'session' : 'sessions'}` : 'No missing days to generate'}</strong>
         {count > 0 ? <>
           <p>Save a EUR/USD four-factor journal for each empty date with six completed H4 candles. Existing entries stay unchanged.</p>
           <p>No OpenAI credits used. You can generate a summary in each saved journal.</p>
-        </> : <p>Only empty weekdays after the 5 p.m. New York close qualify.</p>}
+        </> : <p>Only missing sessions after the 5 p.m. New York close qualify. Market holidays are skipped.</p>}
       </div>
       <div className="jh-month-controls">
         <button type="button" className="jh-button" onClick={() => setPreview(null)} disabled={Boolean(pending)}>{count ? 'Cancel' : 'Close'}</button>

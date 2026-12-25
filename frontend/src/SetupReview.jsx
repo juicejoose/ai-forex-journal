@@ -176,7 +176,8 @@ function SetupOverview({ record, disabled, onRecordTrade, onDelete, onEdit, onOp
       </>}
     </dl>
     {quote.status === 'available' && <p className="se-help">Practice bid {displayPrice(quote.bid)} · ask {displayPrice(quote.ask)}. The quote does not affect four-factor scores.</p>}
-    {quote.reason && <p className="se-help">{quote.reason} Using the last completed close.</p>}
+    {snapshot.market_closure ? <p className="se-notice">Market closed at cutoff — {snapshot.market_closure.name}. Using the last completed H4 close.</p>
+      : quote.reason && <p className="se-help">{quote.reason} Using the last completed close.</p>}
     {snapshot.prior_session_context && <p className="se-notice">No H4 candle had closed in this session. Scores reflect the previous completed session.</p>}
     {snapshot.edited_at && <p className="se-help">Inputs edited {setupTime(snapshot.edited_at)}. Market evidence and strategy scores are fixed at the original cutoff.</p>}
     {snapshot.preview_id && !snapshot.edited_at && <p className="se-help">Fixed chart preview at the evidence cutoff. You finalized your inputs at {setupTime(snapshot.finalized_at)}.</p>}

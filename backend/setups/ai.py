@@ -427,6 +427,7 @@ def ai_input(snapshot):
         "assessment_mode": "planned_trade" if snapshot.get("trade_plan") else "market_setup",
         "cutoff_at": snapshot["cutoff_at"], "data_through": snapshot["data_through"],
         "prior_session_context": snapshot["prior_session_context"],
+        "market_closure": snapshot.get("market_closure"),
         "score_windows": snapshot.get("score_windows"),
         "market_context": snapshot.get("market_context"),
         "forming_candle": snapshot.get("forming_candle"),

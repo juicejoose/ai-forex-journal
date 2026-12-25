@@ -1,6 +1,6 @@
 """Freeze only evidence available at an explicit cutoff; never change scoring."""
 from copy import deepcopy
-from datetime import datetime, timedelta
+from datetime import datetime
 from decimal import Decimal
 import hashlib
 import json
@@ -12,7 +12,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from market import data as md
-from market import chart_context, forming, indicators, strategy_rules, today, zone_history, zone_patterns
+from market import hours, chart_context, forming, indicators, strategy_rules, today, zone_history, zone_patterns
 from setups import scores, trade_plan
 
 
@@ -52,7 +52,7 @@ def validated_quote(raw, cutoff):
 def _version_hash():
     """Fingerprint the calculation sources in a stable order, independent of their folders."""
     sources = (
-        indicators.__file__, md.__file__, strategy_rules.__file__, today.__file__,
+        hours.__file__, indicators.__file__, md.__file__, strategy_rules.__file__, today.__file__,
         __file__, zone_history.__file__, zone_patterns.__file__, trade_plan.__file__,
         scores.__file__, chart_context.__file__, forming.__file__,
     )
@@ -92,13 +92,18 @@ def build_setup_snapshot(entry, *, include_full_score=False):
         raise md.MarketDataError("Choose a historical cutoff from 2000 through the present, including its timezone.", 422)
     raw_quote = None
     quote_error = None
-    if entry.include_quote:
+    if entry.include_quote and hours.closure_at(received):
+        quote_error = "Market closed."
+    elif entry.include_quote:
         try:
             raw_quote = fetch_quote()
         except md.MarketDataError as exc:
             quote_error = str(exc)
     partial = forming.fetch(datetime.now(md.UTC)) if entry.mode == "live" and raw_quote is not None else None
     cutoff = entry.as_of.astimezone(md.UTC) if entry.mode == "historical" else datetime.now(md.UTC)
+    if entry.include_quote and hours.closure_at(cutoff):
+        raw_quote = partial = None
+        quote_error = "Market closed."
     if any(zone.observed_at and zone.observed_at > cutoff for zone in entry.zones):
         raise md.MarketDataError("A zone's observation time cannot be after the evaluation cutoff.", 422)
     if any(zone.origin_at and zone.origin_at > cutoff for zone in entry.zones):
@@ -111,9 +116,7 @@ def build_setup_snapshot(entry, *, include_full_score=False):
     prior_session = view["market_data"] is None
     if prior_session:
         # Before this session's first close, show the previous completed session explicitly.
-        previous_date = datetime.fromisoformat(view["session"]["start"]).astimezone(md.NY).date()
-        while previous_date.weekday() >= 5:
-            previous_date -= timedelta(days=1)
+        previous_date = hours.previous_session(datetime.fromisoformat(view["session"]["end"]).astimezone(md.NY).date())
         market = md.get_market_data(previous_date, include_source=True, source_history=history)
         evaluation = strategy_rules.evaluate_strategy(market)
     else:
@@ -137,6 +140,7 @@ def build_setup_snapshot(entry, *, include_full_score=False):
         "entry": entry.model_dump(mode="json", exclude={"request_id"}),
         "observation_provenance": "retrospective_user_input" if entry.mode == "historical" else "user_input_at_capture",
         "prior_session_context": prior_session, "market_state": view["market_state"],
+        "market_closure": view["market_closure"],
         "source_candles": source, "market_data": market, "rule_evaluation": evaluation,
         "quote": quote_data, "reference_price": reference,
         "zones": zones, "trade_plan": trade_plan.calculate_trade_plan(entry.trade_plan, entry.direction, zones)}

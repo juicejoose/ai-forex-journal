@@ -1,7 +1,8 @@
 """Read-only post-entry chart. Never used by setup or entry strategy assessment."""
 from datetime import datetime, timedelta
 
-from market import data as md
+from market import data as md, hours
+from market.hours import scheduled_bars, trading_bar
 from trades import storage as db
 from trades.calculations import trade_outcome
 from trades.zones import timeline_zone_history
@@ -26,25 +27,6 @@ def entry_chart(at=None):
         raise md.MarketDataError('Choose a chart time from 2000 through the present.', 422)
     boundary = bar_start(center)
     return build_context(boundary, boundary, now)
-
-
-def trading_bar(at):
-    local = at.astimezone(md.NY)
-    return local.weekday() < 4 or (local.weekday() == 4 and local.hour < 17) or (local.weekday() == 6 and local.hour >= 17)
-
-
-def scheduled_bars(start, end):
-    """Build each New York session separately so DST weekends keep their real gap."""
-    day = start.astimezone(md.NY).date()
-    last = end.astimezone(md.NY).date() + timedelta(days=1)
-    while day <= last:
-        if day.weekday() < 5:
-            session_start, _ = md.session_bounds(day)
-            for index in range(6):
-                opened = session_start + index * md.CANDLE_DURATION
-                if start <= opened < end:
-                    yield opened
-        day += timedelta(days=1)
 
 
 def _history(start, cutoff):
@@ -112,7 +94,9 @@ def build_timeline(record, now):
     candles = rows[CONTEXT_CANDLES:]
     expected = list(scheduled_bars(start, cutoff))
     available = {c.open_time for c in selected}
-    missing = [at for at in expected if at not in available]
+    closure = hours.closure_at(cutoff)
+    missing = [at for at in expected if at not in available and
+               (not closure or at + md.CANDLE_DURATION <= cutoff)]
     events = []
     for kind, at, price in [('entry', entered, entry['entry_price']), ('exit', exited, record['exit']['exit_price'] if exited else None)]:
         if at is None:

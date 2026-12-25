@@ -13,6 +13,7 @@ from openai import OpenAI, APIError
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai_config import openai_model
+from market.hours import closures_between
 from database import (
     init_db, store_generated_draft, save_generated_journal,
     claim_summary, finish_summary, SummaryInProgressError,
@@ -280,7 +281,12 @@ def read_journal_calendar(
     month: str = Query(..., pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$", description="Calendar month, YYYY-MM"),
 ):
     try:
-        return fetch_journal_calendar(month)
+        calendar = fetch_journal_calendar(month)
+        closures = {day: name for day, name in closures_between(date.min, date.max).items()
+                    if day.startswith(month + "-")}
+        if closures:
+            calendar["closures"] = closures
+        return calendar
     except ValueError:
         raise HTTPException(status_code=422, detail="Choose a valid calendar month.") from None
 
@@ -399,7 +405,8 @@ def edit_strategy_profile(profile_id: int, payload: StrategyProfileInput):
 
 @app.get("/range-journal/options")
 def range_journal_options():
-    return {"max_calendar_days": MAX_RANGE_DAYS, "rule_set": range_rule_definition()}
+    return {"max_calendar_days": MAX_RANGE_DAYS, "rule_set": range_rule_definition(),
+            "closures": closures_between(date.min, date.max)}
 
 
 @app.get("/today")

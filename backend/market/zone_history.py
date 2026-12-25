@@ -1,9 +1,10 @@
 """Descriptive H4 zone history, independent of strategy points and AI wording."""
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from math import isfinite
 
-from market.data import NY, UTC, CANDLE_DURATION, MarketDataError
+from market.data import UTC, CANDLE_DURATION, MarketDataError
+from market.hours import next_open as _next_open, scheduled_bars
 
 VERSION = "zone_history_v1"
 FOLLOWUP_CANDLES = 3
@@ -16,28 +17,12 @@ def _stamp(value):
     return stamp.astimezone(UTC)
 
 
-def _next_open(close):
-    local = close.astimezone(NY)
-    if local.weekday() == 4 and local.time().replace(tzinfo=None) == time(17):
-        return datetime.combine(local.date() + timedelta(days=2), time(17), tzinfo=NY).astimezone(UTC)
-    return close
-
-
 def _position(value, lower, upper):
     return "below" if value < lower else "above" if value > upper else "inside"
 
 
 def _first_open_at_or_after(origin):
-    local = origin.astimezone(NY)
-    for offset in range(4):
-        day = local.date() + timedelta(days=offset)
-        for hour in (1, 5, 9, 13, 17, 21):
-            if day.weekday() == 5 or day.weekday() == 4 and hour >= 17 or day.weekday() == 6 and hour < 17:
-                continue
-            candidate = datetime.combine(day, time(hour), tzinfo=NY).astimezone(UTC)
-            if candidate >= origin:
-                return candidate
-    raise ValueError("No scheduled H4 opening found")
+    return next(scheduled_bars(origin, origin + timedelta(days=7)))
 
 
 def _pips(value):

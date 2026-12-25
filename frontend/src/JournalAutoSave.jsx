@@ -31,6 +31,7 @@ function ScheduleStatus({ schedule }) {
   return <>
     {schedule.last_status === 'saved' && `Saved ${last} · `}
     {schedule.last_status === 'existing' && `${last} already saved · `}
+    {schedule.last_status === 'closed' && `${last} market closed · `}
     {schedule.last_status === 'incomplete' && <span className="jh-error">{last} skipped, incomplete data · </span>}
     {schedule.last_status === 'failed' && <span className="jh-error">{last} failed, generate manually · </span>}
     Next {next}
@@ -98,7 +99,7 @@ export default function JournalAutoSave({ active, onProcessed }) {
             disabled={!schedule || saving || loadFailed} onChange={changeSchedule} aria-describedby="auto-save-info" />
           Auto-save session journals
         </label>
-        <p id="auto-save-info">EUR/USD · Four-factor review after 5 p.m. New York, Monday–Friday. AI summaries are optional and use credits only when requested.</p>
+        <p id="auto-save-info">EUR/USD · Four-factor review after 5 p.m. New York on trading days. AI summaries are optional and use credits only when requested.</p>
       </div>
       <div role="status">
         {loadFailed ? <span className="jh-error">Schedule unavailable. Retrying…</span> :

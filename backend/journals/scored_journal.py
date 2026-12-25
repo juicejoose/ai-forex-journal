@@ -70,6 +70,8 @@ candle_id/factor_id references from rule_evaluation:
   range average with a selected day or final candle. session_end means the final
   candle of the entire range. Never substitute it for a missing range average.
   session_to_date reviews an unfinished session using ONLY completed candles.
+  If market_closure is supplied, describe the saved session as historical.
+  A scheduled closure contributes no price information or strategy points.
   Pending candles have no observations, factors, points or predicted outcomes.
   Clearly say the review is provisional and based on the session so far; never
   describe the day as finished. session_end_direction is latest completed candle
@@ -186,6 +188,8 @@ def build_summary_context(snapshot, evaluation):
         "session_end_direction": end["direction"],
     }
     if snapshot.get("analysis_kind") == "intraday":
+        if snapshot.get("market_closure"):
+            context["market_closure"] = snapshot["market_closure"]
         context["coverage"] = {"completed_candles": len(candles), "expected_candles": 6,
                                "session_complete": snapshot["session"]["complete"],
                                "as_of": snapshot["as_of"], "data_through": snapshot["data_through"]}

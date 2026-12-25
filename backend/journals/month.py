@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 import database as db
 from journals import schedule
 from market.data import UTC, session_bounds
+from market.hours import is_session
 
 router = APIRouter(prefix="/journal/month")
 logger = logging.getLogger(__name__)
@@ -35,7 +36,7 @@ def missing_dates(con, month, now):
         (first.isoformat(), last.isoformat()),
     )}
     days = (first.replace(day=n) for n in range(1, last.day + 1))
-    return [day.isoformat() for day in days if day > date.min and day.weekday() < 5
+    return [day.isoformat() for day in days if day > date.min and is_session(day)
             and day.isoformat() not in saved and session_bounds(day)[1] <= now]
 
 

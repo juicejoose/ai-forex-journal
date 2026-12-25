@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import uuid4
 from market import data as md
-from market import forming
+from market import forming, hours
 from trades import storage as trades
 from trades import scores
 from setups import evidence as setup_evidence
@@ -35,10 +35,14 @@ def build_snapshot(identifier,request):
         saved=next(a for a in record['strategy_analyses'] if a['source']=='entry_time')
     refresh_calendar()
     raw_quote=None
-    try: raw_quote=setup_evidence.fetch_quote()
-    except md.MarketDataError: pass
+    if not hours.closure_at(datetime.now(md.UTC)):
+        try: raw_quote=setup_evidence.fetch_quote()
+        except md.MarketDataError: pass
     partial = forming.fetch(datetime.now(md.UTC)) if raw_quote is not None else None
     cutoff=datetime.now(md.UTC)
+    closure = hours.closure_at(cutoff)
+    if closure:
+        raw_quote = partial = None
     quote=setup_evidence.validated_quote(raw_quote,cutoff) if raw_quote is not None else {'status':'unavailable','reason':'A fresh practice quote was unavailable.'}
     calculated=scores.build_scores(record,saved,cutoff)
     rows=calculated['full_trade']['candles']
@@ -89,6 +93,7 @@ def build_snapshot(identifier,request):
             'trade_revision':record['revision'],'trade_edited_at':record.get('edited_at'),'trade':deepcopy(entry),'entry_logged_at':record['created_at'],'cutoff_at':cutoff.isoformat(),
             'captured_at':datetime.now(md.UTC).isoformat(),'data_through':latest['close_time'],
             'latest_scheduled_close':latest_scheduled_close(cutoff).isoformat(),
+            'market_closure': closure,
             'covers_latest_close':datetime.fromisoformat(latest['close_time'])==latest_scheduled_close(cutoff),
             'rule_set':calculated['rule_set'],'calculation_version':calculated['calculation_version'],
             'entry_analysis_id':saved['id'],'entry_analysis_hash':saved['analysis_hash'],

@@ -160,6 +160,41 @@ class CoachTests(unittest.TestCase):
 
     def url(self,record):return '/trades/'+record['id']+'/coach-reviews'
 
+    def test_refresh_over_christmas_then_reopen_and_reject_missing_real_close(self):
+        from tests.test_market_hours import christmas_feed, HOLIDAY, EVE, REOPEN
+        source = christmas_feed()
+        self.market.side_effect = None
+        self.market.return_value = source
+        Clock.value = HOLIDAY
+        with patch.object(td, 'datetime', Clock), patch.object(sm, 'datetime', Clock):
+            record = self.create(entry_at='2026-12-24T10:00:00-05:00')
+            first = self.review(record)
+            snap = first['snapshot']
+            self.assertEqual(snap['data_through'], EVE.isoformat())
+            self.assertTrue(snap['covers_latest_close'])
+            self.assertEqual(len(snap['full_trade']['candles']), 2)
+            self.assertIsNone(snap['forming_candle'])
+            self.assertEqual(snap['reference_price']['basis'], 'last_completed_close')
+            self.quote.assert_not_called()
+            sent = json.loads(self.ai.call_args.kwargs['input'])
+            self.assertEqual(sent['market_closure']['name'], 'Christmas Day')
+            self.assertEqual(sent['weighting']['through'], EVE.isoformat())
+            Clock.value = REOPEN + timedelta(hours=4)
+            self.quote.side_effect = md.MarketDataError('No quote in this fixture')
+            after = self.review(record)['snapshot']
+            self.assertIsNone(after['market_closure'])
+            self.assertEqual(len(after['full_trade']['candles']), 3)
+            self.assertEqual(len(after['weighting']['overrides']['recent']), 3)
+            self.assertEqual(after['data_through'], Clock.value.isoformat())
+            self.assertEqual(self.client.get(self.url(record)+'/'+first['id']).json()['snapshot'], snap)
+            # Even an older, genuinely missing bar in the same trade must still block the review.
+            source['candles'] = [r for r in source['candles'] if r['time'] != (EVE-timedelta(hours=4)).isoformat()]
+            failed = self.client.post(self.url(record), json={'request_id': str(uuid4())}).json()
+            self.assertEqual(failed['status'], 'failed')
+            self.assertIn('missing', failed['error_message'])
+            self.assertIn('Dec 24, 2026 at 01:00 PM EST', failed['error_message'])
+            self.assertEqual(self.ai.call_count, 2)
+
     def review(self,record,body=None):
         response=self.client.post(self.url(record),json=body or {'request_id':str(uuid4())})
         self.assertEqual(response.status_code,200,response.text)

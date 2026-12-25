@@ -5,7 +5,7 @@ from math import isfinite
 from uuid import uuid4
 
 from market import data as md
-from market import today
+from market import today, hours
 from setups.evidence import build_setup_snapshot
 from setups.models import SetupInput
 from trades.calculations import TradeInputError
@@ -26,10 +26,7 @@ def latest_scheduled_close(at):
     _, start, _, count, _, _ = today.session_context(at)
     if count:
         return start + count * md.CANDLE_DURATION
-    previous = start.astimezone(md.NY).date()
-    while previous.weekday() >= 5:
-        previous -= timedelta(days=1)
-    return md.session_bounds(previous)[1]
+    return hours.previous_close(start)
 
 
 def relation(outcome, direction):

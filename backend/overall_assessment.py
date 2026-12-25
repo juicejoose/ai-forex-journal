@@ -35,6 +35,9 @@ class ReviewedExplanation(OverallExplanation):
 
 
 INSTRUCTIONS = """
+If market_closure is present the review uses the latest completed H4 close
+available at the cutoff. Treat the closure as timing only. Never describe
+the price as live, infer a forming candle or count closed hours as a signal.
 For overall_assessment explain Python's frozen weighting.overrides.final_verdict relative to the
 proposed or recorded side. This is a signed alignment score, never a probability.
 Do not supply, recompute, upgrade or downgrade the verdict or any points.

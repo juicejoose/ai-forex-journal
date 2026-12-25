@@ -6,7 +6,8 @@ from decimal import Decimal
 from math import isclose, isfinite
 from typing import Literal
 
-from journals.grounding import InvalidJournalEvidence, NY, _utc, build_evidence_catalog
+from journals.grounding import InvalidJournalEvidence, _utc, build_evidence_catalog
+from market.hours import next_open
 
 
 RULE_SET_ID = "four_factor_v8"
@@ -249,7 +250,7 @@ def _values(candle):
 
 
 def _consecutive(previous, current):
-    """Permit adjacent H4 candles and the regular Friday-to-Sunday market break."""
+    """Bridge only scheduled closures between adjacent trading candles."""
     if not isinstance(previous, dict):
         return False
     try:
@@ -257,15 +258,7 @@ def _consecutive(previous, current):
         current_open = _utc(current["open_time"])
         if previous_end - previous_open != timedelta(hours=4):
             return False
-        if previous_end == current_open:
-            return True
-        end_local, start_local = previous_end.astimezone(NY), current_open.astimezone(NY)
-        return (end_local.weekday() == 4 and start_local.weekday() == 6
-                and end_local.hour == start_local.hour == 17
-                and end_local.minute == start_local.minute == 0
-                and end_local.second == start_local.second == 0
-                and end_local.microsecond == start_local.microsecond == 0
-                and start_local.date() - end_local.date() == timedelta(days=2))
+        return next_open(previous_end) == current_open
     except (KeyError, TypeError, ValueError, AttributeError):
         return False
 
