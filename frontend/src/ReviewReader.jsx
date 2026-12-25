@@ -41,7 +41,7 @@ function SectionPicker({ groups, current, onSelect, panelId }) {
   </>
 }
 
-export default function ReviewReader({ review, snapshot, sections, windows, children, initialSection = 'overview', outcome }) {
+export default function ReviewReader({ review, snapshot, sections, windows, children, initialSection = 'overview', outcome, onSectionChange }) {
   const panelId = useId()
   const panel = useRef(null)
   const focusDetail = useRef(false)
@@ -54,6 +54,7 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
   function openDetail(id, timelineWindow) {
     focusDetail.current = true
     setSelected({ id, timelineWindow })
+    onSectionChange?.(id)
   }
 
   const { groups, active } = reviewNavigation([
@@ -98,7 +99,10 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
   }, [active.id])
 
   return <div className="review-reader">
-    <SectionPicker groups={groups} current={active} onSelect={id => setSelected({ id })} panelId={panelId} />
+    <SectionPicker groups={groups} current={active} onSelect={id => {
+      setSelected({ id })
+      onSectionChange?.(id)
+    }} panelId={panelId} />
     <section ref={panel} className="review-content coach-review-details" key={active.id} id={panelId}
       role="tabpanel" aria-label={active.label} tabIndex={0}>
       {active.view ? <active.view {...active.props} onOpen={openDetail} /> : <div className={active.id === 'timeline' ? undefined : 'review-overview review-detail'}>

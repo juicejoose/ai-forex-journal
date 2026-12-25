@@ -13,6 +13,7 @@ from trades import storage as trades
 from trades.api import execute
 from trades.coach.models import CoachRequest
 from trades.coach.evidence import build_snapshot
+from trades.coach.outcomes import coach_outcome
 from trades.coach import storage as db
 from trades.coach import ai
 
@@ -28,6 +29,10 @@ def coach_router(get_client):
 
     @router.get('/trades/{identifier}/coach-reviews/{review_id}')
     def read(identifier:UUID,review_id:UUID): return execute(db.fetch,identifier,review_id)
+
+    @router.get('/trades/{identifier}/coach-reviews/{review_id}/outcome')
+    def outcome(identifier:UUID, review_id:UUID):
+        return execute(coach_outcome, identifier, review_id)
 
     @router.post('/trades/{identifier}/coach-reviews')
     def review(identifier:UUID,entry:CoachRequest):

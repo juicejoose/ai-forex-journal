@@ -117,6 +117,17 @@ Each setup freezes the releases available at its original cutoff. For older setu
 
 ## Open-trade AI coach
 
+### Assessment outcome
+
+Choose **Outcome** on the AI Coach card or **Expand → Assessment outcome**, then select a completed review under **Saved reviews**. Switching reviews changes the saved cutoff, direction, benchmark and verdicts together. A trade can have several overlapping reviews. They share one recorded trade result.
+
+- Market results use the same 3, 6 and 12 full H4 candle rules as Setup Evaluator. The clock starts with the first candle opening at or after the selected review cutoff. Positive pips favor the direction at that review. A reference taken before the cutoff carries an age warning.
+- Striped bars closed after the recorded exit. A bar spanning the exit includes post-exit prices. Later checkpoints and their cumulative extremes include market moves after exit. A close exactly at exit is labeled **At exit**.
+- **Recorded trade** uses the logged entry and exit fills. **Review reference to exit** measures only the difference between the selected review’s saved price and the exit. A corrected entry or exit at or before the cutoff suppresses that comparison. Earlier reviews keep their saved direction and prices.
+- **Refresh outcome** reads `GET /trades/{id}/coach-reviews/{review_id}/outcome`. Opening or refreshing this section requests up to one small OANDA candle series, only once the first full close is due. Neither action calls OpenAI, writes to a review, or updates strategy and discipline scores. Market history may be revised by the provider.
+
+### Saved evidence
+
 In **Trades → AI Coach → Expand → Zone history · before and since entry**, expand a level to compare rejections, breakouts, held retests and invalidated retests. New reviews include every observed pattern from the supplied origin through the review cutoff. The coach receives a compact timeline, the latest five visits with candle details and the last visit as it stood at entry. Repeated appearances of the same visit represent one interaction. Historical reactions to a corrected or later level are retrospective.
 
 The confirmation close determines the period. A candle closing exactly at entry belongs to **Through entry**. A later retest can link to a breakout from before entry. The frequency is the number of matches per 100 observed H4 closes with a consecutive predecessor in the zone window. A dash means no eligible closes. These are descriptive rates. Only directional matches on the latest completed in-trade candle count as current price action. Zone evidence never changes four-factor points.

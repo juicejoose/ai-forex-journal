@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { outcomeForSetup, outcomeTiming, referenceAge, signedPips } from '../src/setupOutcome.js'
+import { validatedOutcome, outcomeTiming, referenceAge, signedPips } from '../src/assessmentOutcome.js'
 
 const start = '2026-10-19T21:00:00Z'
 const time = i => new Date(Date.parse(start) + i * 4 * 3600000).toISOString()
@@ -26,10 +26,10 @@ function sample() {
 test('future-candle visibility hides outcome data in both readers without changing the saved setup', () => {
   const context = sample()
   const original = structuredClone({ context, snapshot })
-  assert.equal(outcomeForSetup(context, snapshot, true), null)
-  assert.equal(outcomeForSetup(context, snapshot, false), context.outcome)
+  assert.equal(validatedOutcome(context, snapshot, true), null)
+  assert.equal(validatedOutcome(context, snapshot, false), context.outcome)
   assert.deepEqual({ context, snapshot }, original)
-  assert.equal(outcomeForSetup(null, snapshot, false), null)
+  assert.equal(validatedOutcome(null, snapshot, false), null)
 })
 
 test('outcomes stay tied to the saved side, cutoff, benchmark and completed chart closes', () => {
@@ -42,7 +42,7 @@ test('outcomes stay tied to the saved side, cutoff, benchmark and completed char
   ]) {
     const c = sample()
     change(c)
-    assert.equal(outcomeForSetup(c, snapshot, false), null)
+    assert.equal(validatedOutcome(c, snapshot, false), null)
   }
 })
 
@@ -50,7 +50,7 @@ test('a gap retains earlier completed checkpoints and withholds later closes', (
   const context = sample()
   context.outcome.missing_close = time(4)
   for (const row of context.outcome.checkpoints.slice(1)) row.status = 'gap'
-  assert.equal(outcomeForSetup(context, snapshot, false).closes.length, 3)
+  assert.equal(validatedOutcome(context, snapshot, false).closes.length, 3)
 })
 
 test('historical, edited, late and contemporaneous reviews are distinguishable', () => {

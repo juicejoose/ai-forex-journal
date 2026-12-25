@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { MarketReviewWithContext } from './MarketReview.jsx'
 import useChartContext from './useChartContext.js'
-import SetupOutcome from './SetupOutcome.jsx'
+import AssessmentOutcome from './AssessmentOutcome.jsx'
 import TradeEventCard from './TradeEventCard.jsx'
 import { setupCalendar } from './tradeEvents.js'
 import TradeCandleScoreTable from './TradeCandleScoreTable.jsx'
@@ -48,7 +48,7 @@ function Assessment({ attempt, snapshot, outcome }) {
   ]
   const scoresForOverview = windows.map(([name, score]) => [name, score?.complete ? score : null])
   return <ReviewReader review={attempt} snapshot={snapshot} sections={sections} windows={scoresForOverview}
-    outcome={<SetupOutcome {...outcome} snapshot={snapshot} attempt={attempt} />}>
+    outcome={<AssessmentOutcome {...outcome} snapshot={snapshot} attempt={attempt} />}>
     <ReviewAnalysis title="Setup assessment" badge={result.overall_assessment && <Verdict result={result} />}
       noteTitle="Score comparison" note={result.score_comparison}>
       <p>{result.explanation}</p>
@@ -229,7 +229,7 @@ function SetupDetails({ snapshot, full, fullRef, range, rangeRef, zoneDetails, o
     <details>
       <summary>Setup outcome · 3, 6 &amp; 12 H4 candles</summary>
       <div className="review-overview review-detail">
-        <SetupOutcome {...outcome} snapshot={snapshot} attempt={latestAssessment} latest />
+        <AssessmentOutcome {...outcome} snapshot={snapshot} attempt={latestAssessment} latest />
       </div>
     </details>
     <ScoreEvidence title="Full setup" data={full.data} detailsRef={fullRef} reconstructed={full.reconstructed}>

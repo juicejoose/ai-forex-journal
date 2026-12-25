@@ -73,7 +73,8 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
       if(alive.current && sequence===selectSequence.current){
         setReview(value)
         setEditing(false)
-        setOpened(current => current && { section: 'overview', reviewId: value.id })
+        setOpened(current => current && { section: current.section === 'outcome' && value.status === 'completed'
+          ? 'outcome' : 'overview', reviewId: value.id })
         dialog.current.scrollTop=0
       }
     }
@@ -120,6 +121,8 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
           {!result.overall_assessment && <p className="coach-excerpt">{result.summary}</p>}
           <div className="coach-card-meta">
             {review.cutoff_at && <small>As of {setupTime(review.cutoff_at)}</small>}
+            <button type="button" className="trade-score-evidence-link" aria-haspopup="dialog"
+              onClick={event=>show(event,false,'outcome')}>Outcome ↗</button>
             {result.premise_checks?.length > 0 && <button type="button" className="trade-score-evidence-link" aria-haspopup="dialog"
               onClick={showPremise}>Your trade premise ↗</button>}
           </div>
@@ -170,7 +173,8 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
         {stale && <p className="coach-stale">Newer completed candles are available. This review does not cover them.</p>}
         {dirty && <p className="coach-stale">Draft inputs differ from the saved review.</p>}
         {afterExit && <p className="coach-stale">This review was captured after the recorded exit. Its evidence includes post-exit context.</p>}
-        <TradeCoachReview key={review.id} review={review} labels={labels} alignment={alignment}
+        <TradeCoachReview key={review.id} review={review} record={record} labels={labels} alignment={alignment}
+          onSectionChange={section=>setOpened({section,reviewId:review.id})}
           initialSection={opened.reviewId === review.id ? opened.section : undefined} />
       </>}
       <section className="coach-history">
