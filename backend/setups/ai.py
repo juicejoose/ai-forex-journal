@@ -11,7 +11,7 @@ from market.zone_history import history_summary, history_description
 from market.zone_patterns import pattern_summary, pattern_description
 from setups.trade_plan import trade_plan_description
 
-PROMPT_VERSION = "setup_review_v16_weighting"
+PROMPT_VERSION = "setup_review_v17_overrides"
 
 
 class SetupAssessment(StrictModel):
@@ -32,11 +32,11 @@ class SetupZoneAssessment(SetupAssessment):
 
 
 class WeightedSetupAssessment(SetupAssessment):
-    overall_assessment: overall.OverallExplanation
+    overall_assessment: overall.ReviewedExplanation
 
 
 class WeightedZoneAssessment(SetupZoneAssessment):
-    overall_assessment: overall.OverallExplanation
+    overall_assessment: overall.ReviewedExplanation
 
 
 INSTRUCTIONS = """

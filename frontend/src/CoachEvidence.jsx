@@ -44,7 +44,7 @@ export function OverallPreview({ review, snapshot, children }) {
   return <section className="coach-overall is-compact" aria-label="Overall AI assessment">
     <div className="coach-overall-top">
       <div className="coach-verdict-line">
-        <b>{overall.weighting ? 'Weighted' : 'Overall'}</b>
+        <b>{overall.weighting?.overrides ? 'Official' : overall.weighting ? 'Weighted' : 'Overall'}</b>
         <span className={`coach-verdict is-${overall.tone}`}>{overall.label}</span>
       </div>
       {children}

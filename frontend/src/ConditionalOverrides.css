@@ -1,0 +1,32 @@
+.review-weight-links { display: flex; gap: 0 1.1rem; flex-wrap: wrap; }
+.overrides { font-size: .76rem; overflow-wrap: anywhere; }
+.override-outcomes, .override-closes { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .55rem; }
+.override-outcomes > div, .override-closes > div, .override-opinion {
+  border: 1px solid var(--border); border-radius: 9px; padding: .65rem .8rem;
+}
+.override-outcomes [data-tone] {
+  background: color-mix(in srgb, var(--tone) 6%, var(--bg));
+  border-color: color-mix(in srgb, var(--tone) 36%, var(--bg));
+}
+.override-outcomes strong { display: block; font-size: 1rem; margin-top: .16rem; }
+.override-outcomes [data-tone] strong, .override-closes b { color: var(--tone); }
+.override-opinion { margin: .65rem 0 1rem; border-left: 3px solid var(--market); }
+.override-opinion h5, .override-checks h5, .override-check {
+  display: flex; align-items: baseline; justify-content: space-between; gap: .3rem .7rem;
+}
+.override-opinion h5, .override-checks h5 { flex-wrap: wrap; }
+.overrides h5 span { color: var(--market); font-size: .7rem; }
+.overrides summary { cursor: pointer; color: var(--accent); font-weight: 550; margin-top: .4rem; }
+.overrides ul { padding-left: 1.2rem; margin: .3rem 0 0; }
+.override-checks { margin-bottom: .9rem; }
+.override-check { border-bottom: 1px solid var(--border); padding: .52rem 0; }
+.override-check > span { flex: none; color: var(--tone); font-weight: 600; font-size: .7rem; }
+.override-check[data-tone=caution] > span { background: color-mix(in srgb, var(--tone) 10%, var(--bg)); border-radius: 1rem; padding: .08rem .45rem; }
+.override-zone { padding: .38rem .52rem; background: var(--social-bg); margin-top: .36rem; border-radius: 6px; }
+.override-closes { margin-top: .45rem; }
+.override-closes b { font-size: .9rem; }
+@container overview (max-width: 30rem) {
+  .override-outcomes, .override-closes { grid-auto-flow: row; }
+  .override-check { flex-wrap: wrap-reverse; }
+  .override-closes > div { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; padding-block: .32rem; }
+}

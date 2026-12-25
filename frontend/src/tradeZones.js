@@ -14,6 +14,7 @@ export function savedTradeZones(context) {
 
 export function zoneDraft(zone) {
   return zone && {key:crypto.randomUUID(), label:zone.label, kind:zone.kind,
+    ...(zone.critical ? {critical:true} : {}),
     lower:String(zone.lower), upper:String(zone.upper), timeframe:zone.timeframe,
     originAt:zone.origin_at ? localInputTime(zone.origin_at) : '', original:zone}
 }
@@ -46,7 +47,8 @@ function zoneInput(z, cutoff, cutoffLabel) {
   if(!z.label.trim() || !/^\d+(\.\d{1,5})?$/.test(lower) || !/^\d+(\.\d{1,5})?$/.test(upper) || Number(lower)<=0 || Number(upper)>100 || Number(lower)>Number(upper)) throw new Error('Each zone needs a name and positive lower/upper prices in order, with up to five decimals.')
   const origin=z.originAt ? new Date(z.originAt) : null
   if(origin && (!Number.isFinite(origin.getTime()) || origin.getTime()>cutoff)) throw new Error('Choose a valid zone origin at or before the ' + cutoffLabel + '.')
-  return {label:z.label.trim(),kind:z.kind,lower,upper,timeframe:z.timeframe,origin_at:origin?.toISOString() ?? null}
+  return {label:z.label.trim(),kind:z.kind,lower,upper,timeframe:z.timeframe,origin_at:origin?.toISOString() ?? null,
+    ...(z.critical ? {critical:true} : {})}
 }
 
 function validateLabels(zones) {

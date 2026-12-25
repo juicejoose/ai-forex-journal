@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import Field
 
 import assessment_weighting
+import conditional_overrides
 import evidence_classification
 from independent_review import check_interpretation
 from journals.grounding import StrictModel
@@ -21,11 +22,42 @@ class OverallAssessment(OverallExplanation):
     verdict: Literal["supported", "contradicted", "mixed", "insufficient_evidence"]
 
 
+class SecondOpinion(StrictModel):
+    would_downgrade: bool
+    explanation: str = Field(min_length=1, max_length=360)
+    fact_ids: list[str] = Field(max_length=3)
+    context_ids: list[Literal["structure", "daily", "weekly"]] = Field(max_length=3)
+    rule_ids: list[Literal["opposing_choch", "two_closes", "three_closes", "critical_zone"]] = Field(max_length=4)
+
+
+class ReviewedExplanation(OverallExplanation):
+    second_opinion: SecondOpinion
+
+
 INSTRUCTIONS = """
-For overall_assessment explain Python's frozen weighting.verdict relative to the
+For overall_assessment explain Python's frozen weighting.overrides.final_verdict relative to the
 proposed or recorded side. This is a signed alignment score, never a probability.
 Do not supply, recompute, upgrade or downgrade the verdict or any points.
-Use weighting only for the overall explanation. Keep the individual setup
+weighting.verdict is the original baseline. Explain any change using the strongest
+active rule in weighting.overrides.triggers. Opposing CHoCH with an adverse latest
+net or two adverse closes can lower a favorable baseline one step. Three strongly
+opposing closes or an unreclaimed critical zone cap it at mixed. Rules never stack.
+These are safeguards on the label only. A zone break is not a confirmed reversal.
+
+Separately, in overall_assessment.second_opinion give an advisory comparison from
+the SAME original baseline, never from the final verdict. Independently consider
+whether the completed evidence warrants a one-step downgrade, even if you disagree
+with a Python rule. Never copy the rule automatically or apply a second penalty.
+Set would_downgrade true only if overrides.one_step is non-null AND you cite a
+material conflict. Otherwise return false. Give a short qualitative reason.
+Cite at least one non-calendar fact_id, available directional context_id (structure,
+daily or weekly), or rule_id from the active triggers. Use empty lists where unused.
+A downgrade requires a cited conflicts role or active trigger. Do not use provisional
+prices, news, calendar timing, profit, loss, or unsupported assumptions here.
+These fields never decide the official verdict. Omit numbers, number words,
+rule identifiers and trading advice from explanations. A zone marked
+outside_at_start was already beyond the edge and has no fresh break.
+Use weighting only within overall_assessment. Keep the individual setup
 assessment, independent perspective and latest H4 trade alignment separate.
 The component points already include direction and weight. Positive favors the
 user's side even for shorts. Null means unavailable. Empty strategy periods
@@ -92,16 +124,22 @@ def classify(snapshot):
 
 def review_inputs(snapshot, *, setup_rows=None):
     allowed = basis(snapshot)
+    weighting = assessment_weighting.calculate(snapshot, allowed["limitation"], setup_rows=setup_rows)
+    weighting["overrides"] = conditional_overrides.evaluate(snapshot, weighting, setup_rows=setup_rows)
     return {
         "evidence_classification": evidence_classification.classify(snapshot, allowed),
-        "weighting": assessment_weighting.calculate(snapshot, allowed["limitation"], setup_rows=setup_rows),
+        "weighting": weighting,
     }
+
+
+def _official(weighting):
+    return weighting["overrides"]["final_verdict"] if "overrides" in weighting else weighting["verdict"]
 
 
 def render(result, snapshot):
     data = result.model_dump()
     if snapshot.get("weighting"):
-        data["overall_assessment"]["verdict"] = snapshot["weighting"]["verdict"]
+        data["overall_assessment"]["verdict"] = _official(snapshot["weighting"])
     return data
 
 
@@ -141,13 +179,42 @@ def basis(snapshot):
     return {"context_roles": roles, "limitation": limitation}
 
 
+def _cited_roles(ids, facts):
+    cited = set()
+    for identifier in ids:
+        fact = facts.get(identifier)
+        if (not fact or "economic_calendar" in fact["evidence"]
+                or fact["evidence"].get("scope") == "economic_calendar"):
+            raise ValueError("Unknown or schedule-only assessment fact")
+        cited.add(fact["role"])
+    return cited
+
+
+def _validate_opinion(opinion, overrides, roles, facts):
+    check_interpretation(opinion.explanation)
+    if (any(len(set(ids)) != len(ids) for ids in (opinion.fact_ids, opinion.context_ids, opinion.rule_ids))
+            or not set(opinion.context_ids) <= roles.keys()
+            or not set(opinion.rule_ids) <= set(overrides["triggers"])):
+        raise ValueError("Invalid second opinion references")
+    cited = _cited_roles(opinion.fact_ids, facts)
+    if any("reference" in facts[key]["evidence"] or "unrealized" in facts[key]["evidence"]
+           for key in opinion.fact_ids):
+        raise ValueError("Quotes and performance cannot justify a second opinion")
+    cited.update(roles[key] for key in opinion.context_ids)
+    if not cited and not opinion.rule_ids:
+        raise ValueError("Missing second opinion evidence")
+    if opinion.would_downgrade and (not overrides["one_step"] or
+                                    ("conflicts" not in cited and not opinion.rule_ids)):
+        raise ValueError("Unsupported hypothetical downgrade")
+
+
 def validate(overall, snapshot, facts):
     check_interpretation(overall.explanation)
     allowed = basis(snapshot)
     weighting = snapshot.get("weighting")
     if not weighting and not isinstance(overall, OverallAssessment):
         raise ValueError("The frozen weighted assessment is missing")
-    verdict = weighting["verdict"] if weighting else overall.verdict
+    verdict = _official(weighting) if weighting else overall.verdict
     if allowed["limitation"] and verdict != "insufficient_evidence":
         raise ValueError("Incomplete evidence cannot support a current verdict")
     roles = allowed["context_roles"]
@@ -159,17 +226,13 @@ def validate(overall, snapshot, facts):
             or len(set(overall.context_ids)) != len(overall.context_ids)
             or not set(overall.context_ids) <= roles.keys()):
         raise ValueError("Invalid combined assessment references")
-    cited = set()
-    for identifier in overall.fact_ids:
-        fact = facts.get(identifier)
-        if (not fact or "economic_calendar" in fact["evidence"]
-                or fact["evidence"].get("scope") == "economic_calendar"):
-            raise ValueError("Unknown or schedule-only assessment fact")
-        cited.add(fact["role"])
+    cited = _cited_roles(overall.fact_ids, facts)
     if (verdict != "insufficient_evidence" and not cited.intersection({"supports", "conflicts"})
             and any(f["role"] in ("supports", "conflicts") for f in facts.values())):
         raise ValueError("Missing primary directional evidence")
     if weighting:
+        if "overrides" in weighting:
+            _validate_opinion(overall.second_opinion, weighting["overrides"], roles, facts)
         # The frozen component table justifies the Python verdict. The AI only
         # selects references for its explanation, including non-directional cautions.
         return

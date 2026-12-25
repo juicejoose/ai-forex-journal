@@ -90,7 +90,8 @@ class AssessmentScoreTests(unittest.TestCase):
         self.assertEqual(model['weighting'], window['weighting'])
         self.assertEqual([p['candle_count'] for p in model['weighting']['components'][:3]],
                          [1, 16, len(self.rows) - 17])
-        self.assertEqual(first['result']['overall_assessment']['verdict'], model['weighting']['verdict'])
+        self.assertEqual(first['result']['overall_assessment']['verdict'], model['weighting']['overrides']['final_verdict'])
+        self.assertIn('second_opinion', first['result']['overall_assessment'])
         self.assertEqual(model['evidence_classification'], window['evidence_classification'])
         groups = model['evidence_classification']['groups']
         self.assertIn('score_custom', groups['strategy']['fact_ids'])

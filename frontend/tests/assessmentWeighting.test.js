@@ -66,3 +66,57 @@ test('pending trades and older qualitative reviews have no invented score', () =
   review.prompt_version = 'trade_coach_v15_classification'
   assert.equal(overallEvidence(review, snapshot).weighting, null)
 })
+
+function comparison(trade) {
+  const saved = example(trade)
+  saved.review.prompt_version = 'review_v17_overrides'
+  saved.weighting.overrides = {
+    version: 1, one_step: 'supported', final_verdict: 'mixed', severity: 'cap', triggers: ['critical_zone'],
+    recent: [{ close_time: close, net_score: 5 }],
+    critical_zones: [{ id: 'Z1', status: 'broken', broken_at: close }],
+  }
+  Object.assign(saved.review.result.overall_assessment, { verdict: 'mixed', second_opinion: {
+    would_downgrade: true, explanation: 'Support broke.', fact_ids: [], context_ids: [], rule_ids: ['critical_zone'],
+  } })
+  return saved
+}
+
+test('both readers keep the baseline, Python cap and hypothetical one-step label separate', () => {
+  for (const trade of [false, true]) {
+    const { review, snapshot } = comparison(trade)
+    const result = overallEvidence(review, snapshot)
+    assert.equal(result.verdict, 'mixed')
+    assert.equal(result.tone, 'mixed')
+    assert.equal(result.label, 'Mixed evidence · Adjusted')
+    assert.equal(result.weighting.verdict, 'strongly_supported')
+    assert.equal(result.weighting.score, 70)
+    assert.equal(result.advisory.hypothetical, 'supported')
+    Object.assign(review.result.overall_assessment.second_opinion, {
+      would_downgrade: false, fact_ids: ['F1'], rule_ids: [],
+    })
+    const kept = overallEvidence(review, snapshot)
+    assert.equal(kept.advisory.hypothetical, 'strongly_supported')
+    assert.deepEqual(kept.advisory.facts, ['Latest H4'])
+    assert.equal(kept.verdict, 'mixed')
+    review.result.overall_assessment.second_opinion.rule_ids = ['two_closes']
+    assert.equal(overallEvidence(review, snapshot).advisory, null)
+    assert.equal(overallEvidence(review, snapshot).verdict, 'mixed')
+  }
+})
+
+test('the reader rejects changed official verdicts, missing rules and post-cutoff evidence', () => {
+  for (const alter of [
+    r => { r.final_verdict = 'supported' }, r => { r.triggers = ['opposing_choch'] },
+    r => { r.one_step = 'mixed' }, r => { r.version = 2 },
+    r => { r.recent[0].close_time = '2027-01-01T00:00:00Z' },
+    r => { r.critical_zones[0].broken_at = '2027-01-01T00:00:00Z' },
+  ]) {
+    const { review, snapshot, weighting } = comparison(true)
+    alter(weighting.overrides)
+    assert.equal(overallEvidence(review, snapshot), null)
+  }
+  const { review, snapshot, weighting } = comparison(false)
+  delete weighting.overrides
+  review.result.overall_assessment.verdict = weighting.verdict
+  assert.equal(overallEvidence(review, snapshot), null)
+})

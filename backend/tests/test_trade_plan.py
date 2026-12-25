@@ -188,5 +188,5 @@ class TradePlanAPITests(unittest.TestCase):
         self.assertEqual(sent['score_windows']['custom'], sent['score_windows']['latest'])
         plan=next(f['evidence']['trade_plan'] for f in sent['facts'] if 'trade_plan' in f['evidence'])
         self.assertEqual(plan,saved['snapshot']['trade_plan'])
-        result['overall_assessment']['verdict'] = sent['weighting']['verdict']
+        result['overall_assessment']['verdict'] = sent['weighting']['overrides']['final_verdict']
         self.assertEqual(self.client.get('/setup-snapshots/'+saved['id']).json()['evaluations'][0]['result'],result)

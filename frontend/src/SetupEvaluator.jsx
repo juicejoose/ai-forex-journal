@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { API } from './api.js'
 import { setupRequest, setupEditForm, setupEditRequest, setupTime, setupZoneOrigin, previewRequest, setupPageOffset, clearCopiedEntry } from './setupEvaluation.js'
-import ZoneCard, { ZoneRow } from './ZoneCard.jsx'
+import ZoneCard, { CriticalZoneInput, ZoneRow } from './ZoneCard.jsx'
 import SetupChartEditor from './SetupChartEditor.jsx'
 import TradeEventCard from './TradeEventCard.jsx'
 import { setupCalendar } from './tradeEvents.js'
@@ -367,6 +367,7 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
                     <label className="se-zone-origin">Origin time · {timezone} <span className="se-help">(optional)</span>
                       <input type="datetime-local" value={zone.originAt ?? ''} onChange={e => editZone(index, { originAt: e.target.value })} />
                     </label>
+                    <CriticalZoneInput zone={zone} onChange={patch => editZone(index, patch)} />
                   </div>
                   <div className="se-row">
                     <button type="button" aria-label={`Remove zone ${index + 1}`} onClick={() => edit({ zones: form.zones.filter((_, i) => i !== index) })}>Remove</button>

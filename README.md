@@ -48,9 +48,26 @@ Python divides each period’s average market net by the saved maximum per candl
 
 A persistent sequence earns 5 extra points in the swing direction, an established sequence 2.5 and an emerging sequence zero. The later of the two most recent swing confirmations must fall within the latest six completed H4 closes. A held retest contributes 15 points, a rejection 12 and a breakout 10. The strongest eligible match counts once. Equally strong opposing matches cancel. Proximity, older reactions, forming candles, volatility, news and trader notes have no direct points.
 
-The total is the sum of the displayed contributions rounded to hundredths. At +25 the verdict is **Supported** and at +60 **Strongly supported**. At −25 it is **Contradicted** and at −60 **Strongly contradicted**. Inside the open interval from −25 to +25, opposing contributions or tied opposing zone reactions yield **Mixed evidence**. Otherwise the reading is **Neutral**. For example, +2/5 across all long strategy periods earns +22. The remaining 45 points can outweigh that. At +5/5 the maximum opposing evidence leaves +10 and a mixed verdict. No AI override is enabled.
+The total is the sum of the displayed contributions rounded to hundredths. At +25 the baseline is **Supported** and at +60 **Strongly supported**. At −25 it is **Contradicted** and at −60 **Strongly contradicted**. Inside the open interval from −25 to +25, opposing contributions or tied opposing zone reactions yield **Mixed evidence**. Otherwise the reading is **Neutral**. For example, +2/5 across all long strategy periods earns +22. The remaining 45 points can outweigh that. At +5/5 the maximum opposing evidence leaves +10 and a mixed verdict. Python then applies the conditional rules below.
 
 Choose **Expand** to read both analyses. **What shaped this verdict** shows the observations the AI cited. At the bottom, **What the AI considers** compares the available signals, context and timing inputs for each analysis. It sits separately from **Assessment record**, which shows the cutoff, model and strategy version. Earlier reviews keep their saved results.
+
+### Conditional overrides
+
+In **Trades AI Coach** and **Setup Evaluator**, open a new review and choose **Expand → Conditional overrides**. The weighted score and baseline stay intact. Python sets the official verdict using the strongest applicable rule. The rules never stack, upgrade a verdict or change any four-factor points. Only **Strongly supported** and **Supported** can move lower.
+
+| Completed H4 evidence | Effect on a favorable baseline |
+|---|---|
+| Opposing change of character at either of the latest two closes and the latest net opposes the direction | Lower one level |
+| Both latest nets oppose the direction by at least 2 points each | Lower one level |
+| All three latest nets oppose the direction and average at least 3 points against it | Cap at Mixed evidence |
+| A critical support breaks on a long or critical resistance breaks on a short | Cap at Mixed evidence until a full reclaim |
+
+One level takes **Strongly supported** to **Supported**, or **Supported** to **Mixed evidence**. Negative market nets oppose longs and positive nets oppose shorts. Missing scores and gaps interrupt the streak. Trades use closes strictly after entry. Setups use the entire captured scoring window through the cutoff, including candles before the custom range. The forming candle, later chart context and economic calendar cannot trigger these rules.
+
+Mark **Critical zone** on a zone you want to test. A long needs a close strictly below the lower edge to break and strictly above the upper edge to reclaim. Reverse these edges for a short. Wicks, inside closes and edge touches never establish a break or a reclaim. Checks start after the supplied origin and observation times, within the review window. If price is already beyond the zone at entry or the start of the window, it must return to the zone or cross back before a fresh break counts. New edits and copied zones apply to future reviews. Saved reviews retain their original inputs.
+
+The **AI second opinion** uses the same weighted baseline and may suggest a single hypothetical downgrade. It must cite a conflicting fact, opposing market direction or active rule. Python rejects unsupported citations. The opinion is part of the existing AI request and cannot change the official verdict. These initial thresholds are personal settings to evaluate against saved examples.
 
 ### Evidence classification
 
@@ -631,6 +648,7 @@ Selected backend test coverage:
 | `tests/test_overall_assessment.py` | 6 | Directional evidence, structure details, conflicting timeframes, news and calendar limits, and invalid citations |
 | `tests/test_evidence_classification.py` | 3 | Fact coverage, separate direction and purpose, older zone events and timing limits |
 | `tests/test_assessment_weighting.py` | 8 | Window boundaries, direction, coverage, zone caps, freshness, thresholds, cutoff and model authority |
+| `tests/test_overrides.py` | 10 | Conditional rules, critical zones, timing, non-stacking limits and advisory evidence |
 | `tests/test_forming_review.py` | 6 | Live support and resistance tests, provisional indicators, frozen previews, exclusions and citations |
 | `tests/test_market_data.py` | 14 | Session boundaries, candle validation, history cutoff, and provider errors |
 | `tests/test_journal_evidence.py` | 13 | Saving, immutable original evidence, repeated saves, and older database migration |

@@ -1,4 +1,5 @@
 import { componentNames, signedPoints } from './assessmentWeighting.js'
+import { overallLabels } from './assessmentInputs.js'
 import { reviewStamp } from './reviewDetails.js'
 import './AssessmentWeighting.css'
 
@@ -59,8 +60,11 @@ export default function AssessmentWeighting({ overall }) {
   </div>
   return <div className="weighting">
     <div className="weight-head">
-      <strong>{overall.label}</strong><span>Evidence coverage <b>{coverage}%</b></span>
+      <strong>{overall.weighting.overrides
+        ? 'Baseline · ' + overallLabels[overall.weighting.verdict] + ' · ' + signedPoints(score) + '/100' : overall.label}</strong>
+      <span>Evidence coverage <b>{coverage}%</b></span>
     </div>
+    {overall.adjusted && <p>Official verdict · <b>{overallLabels[overall.verdict]}</b>. See Conditional overrides for the rule that changed the label.</p>}
     <p>Positive points support your {side}. Negative points challenge it. This measures evidence alignment and does not predict win probability.</p>
     <div className="weight-row weight-key"><span>Input</span><span>Opposes · Supports</span><span>Weight</span><span>Points</span></div>
     {families.map(([title, weight, keys]) => <Family key={title} title={title} weight={weight}
