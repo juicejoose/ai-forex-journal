@@ -53,13 +53,14 @@ class PerformanceRecordsTests(TestCase):
         self.assertEqual(set(rows), {x["id"] for x in (old, current, revised)})
         self.assertIsNone(rows[old["id"]]["overall"])
         self.assertIsNone(rows[old["id"]]["weighting"])
+        self.assertEqual(rows[old["id"]]["factors"], {})
         self.assertFalse(rows[current["id"]]["revised"])
         self.assertEqual(rows[revised["id"]], {
             "review_id": revised["id"], "subject_id": second, "group_id": first,
             "title": "Level", "side": "short", "cutoff_at": MARKET["cutoff_at"],
             "reference": PRICE, "assessed_at": revised["completed_at"], "mode": "historical",
             "revised": True, "exit_at": None, "weighting": WEIGHT, "overall": RESULT["overall_assessment"],
-            "data_through": MARKET["data_through"], "strategy_version": 8,
+            "data_through": MARKET["data_through"], "strategy_version": 8, "factors": {},
         })
 
     def test_bad_snapshot_counts_every_attempt_and_does_not_hide_valid_ones(self):
@@ -111,6 +112,7 @@ class PerformanceRecordsTests(TestCase):
         self.assertEqual(row["mode"], "live")
         self.assertEqual(row["reference"], PRICE)
         self.assertEqual(row["strategy_version"], 7)
+        self.assertEqual(row["factors"], {})
         self.assertEqual(row["exit_at"], closed["exit"]["exit_at"])
         self.assertEqual(row["assessed_at"], prior["updated_at"])
         self.assertEqual(row["weighting"], WEIGHT)

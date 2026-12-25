@@ -23,7 +23,7 @@ export function validReport(value, source) {
       }))
 }
 
-export function samples(rows, { method, side, every }) {
+export function samples(rows, { method, side, every, version = 'all' }) {
   const result = { forward: [], retrospective: [] }
   const seen = new Set()
   // The server orders by the time of the assessment, using its ID to break ties.
@@ -33,6 +33,8 @@ export function samples(rows, { method, side, every }) {
     const key = cohort + '/' + row.group_id
     if (!every && seen.has(key)) continue
     seen.add(key)
+    // A different strategy version cannot promote a later review into the first slot.
+    if (version !== 'all' && String(row.strategy_version ?? 'unknown') !== version) continue
     result[cohort].push(row)
   }
   return result

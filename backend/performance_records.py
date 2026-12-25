@@ -3,6 +3,7 @@ from decimal import InvalidOperation
 from itertools import groupby
 
 import database as db
+from performance_factors import project_factors
 from setups import storage as setups
 from trades import storage as trades
 from trades.coach import storage as coach
@@ -55,6 +56,7 @@ def _project(row, subject, is_setup):
         "assessed_at": review["completed_at" if is_setup else "updated_at"],
         "mode": snap["mode"] if is_setup else "live", "revised": revised,
         "exit_at": exit_at, "weighting": weighting,
+        "factors": project_factors(snap, weighting),
         "overall": review["result"].get("overall_assessment"),
         "data_through": snap["data_through"], "strategy_version": (rules or {}).get("version"),
     }

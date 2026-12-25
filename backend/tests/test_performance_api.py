@@ -53,7 +53,7 @@ class PerformanceAPITests(TestCase):
         with db.get_connection() as con:
             return list(con.iterdump())
 
-    def report(self, source, day, attempt, weights):
+    def report(self, source, day, attempt, weights, latest):
         self.assertEqual(attempt["status"], "completed")
         before = self.database_dump()
         self.ai.reset_mock()
@@ -71,6 +71,21 @@ class PerformanceAPITests(TestCase):
         self.assertEqual(row["score"], weights["score"])
         self.assertEqual(row["baseline"], weights["verdict"])
         self.assertEqual(row["verdict"], attempt["result"]["overall_assessment"]["verdict"])
+        self.assertEqual(row["side"], weights["side"])
+        self.assertEqual(row["data_through"], latest["close_time"])
+        self.assertLessEqual(datetime.fromisoformat(row["data_through"]), datetime.fromisoformat(row["cutoff_at"]))
+        sign = 1 if row["side"] == "long" else -1
+        factors = {f["factor_id"]: f for f in latest["factors"]}
+        expected = {key: sign * (f["bullish_points"] - f["bearish_points"]) for key, f in factors.items()}
+        expected["net"] = sign * latest["net_score"]
+        expected["pace"] = factors["momentum"]["momentum_change"]["pace"]
+        for part in weights["components"]:
+            if part["key"] in ("structure", "daily", "weekly", "zones") and part["points"] is not None:
+                # Weighted components already use the proposed side, even for shorts.
+                expected[part["key"]] = part["points"]
+                if part["key"] == "zones":
+                    expected["event"] = part["event"]
+        self.assertEqual(row["factors"], expected)
         self.assertEqual([c["bars"] for c in row["checkpoints"]], [3, 6, 12])
         self.assertTrue(all(c["status"] == "complete" for c in row["checkpoints"]))
         self.assertNotIn("snapshot", row)
@@ -82,13 +97,16 @@ class PerformanceAPITests(TestCase):
 
     def test_setup_uses_new_york_cutoff_day_not_utc_or_generation_day(self):
         cutoff = "2026-10-23T02:15:00+00:00"
-        snap = setup.snapshot(as_of=cutoff)
+        snap = setup.snapshot(as_of=cutoff, direction="short")
         with patch("setups.api.build_setup_snapshot", return_value=snap):
-            saved = self.post("/setup-snapshots", setup.inputs(as_of=cutoff))
+            saved = self.post("/setup-snapshots", setup.inputs(as_of=cutoff, direction="short"))
         self.ai.return_value = self.reply(setup.valid_assessment(snap, weighted=True))
         path = f"/setup-snapshots/{saved['id']}/evaluate"
         assessment = self.post(path, {"request_id": str(uuid4())})
-        row = self.report("setup", "2026-10-22", assessment, assessment["score_context"]["weighting"])
+        row = self.report("setup", "2026-10-22", assessment, assessment["score_context"]["weighting"],
+                          snap["rule_evaluation"]["candles"][-1])
+        self.assertEqual(row["side"], "short")
+        self.assertNotIn("zones", row["factors"])
         self.assertEqual(row["timing"], "historical")
         self.assertEqual(row["subject_id"], saved["id"])
         self.assertEqual(row["reference"], snap["reference_price"])
@@ -99,12 +117,19 @@ class PerformanceAPITests(TestCase):
 
     def test_completed_coach_review_keeps_post_exit_context_separate(self):
         self.ai.side_effect = lambda **kw: self.reply(coach.assessment(json.loads(kw["input"])))
-        record = self.post("/trades", coach.trade(entry_at=coach.ENTERED))
+        record = self.post("/trades", coach.trade(entry_at="2026-11-09T14:00:00-05:00"))
         url = f"/trades/{record['id']}"
-        attempt = self.post(f"{url}/coach-reviews", {"request_id": str(uuid4())})
+        zone = {"label": "Support", "kind": "support", "lower": "1.12630", "upper": "1.12638",
+                "origin_at": "2026-11-09T10:00:00Z"}
+        attempt = self.post(f"{url}/coach-reviews", {"request_id": str(uuid4()), "zones": [zone]})
         exited = (coach.NOW + timedelta(hours=15)).isoformat()
         self.post(f"{url}/close", coach.full_exit(exit_at=exited))
-        row = self.report("trade", "2026-11-10", attempt, attempt["snapshot"]["weighting"])
+        snap = attempt["snapshot"]
+        self.assertNotEqual(snap["entry_score"]["candle"]["net_score"], snap["latest"]["net_score"])
+        row = self.report("trade", "2026-11-10", attempt, snap["weighting"], snap["latest"])
+        self.assertEqual(row["side"], "long")
+        self.assertEqual(row["factors"]["zones"], 0)
+        self.assertEqual(row["factors"]["event"], "no_match")
         self.assertEqual(row["timing"], "forward")
         self.assertEqual(row["subject_id"], record["id"])
         self.assertEqual(row["reference"], attempt["snapshot"]["reference_price"])
