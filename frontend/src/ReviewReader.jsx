@@ -41,7 +41,7 @@ function SectionPicker({ groups, current, onSelect, panelId }) {
   </>
 }
 
-export default function ReviewReader({ review, snapshot, sections, windows, children, initialSection = 'overview' }) {
+export default function ReviewReader({ review, snapshot, sections, windows, children, initialSection = 'overview', outcome }) {
   const panelId = useId()
   const panel = useRef(null)
   const focusDetail = useRef(false)
@@ -66,6 +66,7 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
         content: <AssessmentWeighting overall={overall} /> },
       overall?.weighting?.overrides && { id: 'overrides', label: 'Conditional overrides',
         content: <ConditionalOverrides overall={overall} snapshot={snapshot} /> },
+      outcome && { id: 'outcome', label: 'Assessment outcome', content: outcome },
       forming && { id: 'forming', label: 'Forming H4 candle', view: FormingObservation,
         props: { saved: forming, rules: snapshot.trade ? snapshot.rule_set : snapshot.rule_evaluation?.rule_set,
           cited: overall && result.overall_assessment.context_ids.includes('forming') } },

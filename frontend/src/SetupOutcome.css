@@ -1,0 +1,44 @@
+.setup-outcome { display: grid; gap: .8rem; min-width: 0; font-size: .77rem; overflow-wrap: anywhere; }
+.setup-outcome small, .so-line { font-size: .72rem; }
+.setup-outcome small { display: block; color: var(--text); }
+.so-line, .so-reference, .so-check dl > div {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .28rem .6rem;
+}
+.so-reference { justify-content: flex-start; }
+.so-reference small { flex-basis: 100%; }
+.so-flag { background: color-mix(in srgb, var(--caution) 9%, var(--bg)); border-radius: 6px;
+  color: var(--caution); padding: .13rem .45rem; font-size: .7rem; font-weight: 550; }
+.so-checks, .so-decisions dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.so-check { padding: .65rem .75rem; border-radius: 9px; border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--tone) 5%, var(--bg)); }
+.so-check strong { display: block; font-size: 1.15rem; margin-top: .2rem; font-weight: 650; }
+.so-check strong, .so-check dd[data-tone], .so-line b { color: var(--tone); }
+.setup-outcome dl { margin: .55rem 0 0; }
+.setup-outcome dt { color: var(--text); font-size: .72rem; }
+.setup-outcome dd { margin: 0; font-weight: 600; }
+.so-check dl { border-top: 1px solid var(--border); padding-top: .38rem; }
+.so-path, .so-decisions { padding: .65rem .75rem; border: 1px solid var(--border); border-radius: 9px; }
+.so-path .so-line span { color: var(--text); }
+.so-bars { display: grid; grid-template-columns: repeat(12, minmax(0,1fr)); margin-top: .45rem; }
+.so-bars > span, .setup-outcome .so-bars button {
+  display: flex; flex-direction: column; align-items: center; justify-content: end;
+  gap: .18rem; margin: 0; padding: .12rem 0; min-width: 0; color: var(--text); font-size: .68rem;
+  line-height: 1.4; border: none; border-radius: 4px; font-weight: 500;
+}
+.so-bars > span { opacity: .6; }
+.setup-outcome .so-bars button[aria-pressed=true], .setup-outcome .so-bars button:hover {
+  background: color-mix(in srgb, var(--tone) 9%, var(--bg)); color: var(--tone); font-weight: 700;
+}
+.so-bars button span { display: block; width: 100%; height: 4rem; position: relative;
+  background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat; }
+.so-bars i { position: absolute; background: var(--tone); border-radius: 2px; width: 55%; left: 22.5%; bottom: 50%; }
+.so-bars [data-tone=negative] i { top: 50%; bottom: auto; }
+@container overview (max-width: 35rem) {
+  .so-checks, .so-decisions dl { grid-template-columns: 1fr; }
+  .so-check { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+  .so-check strong { margin: 0; font-size: .96rem; }
+  .so-check small, .so-check dl { grid-column: 1 / -1; }
+  .so-decisions dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .5rem; }
+  .so-decisions small { flex-basis: 100%; }
+  .so-path { padding: .5rem .35rem; }
+}

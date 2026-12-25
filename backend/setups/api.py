@@ -12,12 +12,13 @@ from database import get_connection
 from events import economic_calendar
 from events.releases import release_context
 from market.review_context import market_context
-from market.chart_context import setup_edit_context
+from market.chart_context import build_context, setup_edit_context
 from journals.grounding import InvalidJournalEvidence
 from market.data import MarketDataError
 from setups.models import SetupInput, SetupEvaluateInput, SetupPreviewInput, SetupEditInput
 from setups.evidence import build_setup_snapshot, capture_preview, revise_snapshot
 from setups.zone_review import assessment_zones
+from setups.outcomes import setup_outcome
 from setups import storage as db
 from setups import ai, scores
 
@@ -115,9 +116,15 @@ def setup_router(get_client):
             raise HTTPException(exc.status_code, str(exc)) from None
 
     @router.get("/setup-snapshots/{snapshot_id}/chart-context")
-    def get_edit_context(snapshot_id: UUID):
+    def get_chart_context(snapshot_id: UUID, include_after: bool = False):
+        snapshot = read(snapshot_id)["snapshot"]
         try:
-            return setup_edit_context(read(snapshot_id)["snapshot"])
+            if not include_after:
+                return setup_edit_context(snapshot)
+            candles = snapshot["market_data"]["candles"]
+            context = build_context(datetime.fromisoformat(candles[0]["open_time"]),
+                                    datetime.fromisoformat(candles[-1]["close_time"]))
+            return {**context, "setup_id": str(snapshot_id), "outcome": setup_outcome(snapshot, context)}
         except MarketDataError as exc:
             raise HTTPException(exc.status_code, str(exc)) from None
 
