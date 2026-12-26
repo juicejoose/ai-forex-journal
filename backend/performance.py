@@ -10,6 +10,7 @@ from market import hours
 from market.assessment_outcomes import HORIZONS, outcome_openings
 from performance_prices import price_outcomes
 from performance_records import iter_records
+from performance_weights import project_override, project_weights
 
 router = APIRouter(tags=["Assessment performance"])
 VERDICTS = {"strongly_supported", "supported", "neutral", "mixed", "contradicted", "strongly_contradicted"}
@@ -22,7 +23,7 @@ def _instant(value):
     return parsed.astimezone(hours.UTC)
 
 
-def _decisions(item, cutoff):
+def _decisions(item, cutoff, source):
     """Project the recorded verdicts. Never rescore an old observation with new weights."""
     weights = item["weighting"]
     overall = item["overall"]
@@ -33,14 +34,17 @@ def _decisions(item, cutoff):
         # Before Python weighting, the overall label was the model's interpretation.
         if official not in {"supported", "contradicted", "mixed"} or "second_opinion" in overall:
             raise ValueError("Missing weighting")
-        return {"method": "legacy", "verdict": official, "score": None, "baseline": None, "advisory": None}
+        return {"method": "legacy", "verdict": official, "score": None, "baseline": None,
+                "advisory": None, "weights": None, "override": None}
     score, baseline = weights["score"], weights["verdict"]
-    if (weights["version"] != 1 or baseline not in VERDICTS or weights["side"] != item["side"]
+    if (type(weights["version"]) is not int or weights["version"] != 1 or baseline not in VERDICTS
+            or weights["side"] != item["side"] or type(score) not in (int, float)
             or _instant(weights["through"]) != _instant(item["data_through"])
             or not isfinite(score) or abs(score) > 100 or weights.get("limitation")):
         raise ValueError("Invalid saved weighting")
     rules = weights.get("overrides")
     advisory = None
+    override = None
     if rules is None:
         if official != baseline or "second_opinion" in overall:
             raise ValueError("Missing override record")
@@ -51,17 +55,19 @@ def _decisions(item, cutoff):
         expected = baseline
         if step and triggers:
             expected = "mixed" if CAP.intersection(triggers) else step
-        if (rules["version"] != 1 or rules["final_verdict"] != official or official != expected
+        if (type(rules["version"]) is not int or rules["version"] != 1
+                or rules["final_verdict"] != official or official != expected
                 or rules["one_step"] != step or not triggers <= CAP | {"two_closes", "opposing_choch"}):
             raise ValueError("Inconsistent conditional override")
+        override = project_override(rules, triggers, weights["through"])
         opinion = overall.get("second_opinion")
         if step and isinstance(opinion, dict) and type(opinion.get("would_downgrade")) is bool:
             advisory = step if opinion["would_downgrade"] else baseline
     return {"method": "weighted", "verdict": official, "score": score, "baseline": baseline,
-            "advisory": advisory}
+            "advisory": advisory, "weights": project_weights(weights, source), "override": override}
 
 
-def _summary(item, cutoff, now):
+def _summary(item, cutoff, now, source="setup"):
     assessed = _instant(item["assessed_at"])
     ref = item["reference"]
     if (not cutoff <= assessed <= now or item["side"] not in ("long", "short")
@@ -81,7 +87,7 @@ def _summary(item, cutoff, now):
     else:
         timing = "forward"
     fields = ("review_id", "subject_id", "group_id", "title", "side", "strategy_version")
-    return {**{key: item[key] for key in fields}, **_decisions(item, cutoff),
+    return {**{key: item[key] for key in fields}, **_decisions(item, cutoff, source),
             "data_through": item["data_through"], "factors": item.get("factors", {}),
             "reference": {key: ref[key] for key in ("value", "basis", "time")},
             "cutoff_at": cutoff.isoformat(), "assessed_at": assessed.isoformat(),
@@ -113,7 +119,7 @@ def build_report(source, start, end, now):
             elif item["overall"]["verdict"] == "insufficient_evidence":
                 skipped["insufficient"] += 1
             else:
-                rows.append(_summary(item, cutoff, now))
+                rows.append(_summary(item, cutoff, now, source))
         except (ValueError, TypeError, KeyError, OverflowError):
             skipped["invalid"] += 1
     # Finish reading SQLite before contacting the market provider. Order by review

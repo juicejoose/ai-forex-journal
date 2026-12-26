@@ -70,6 +70,14 @@ class PerformanceAPITests(TestCase):
         self.assertEqual(row["method"], "weighted")
         self.assertEqual(row["score"], weights["score"])
         self.assertEqual(row["baseline"], weights["verdict"])
+        self.assertEqual(row["weights"], {
+            "version": weights["version"], "coverage": weights["coverage"],
+            "components": [{k: part[k] for k in ("key", "weight", "points")}
+                           for part in weights["components"]],
+        })
+        self.assertEqual(row["override"], {
+            k: weights["overrides"][k] for k in ("version", "severity", "triggers")
+        })
         self.assertEqual(row["verdict"], attempt["result"]["overall_assessment"]["verdict"])
         self.assertEqual(row["side"], weights["side"])
         self.assertEqual(row["data_through"], latest["close_time"])

@@ -264,6 +264,18 @@ Expand EMA20 vs SMA190, RSI or the four-factor net to compare point magnitudes. 
 
 Each available factor gets one observation per review, regardless of its weight. Because rows can share reviews, they describe associations and cannot establish a factor’s independent effect. The tab uses the existing report response. Switching views and opening details makes no provider requests and never changes scores or verdicts.
 
+### Weighting & Overrides
+
+In **Performance → Weighting & Overrides**, choose **Setup Evaluator** or **Trades AI Coach**. The shared filters and 3, 6 and 12 H4 checkpoints use the same saved cutoffs and directional pips as Overview. This view requires weighted assessments. The summary cards cover the selected sample. The two sections below have independent filters and use only completed results. Select a row or card to see the underlying reviews, original weights, contributions and rule checks.
+
+**Points by group** sums the saved contributions within each review. Four factors use all the strategy windows, including any reallocation for empty periods. H4 structure combines swing direction and persistence. Zone reactions use the strongest eligible pattern. Higher timeframes combine the daily and weekly points. Choose aligned, opposed or neutral to compare positive, negative or zero group totals. Average points describe the selected readings. The allocation bar shows the maximum for each group.
+
+**Four factors vs. other inputs** compares the actual strategy contribution out of 55 with the other three groups combined, worth up to 45. Both sides need at least one observed input. For example, +22 from strategy and −30 from other inputs gives a negative net of −8. Only opposing signs enter the conflict rows. Equal magnitudes tie. A positive net can still be below the +25 support threshold. Partial records use only available points at their saved weights. **Full coverage only** limits both weighting tables to assessments with all allocated readings.
+
+**Conditional overrides** starts with supported or strongly supported baselines that have a saved Python rule check. Choose **Strongly supported only** to raise the comparison threshold. A one-step downgrade from strongly supported to supported still qualifies under the default threshold. Compare the original sample with the reviews still qualifying and those falling below. **Paired AI reviews only** restricts all override results to the same starting reviews with a saved AI opinion. AI can suggest one hypothetical step. The official verdict remains Python's.
+
+The decision and verdict tables count each eligible review once. Individual rule matches can overlap. Rule checks missing from older reviews are excluded from these comparisons. No assessment is replayed and no additional provider call is made when switching tabs. The results describe different groups of historical price movements. Small or overlapping samples cannot establish that a weight or override improved returns.
+
 ## Individual setup outcomes
 
 Open a saved setup and expand **Setup outcome** below the chart, even without an AI review. For one specific assessment, use **AI setup assessment → Expand → Assessment outcome**. The comparison uses that assessment’s saved weighted baseline, official Python verdict and eligible AI second opinion. Older assessments may have no saved comparison. All reviews of the same setup version share one market path. A new assessment of an old cutoff is not a new forward observation.
