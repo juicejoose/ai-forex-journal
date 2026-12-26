@@ -7,7 +7,7 @@ const premise = { id: 'premise', label: 'Your trade premise' }
 const record = { id: 'record', label: 'Assessment record' }
 
 const assessments = [
-  { type: 'overall', name: 'Review', items: [overview, { id: 'outcome' }] },
+  { type: 'overall', name: 'Review', items: [overview, { id: 'verdict' }] },
   { type: 'strategy', name: 'Trade evidence', items: [{ id: 'strategy' }, premise, null, { id: 'zones' }] },
   { type: 'market', name: 'Market perspective', items: [{ id: 'market' }, { id: 'forming' }, { id: 'citations' }] },
   { type: 'overall', name: 'About this review', items: [{ id: 'timeline' }, record] },
@@ -15,7 +15,7 @@ const assessments = [
 
 test('each assessment gets its own menu, including direct links from the trade card', () => {
   for (const [id, owner, menu] of [
-    ['outcome', 'overall', ['overview', 'outcome', 'timeline', 'record']],
+    ['verdict', 'overall', ['overview', 'verdict', 'timeline', 'record']],
     ['premise', 'strategy', ['strategy', 'premise', 'zones']],
     ['forming', 'market', ['market', 'forming', 'citations']],
   ]) {
@@ -26,6 +26,13 @@ test('each assessment gets its own menu, including direct links from the trade c
     assert.deepEqual(tabs.map(tab => tab.type), ['overall', 'strategy', 'market'])
     assert.deepEqual(tabs.map(tab => tab.target.id), ['overview', 'strategy', 'market'])
   }
+})
+
+test('an unavailable outcome shortcut or remembered section falls back to the overview', () => {
+  const { type, active, tabs } = reviewNavigation(assessments, 'outcome', { overall: { id: 'outcome' } })
+  assert.equal(type, 'overall')
+  assert.equal(active.id, 'overview')
+  assert.deepEqual(tabs[0].target, { id: 'overview' })
 })
 
 test('returning to a tab restores only a section owned by that tab, including a chart shortcut', () => {

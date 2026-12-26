@@ -6,6 +6,7 @@ import { setupTime } from './setupEvaluation.js'
 import { coachLabels,coachReadoutLabels,holdAlignmentText,coachZones,coachRequest,newerCoachEvidence,runningReview,validCoachReview } from './tradeCoach.js'
 import TradeCoachReview, { CoachSignals } from './TradeCoachReview.jsx'
 import { OverallPreview } from './CoachEvidence.jsx'
+import { SHOW_ASSESSMENT_OUTCOMES } from './assessmentOutcome.js'
 import './TradeCoach.css'
 
 async function api(path,options={}) {
@@ -73,7 +74,7 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
       if(alive.current && sequence===selectSequence.current){
         setReview(value)
         setEditing(false)
-        setOpened(current => current && { section: current.section === 'outcome' && value.status === 'completed'
+        setOpened(current => current && { section: SHOW_ASSESSMENT_OUTCOMES && current.section === 'outcome' && value.status === 'completed'
           ? 'outcome' : 'overview', reviewId: value.id })
         dialog.current.scrollTop=0
       }
@@ -121,8 +122,8 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
           {!result.overall_assessment && <p className="coach-excerpt">{result.summary}</p>}
           <div className="coach-card-meta">
             {review.cutoff_at && <small>As of {setupTime(review.cutoff_at)}</small>}
-            <button type="button" className="trade-score-evidence-link" aria-haspopup="dialog"
-              onClick={event=>show(event,false,'outcome')}>Outcome ↗</button>
+            {SHOW_ASSESSMENT_OUTCOMES && <button type="button" className="trade-score-evidence-link" aria-haspopup="dialog"
+              onClick={event=>show(event,false,'outcome')}>Outcome ↗</button>}
             {result.premise_checks?.length > 0 && <button type="button" className="trade-score-evidence-link" aria-haspopup="dialog"
               onClick={showPremise}>Your trade premise ↗</button>}
           </div>

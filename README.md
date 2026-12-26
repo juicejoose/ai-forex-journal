@@ -35,17 +35,19 @@ New **Trades** and **Setup evaluator** reviews lead with Python’s weighted ass
 
 Choose **Expand** to switch between three tabs. Each has its own overview and section menu.
 
-- **Overall** shows the official verdict, the explanation, weighted contributions, any overrides and the advisory AI second opinion. Open **Assessment outcome** to review later prices or **About this review** to inspect the method and saved inputs.
+- **Overall** shows the official verdict, the explanation, weighted contributions, any overrides and the advisory AI second opinion. Open **About this review** to inspect the method and saved inputs.
 - **Setup assessment** or **Trade assessment** shows the strategy interpretation, four-factor scores, zone comparison, supporting and conflicting evidence, and conditions to watch. Setups include the saved range. Trades include the entry premise and changes since entry.
 - **Independent market perspective** shows the separate unscored interpretation, cited facts, market structure, forming candle, releases and counterargument when available.
 
 The right-hand menu follows the selected tab. On phones, use **Overall**, **Setup** or **Trade**, and **Market** with the **Section** dropdown. Shortcuts open the matching tab and section. Switching tabs remembers your place within the open review. Earlier reviews show the sections available in their saved data.
 
+The 3, 6 and 12 H4 candle outcome reports are hidden in both reviews, on the trade card and below the setup chart. Recorded trade results and post-cutoff chart candles remain available. To restore the reports, set `SHOW_ASSESSMENT_OUTCOMES` in `frontend/src/assessmentOutcome.js` to `true` and rebuild the frontend.
+
 ### How the AI decides
 
 In **Setup Evaluator** or **Trades → AI Coach**, expand a completed review and choose **Overall → About this review → How the AI decides**. The page follows the saved evidence from the cutoff to the official verdict. Select a group to inspect its contributions. The scale marks the weighted baseline before any conditional override. When a second opinion is available, it starts from that same baseline and cannot change Python’s verdict.
 
-The page uses the selected assessment’s original direction, candle windows and saved explanation. Older or incomplete assessments show which steps were available. Opening it makes no market data or AI requests. Open **Overall → Assessment outcome** to see price movement after that review’s cutoff.
+The page uses the selected assessment’s original direction, candle windows and saved explanation. Older or incomplete assessments show which steps were available. Opening it makes no market data or AI requests.
 
 ### Assessment weighting v1
 
@@ -130,15 +132,6 @@ The app checks BLS reports at most every four hours during calendar refreshes. I
 Each setup freezes the releases available at its original cutoff. For older setups, new assessments use only records already archived by that cutoff. Trade reviews freeze the observations available at review time, separately from the entry record. Source pages may subsequently change. If no results are available, the AI must return no news commentary. Otherwise its news commentary must cite available report IDs. The model receives no article bodies and has no broad news search, consensus forecasts or verified market reactions.
 
 ## Open-trade AI coach
-
-### Assessment outcome
-
-Choose **Outcome** on the AI Coach card or **Expand → Overall → Assessment outcome**, then select a completed review under **Saved reviews**. Switching reviews changes the saved cutoff, direction, benchmark and verdicts together. A trade can have several overlapping reviews. They share one recorded trade result.
-
-- Market results use the same 3, 6 and 12 full H4 candle rules as Setup Evaluator. The clock starts with the first candle opening at or after the selected review cutoff. Positive pips favor the direction at that review. A reference taken before the cutoff carries an age warning.
-- Striped bars closed after the recorded exit. A bar spanning the exit includes post-exit prices. Later checkpoints and their cumulative extremes include market moves after exit. A close exactly at exit is labeled **At exit**.
-- **Recorded trade** uses the logged entry and exit fills. **Review reference to exit** measures only the difference between the selected review’s saved price and the exit. A corrected entry or exit at or before the cutoff suppresses that comparison. Earlier reviews keep their saved direction and prices.
-- **Refresh outcome** reads `GET /trades/{id}/coach-reviews/{review_id}/outcome`. Opening or refreshing this section requests up to one small OANDA candle series, only once the first full close is due. Neither action calls OpenAI, writes to a review, or updates strategy and discipline scores. Market history may be revised by the provider.
 
 ### Saved evidence
 
@@ -253,18 +246,6 @@ New journal snapshots retain the last **60 completed warmup H4 candles** in an o
 Today refreshes the chart alongside completed-candle data while preserving the chart's visible range. Forming and upcoming candles remain pending in the session slots. Before the first completed candle, the existing waiting state remains. The chart includes no provisional OHLC prices. Opening a chart or selecting a candle makes no OpenAI calls.
 
 The chart code loads when a market review is opened. TradingView attribution and a link appear below the chart. Full candle and strategy tables remain available for keyboard access and detailed evidence.
-
-## Individual setup outcomes
-
-Open a saved setup and expand **Setup outcome** below the chart, even without an AI review. For one specific assessment, use **AI setup assessment → Expand → Overall → Assessment outcome**. The comparison uses that assessment’s saved weighted baseline, official Python verdict and eligible AI second opinion. Older assessments may have no saved comparison. All reviews of the same setup version share one market path. A new assessment of an old cutoff is not a new forward observation.
-
-Python measures EUR/USD from the saved quote midpoint or last completed close. An age flag identifies an earlier reference. Only completed H4 candles opening at or after the cutoff count. For a 7 PM New York cutoff, the first eligible candle is 9 PM to 1 AM on a normal trading day. The gap between the reference and the first open can affect the reported change. No high or low from a candle spanning the cutoff is used.
-
-At 3, 6 and 12 eligible closes, the change is (close − reference) × 10,000 for a long, reversed for a short. Each checkpoint also shows the largest favorable and adverse movement in pips from the reference across all eligible highs and lows so far, bounded at zero on the opposite side. These are directional observations. They assume no entry, stop or target fill and do not measure trading profit. Select any bar for its individual close.
-
-**Refresh chart context** updates the results from the same later candles. **Hide future candles** hides both outcome views. Future closes stay pending, scheduled closures are skipped, and an unexpected gap blocks its checkpoint and all later ones. Historical captures, edits and assessments made after the window began carry timing labels to help identify hindsight.
-
-`GET /setup-snapshots/{id}/chart-context?include_after=true` returns this read-only derived view with the chart. The edit route without that flag still returns earlier candles only. Results are recalculated from provider history on refresh, never written to a snapshot, sent to OpenAI or used in scoring.
 
 ## Trade setup evaluator
 

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { MarketReviewWithContext } from './MarketReview.jsx'
 import useChartContext from './useChartContext.js'
 import AssessmentOutcome from './AssessmentOutcome.jsx'
+import { SHOW_ASSESSMENT_OUTCOMES } from './assessmentOutcome.js'
 import TradeEventCard from './TradeEventCard.jsx'
 import { setupCalendar } from './tradeEvents.js'
 import TradeCandleScoreTable from './TradeCandleScoreTable.jsx'
@@ -48,7 +49,7 @@ function Assessment({ attempt, snapshot, outcome }) {
   ]
   const scoresForOverview = windows.map(([name, score]) => [name, score?.complete ? score : null])
   return <ReviewReader review={attempt} snapshot={snapshot} sections={sections} windows={scoresForOverview}
-    outcome={<AssessmentOutcome {...outcome} snapshot={snapshot} attempt={attempt} />}>
+    outcome={SHOW_ASSESSMENT_OUTCOMES && <AssessmentOutcome {...outcome} snapshot={snapshot} attempt={attempt} />}>
     <ReviewAnalysis title="Setup assessment" badge={result.overall_assessment && <Verdict result={result} />}
       noteTitle="Score comparison" note={result.score_comparison}>
       <p>{result.explanation}</p>
@@ -226,12 +227,12 @@ function ScoreEvidence({ title, data, detailsRef, reconstructed, children }) {
 function SetupDetails({ snapshot, full, fullRef, range, rangeRef, zoneDetails, outcome, latestAssessment }) {
   const { entry, market_data: market, catalog, trade_plan: plan } = snapshot
   return <div className="se-card se-details">
-    <details>
+    {SHOW_ASSESSMENT_OUTCOMES && <details>
       <summary>Setup outcome · 3, 6 &amp; 12 H4 candles</summary>
       <div className="review-overview review-detail">
         <AssessmentOutcome {...outcome} snapshot={snapshot} attempt={latestAssessment} latest />
       </div>
-    </details>
+    </details>}
     <ScoreEvidence title="Full setup" data={full.data} detailsRef={fullRef} reconstructed={full.reconstructed}>
       <p>Each close has equal weight. The first {full.data?.history_count} candles precede the {snapshot.prior_session_context ? 'prior' : 'captured'} session.
         {' '}The final {snapshot.rule_evaluation.candles.length} {snapshot.rule_evaluation.candles.length === 1 ? 'row uses' : 'rows use'} its saved scores.

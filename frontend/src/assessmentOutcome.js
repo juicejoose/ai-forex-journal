@@ -1,3 +1,6 @@
+// Keep the two review menus, trade shortcut and setup chart details in sync.
+export const SHOW_ASSESSMENT_OUTCOMES = false
+
 // Display only. Direction, schedule, extremes and pip calculations belong to Python.
 export function validatedOutcome(context, snapshot, hidden) {
   const value = context?.outcome
