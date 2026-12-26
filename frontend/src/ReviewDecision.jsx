@@ -23,7 +23,7 @@ function Step({ number, title, children, action }) {
   </section>
 }
 
-function ContributionGroups({ groups, weight }) {
+export function ContributionGroups({ groups, weight }) {
   const [expanded, setExpanded] = useState(null)
   const id = useId()
   const active = groups.find(group => group.key === expanded)
@@ -125,7 +125,7 @@ export default function ReviewDecision({ review, snapshot, overall, forming, ind
       <p>{model.text}</p>
     </Step>}
     {verified && <Step number={weighted ? 4 : 3} title="AI interpretation"
-      action={overall ? link('verdict', 'What shaped this verdict') : independent && link('verdict', 'Cited facts')}>
+      action={overall ? link('verdict', 'What shaped this verdict') : independent && link('citations', 'Cited facts')}>
       {weighted && <p>{trade
         ? 'The AI compares your entry premise with changes during the trade.'
         : 'The AI checks your proposed direction against the saved strategy and zones.'}

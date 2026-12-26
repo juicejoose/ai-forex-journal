@@ -107,6 +107,25 @@ test('both decision pages keep the baseline, official cap and AI suggestion sepa
   }
 })
 
+test('review groups add signed hundredths across saved windows and skip redistributed weights', () => {
+  for (const trade of [false, true]) {
+    const saved = example(trade)
+    const { weighting, review } = saved
+    const latest = weighting.components[0]
+    const earlier = weighting.components.find(part => part.key === (trade ? 'earlier_trade' : 'before_custom'))
+    Object.assign(latest, { weight: trade ? 30 : 36.67, net_score: 2, points: trade ? 12 : 14.67 })
+    Object.assign(earlier, { weight: trade ? 25 : 18.33, net_score: 2, points: trade ? 10 : 7.33, candle_count: 1,
+      start: '2026-10-20T13:00:00Z', end: open })
+    Object.assign(weighting.components.find(part => part.key === 'structure'), { points: -15, direction: 'falling' })
+    Object.assign(weighting.components.find(part => part.key === 'persistence'), { points: -5, strength: 'persistent' })
+    Object.assign(weighting, { score: 2, verdict: 'mixed' })
+    review.result.overall_assessment.verdict = 'mixed'
+    const { groups } = decision(saved)
+    assert.deepEqual(groups.map(group => group.points), [22, -20, null, null])
+    assert.equal(groups[0].partial, false)
+  }
+})
+
 test('the decision page preserves short-side signs and distinguishes neutral from missing inputs', () => {
   const saved = example(true)
   const { weighting, snapshot } = saved

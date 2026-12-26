@@ -33,15 +33,23 @@ Timestamped observations are retained in SQLite. A review freezes the calendar a
 
 New **Trades** and **Setup evaluator** reviews lead with Python’s weighted assessment of the recorded or proposed direction. The model explains the frozen result and cites the evidence. Its response schema excludes the overall score and verdict. The individual assessment, independent perspective and original four-factor scores remain separate. Older reviews keep their original results.
 
+Choose **Expand** to switch between three tabs. Each has its own overview and section menu.
+
+- **Overall** shows the official verdict, the explanation, weighted contributions, any overrides and the advisory AI second opinion. Open **Assessment outcome** to review later prices or **About this review** to inspect the method and saved inputs.
+- **Setup assessment** or **Trade assessment** shows the strategy interpretation, four-factor scores, zone comparison, supporting and conflicting evidence, and conditions to watch. Setups include the saved range. Trades include the entry premise and changes since entry.
+- **Independent market perspective** shows the separate unscored interpretation, cited facts, market structure, forming candle, releases and counterargument when available.
+
+The right-hand menu follows the selected tab. On phones, use **Overall**, **Setup** or **Trade**, and **Market** with the **Section** dropdown. Shortcuts open the matching tab and section. Switching tabs remembers your place within the open review. Earlier reviews show the sections available in their saved data.
+
 ### How the AI decides
 
-In **Setup Evaluator** or **Trades → AI Coach**, expand a completed review and choose **About this review → How the AI decides**. The page follows the saved evidence from the cutoff to the official verdict. Select a group to inspect its contributions. The scale marks the weighted baseline before any conditional override. When a second opinion is available, it starts from that same baseline and cannot change Python’s verdict.
+In **Setup Evaluator** or **Trades → AI Coach**, expand a completed review and choose **Overall → About this review → How the AI decides**. The page follows the saved evidence from the cutoff to the official verdict. Select a group to inspect its contributions. The scale marks the weighted baseline before any conditional override. When a second opinion is available, it starts from that same baseline and cannot change Python’s verdict.
 
-The page uses the selected assessment’s original direction, candle windows and saved explanation. Older or incomplete assessments show which steps were available. Opening it makes no market data or AI requests. The separate **Assessment outcome** and **Performance** views track price movement after the cutoff.
+The page uses the selected assessment’s original direction, candle windows and saved explanation. Older or incomplete assessments show which steps were available. Opening it makes no market data or AI requests. Open **Overall → Assessment outcome** to see price movement after that review’s cutoff.
 
 ### Assessment weighting v1
 
-Open **Expand → About this review → Assessment weighting** for the saved breakdown, coverage and candle ranges. Positive points favor the proposed or recorded side. Negative points challenge it. The same market reading reverses sign for a short. The result measures alignment on a scale from −100 to +100. The weights are personal design choices without historical calibration or a probability interpretation.
+Open **Expand → Overall → About this review → Assessment weighting** for the saved breakdown, coverage and candle ranges. Positive points favor the proposed or recorded side. Negative points challenge it. The same market reading reverses sign for a short. The result measures alignment on a scale from −100 to +100. The weights are personal design choices without historical calibration or a probability interpretation.
 
 | Component | Setup Evaluator | Trades AI Coach |
 |---|---|---|
@@ -56,11 +64,11 @@ A persistent sequence earns 5 extra points in the swing direction, an establishe
 
 The total is the sum of the displayed contributions rounded to hundredths. At +25 the baseline is **Supported** and at +60 **Strongly supported**. At −25 it is **Contradicted** and at −60 **Strongly contradicted**. Inside the open interval from −25 to +25, opposing contributions or tied opposing zone reactions yield **Mixed evidence**. Otherwise the reading is **Neutral**. For example, +2/5 across all long strategy periods earns +22. The remaining 45 points can outweigh that. At +5/5 the maximum opposing evidence leaves +10 and a mixed verdict. Python then applies the conditional rules below.
 
-Choose **Expand** to read both analyses. **What shaped this verdict** shows the observations the AI cited. Under **About this review**, **What the AI considers** compares the available signals, context and timing inputs for each analysis. It sits separately from **Assessment record**, which shows the cutoff, model and strategy version. Earlier reviews keep their saved results.
+Under **Overall**, **What shaped this verdict** shows the observations the AI cited. Under **About this review**, **What the AI considers** compares the available signals, context and timing inputs for each analysis. It sits separately from **Assessment record**, which shows the cutoff, model and strategy version. Earlier reviews keep their saved results.
 
 ### Conditional overrides
 
-In **Trades AI Coach** and **Setup Evaluator**, open a new review and choose **Expand → About this review → Conditional overrides**. The weighted score and baseline stay intact. Python sets the official verdict using the strongest applicable rule. The rules never stack, upgrade a verdict or change any four-factor points. Only **Strongly supported** and **Supported** can move lower.
+In **Trades AI Coach** and **Setup Evaluator**, open a new review and choose **Expand → Overall → About this review → Conditional overrides**. The weighted score and baseline stay intact. Python sets the official verdict using the strongest applicable rule. The rules never stack, upgrade a verdict or change any four-factor points. Only **Strongly supported** and **Supported** can move lower.
 
 | Completed H4 evidence | Effect on a favorable baseline |
 |---|---|
@@ -92,7 +100,7 @@ New **Trade Coach** reviews and **live setup previews** with the practice quote 
 
 When the previous close and current open are inside or above support, a forming price strictly below the lower edge triggers **Possible break below support**. Resistance uses the opposite rule. An exact touch, a wick back across the edge, a gap open beyond the zone and an existing break under retest have separate labels. The app samples a moment in time. It does not monitor continuously or infer the order of highs and lows.
 
-Open **Expand → Market perspective → Forming H4 candle** to see the captured candle, distance beyond the edge, body and wicks, provisional indicators and the hypothetical four-factor bias if the bar closed there. The overall assessment must cite any possible break as unconfirmed context. Official strategy scores, zone events and entry evidence still require completed candles. Refreshing a chart leaves the review unchanged.
+Open **Expand → Independent market perspective → Forming H4 candle** to see the captured candle, distance beyond the edge, body and wicks, provisional indicators and the hypothetical four-factor bias if the bar closed there. The overall assessment must cite any possible break as unconfirmed context. Official strategy scores, zone events and entry evidence still require completed candles. Refreshing a chart leaves the review unchanged.
 
 ## Independent market perspective
 
@@ -104,7 +112,7 @@ This adds no strategy points, trade instructions or additional model requests. T
 
 ### Market structure, volatility and higher timeframes
 
-In a new Trades AI Coach or Setup Evaluator review, open **Expand → Structure & volatility** to see the AI interpretation alongside the saved Python readings. **View H4 window** marks the latest confirmed swing pairs with dots and the latest classified break with a square. These calculations use the same completed H4 midpoint candles as the review, independently of the chart view and setup score window. Earlier reviews keep their original readings.
+In a new Trades AI Coach or Setup Evaluator review, open **Expand → Independent market perspective → Structure & volatility** to see the AI interpretation alongside the saved Python readings. **View H4 window** marks the latest confirmed swing pairs with dots and the latest classified break with a square. These calculations use the same completed H4 midpoint candles as the review, independently of the chart view and setup score window. Earlier reviews keep their original readings.
 
 - **H4 swings** use up to 60 consecutive completed bars. A swing high must exceed both neighboring highs on each side. The inverse applies to lows. A swing becomes known only after the second following candle closes. The most recent two highs and two lows must both rise or both fall to establish direction. Ties or disagreement are mixed. Missing pairs leave direction unknown.
 - **Persistence and timing** measure consecutive moves between highs and between lows in the same direction. The shorter run sets the label. One step is emerging, two are established and three or more are persistent. Swing age counts H4 closes since confirmation. Persistence measures repetition, without estimating a probability.
@@ -125,7 +133,7 @@ Each setup freezes the releases available at its original cutoff. For older setu
 
 ### Assessment outcome
 
-Choose **Outcome** on the AI Coach card or **Expand → Assessment outcome**, then select a completed review under **Saved reviews**. Switching reviews changes the saved cutoff, direction, benchmark and verdicts together. A trade can have several overlapping reviews. They share one recorded trade result.
+Choose **Outcome** on the AI Coach card or **Expand → Overall → Assessment outcome**, then select a completed review under **Saved reviews**. Switching reviews changes the saved cutoff, direction, benchmark and verdicts together. A trade can have several overlapping reviews. They share one recorded trade result.
 
 - Market results use the same 3, 6 and 12 full H4 candle rules as Setup Evaluator. The clock starts with the first candle opening at or after the selected review cutoff. Positive pips favor the direction at that review. A reference taken before the cutoff carries an age warning.
 - Striped bars closed after the recorded exit. A bar spanning the exit includes post-exit prices. Later checkpoints and their cumulative extremes include market moves after exit. A close exactly at exit is labeled **At exit**.
@@ -134,7 +142,7 @@ Choose **Outcome** on the AI Coach card or **Expand → Assessment outcome**, th
 
 ### Saved evidence
 
-In **Trades → AI Coach → Expand → Zone history · before and since entry**, expand a level to compare rejections, breakouts, held retests and invalidated retests. New reviews include every observed pattern from the supplied origin through the review cutoff. The coach receives a compact timeline, the latest five visits with candle details and the last visit as it stood at entry. Repeated appearances of the same visit represent one interaction. Historical reactions to a corrected or later level are retrospective.
+In **Trades → AI Coach → Expand → Trade assessment → Zone comparison**, expand a level to compare rejections, breakouts, held retests and invalidated retests. New reviews include every observed pattern from the supplied origin through the review cutoff. The coach receives a compact timeline, the latest five visits with candle details and the last visit as it stood at entry. Repeated appearances of the same visit represent one interaction. Historical reactions to a corrected or later level are retrospective.
 
 The confirmation close determines the period. A candle closing exactly at entry belongs to **Through entry**. A later retest can link to a breakout from before entry. The frequency is the number of matches per 100 observed H4 closes with a consecutive predecessor in the zone window. A dash means no eligible closes. These are descriptive rates. Only directional matches on the latest completed in-trade candle count as current price action. Zone evidence never changes four-factor points.
 
@@ -148,7 +156,7 @@ Python captures the immutable entry score, latest completed H4 factor results, c
 
 **Where the AI looks** distinguishes the earlier summaries from the individually scored closes. They describe the same trade as the full average and add no extra points. Previous reviews keep their original six-close window and saved results. A manual refresh creates a new review.
 
-Below the overall assessment, each trade review shows two independent readings. **Four-factor alignment** uses the signed weighted net on the latest completed H4 candle. Positive favors a long, negative favors a short, and zero is balanced. **Price action** reports directional rejection, breakout and held-retest matches on that close across the supplied zones. Opposing zone matches produce a mixed reading. Missing zones or incomplete coverage are identified separately. Before the first in-trade close, the headline reads **Awaiting H4 close** and the alignment shows the entry baseline. Under **Expand → What changed since entry**, each factor shows its most recent change of direction or point weight and how many consecutive in-trade closes it has held. The AI explains supporting and conflicting evidence, concerns and conditions to monitor. Earlier saved reviews retain their original assessment and method. All numeric evidence and conditions are Python-owned. Strict structured output validates reference roles, required context, conflicting facts, and numeric claims. Qualitative prose remains an AI interpretation and should be checked against the evidence. Profit/loss does not grade discipline; alignment is not a win probability. The coach uses the official event calendar. It has no general news feed, updated stop/target tracking, or order execution. It explicitly treats recorded management levels as initial, not confirmed current levels.
+The **Trade assessment** tab shows two readings. **Four-factor alignment** uses the signed weighted net on the latest completed H4 candle. Positive favors a long, negative favors a short, and zero is balanced. **Price action** reports directional rejection, breakout and held-retest matches on that close across the supplied zones. Opposing zone matches produce a mixed reading. Missing zones or incomplete coverage are identified separately. Before the first in-trade close, the headline reads **Awaiting H4 close** and the alignment shows the entry baseline. Under **Expand → Trade assessment → Changes since entry**, each factor shows its most recent change of direction or point weight and how many consecutive in-trade closes it has held. The AI explains supporting and conflicting evidence, concerns and conditions to monitor. Earlier saved reviews retain their original assessment and method. All numeric evidence and conditions are Python-owned. Strict structured output validates reference roles, required context, conflicting facts, and numeric claims. Qualitative prose remains an AI interpretation and should be checked against the evidence. Profit/loss does not grade discipline; alignment is not a win probability. The coach uses the official event calendar. It has no general news feed, updated stop/target tracking, or order execution. It explicitly treats recorded management levels as initial, not confirmed current levels.
 
 **Your trade premise** in a new open-trade coach review quotes the reason and relevant observations saved with that trade revision. Each check shows whether the saved evidence supports or challenges that part of the premise, whether confirmation is pending, or why it cannot be verified. Expand **Market evidence** to see the dated facts. Entry checks use the recorded fill and the frozen H4 entry reconstruction. An outside fill within 10 pips of the nearest saved support or resistance edge counts as near, including exactly 10 pips. The coach identifies fills inside a zone or on its boundary separately. When an eligible preceding H4 close and the fill are outside on the same side, it records whether the gap narrowed or widened. These observations describe location and add no strategy points. Later checks use completed closes through the review cutoff. Entry checks use the original trade and linked setup zones. Checks since entry use the latest corrections and label them as retrospective. Zones supplied for one review only affect its current price action assessment. An origin time enables historical zone checks. The card also shows how much net alignment has changed since entry. Earlier saved reviews keep their original format.
 
@@ -246,45 +254,9 @@ Today refreshes the chart alongside completed-candle data while preserving the c
 
 The chart code loads when a market review is opened. TradingView attribution and a link appear below the chart. Full candle and strategy tables remain available for keyboard access and detailed evidence.
 
-## Assessment performance dashboard
-
-Open **Trading copilot → Performance**. Choose **Setup Evaluator** or **Trades AI Coach**. The dashboard starts at six H4 candles over the last 90 New York calendar days. The date range selects the evidence cutoff, even when the review was saved later. Custom ranges can include up to 365 days. Change the checkpoint to three or twelve candles without reloading prices.
-
-**First per setup** and **First per trade** count the earliest eligible assessment in each selected sample, ordered by assessment completion and then ID. Versions of the same setup share one family. The selection takes place before checking market results, so a missing or pending observation cannot be replaced by a later one. **Every review** includes repeated assessments. Their outcome windows may overlap.
-
-Forward reviews were completed by the first measured candle’s open. Historical setups, edited setup versions, changed trade entries, reviews finished at or after exit and reviews completed after the window began appear separately under **Retrospective**. When the selected method has only retrospective reviews, the page starts there. Earlier unweighted AI verdicts are kept separate from the weighted method. Reviews without a usable overall verdict, including insufficient evidence, are excluded.
-
-The favorable rate divides the count of positive directional changes by all completed outcomes, including flat moves. A favorable move benefits the proposed side even if the verdict was **Contradicted**. Average extremes are the mean of each observation’s maximum favorable and adverse movements through the selected checkpoint. Pending windows, data gaps and unavailable prices do not enter averages. Each horizon has its own denominator. Trade checkpoints may include post-exit prices. **While open only** omits checkpoints closing after exit and incompatible corrected entries.
-
-**Official** groups results by the saved Python verdict. **Baseline** uses the weighted verdict before any override. **Python vs. AI** pairs only eligible supported or strongly supported baselines with a recorded second opinion. Both can favor a downgrade without landing on the same final verdict. The comparison describes observed movements and does not establish which decision would have made a profitable trade. Use **Review details** to inspect the underlying sample.
-
-`GET /assessment-performance?source=setup&days=90` and `GET /assessment-performance?source=trade&start=2026-10-01&end=2026-10-31` are read-only. The server checks stored evidence, groups nearby review windows into shared OANDA reads and uses the same directional H4 calculation as the individual outcome views. Changing source, date range or refreshing loads fresh market history. Local filters reuse the response. No OpenAI requests, new tables or updates to historical assessments are involved.
-
-### Factor Performance
-
-Under **Performance**, choose **Setup Evaluator** or **Trades AI Coach** and open **Factor Performance**. The same date range, timing group, repeat policy, direction, exit filter and completed 3, 6 or 12 H4 checkpoint apply. The summary cards cover the whole selected sample. Each cell shows the number of completed reviews with that reading, the percentage that moved in the proposed direction and the mean directional change in pips. Select a cell to see the exact contributing reviews.
-
-The four rules and their net use the latest completed H4 candle captured for each assessment. The Coach uses its review-time reading, which can differ from the entry reading. For a short, a bearish signal is aligned and a drop in price is favorable, even in the opposed column. A zero net can include offsetting points. An unavailable reading only excludes that review from the affected rows. Older assessments retain their original strategy version. When several versions are present, the version filter applies after first-review selection.
-
-Expand EMA20 vs SMA190, RSI or the four-factor net to compare point magnitudes. Expand momentum to compare pace. Weighted assessments also include swing direction, daily and weekly direction, and the strongest saved zone match. Expanding zones separates rejection, breakout, held retest, opposing matches and no pattern. Unchecked zones have no reading.
-
-Each available factor gets one observation per review, regardless of its weight. Because rows can share reviews, they describe associations and cannot establish a factor’s independent effect. The tab uses the existing report response. Switching views and opening details makes no provider requests and never changes scores or verdicts.
-
-### Weighting & Overrides
-
-In **Performance → Weighting & Overrides**, choose **Setup Evaluator** or **Trades AI Coach**. The shared filters and 3, 6 and 12 H4 checkpoints use the same saved cutoffs and directional pips as Overview. This view requires weighted assessments. The summary cards cover the selected sample. The two sections below have independent filters and use only completed results. Select a row or card to see the underlying reviews, original weights, contributions and rule checks.
-
-**Points by group** sums the saved contributions within each review. Four factors use all the strategy windows, including any reallocation for empty periods. H4 structure combines swing direction and persistence. Zone reactions use the strongest eligible pattern. Higher timeframes combine the daily and weekly points. Choose aligned, opposed or neutral to compare positive, negative or zero group totals. Average points describe the selected readings. The allocation bar shows the maximum for each group.
-
-**Four factors vs. other inputs** compares the actual strategy contribution out of 55 with the other three groups combined, worth up to 45. Both sides need at least one observed input. For example, +22 from strategy and −30 from other inputs gives a negative net of −8. Only opposing signs enter the conflict rows. Equal magnitudes tie. A positive net can still be below the +25 support threshold. Partial records use only available points at their saved weights. **Full coverage only** limits both weighting tables to assessments with all allocated readings.
-
-**Conditional overrides** starts with supported or strongly supported baselines that have a saved Python rule check. Choose **Strongly supported only** to raise the comparison threshold. A one-step downgrade from strongly supported to supported still qualifies under the default threshold. Compare the original sample with the reviews still qualifying and those falling below. **Paired AI reviews only** restricts all override results to the same starting reviews with a saved AI opinion. AI can suggest one hypothetical step. The official verdict remains Python's.
-
-The decision and verdict tables count each eligible review once. Individual rule matches can overlap. Rule checks missing from older reviews are excluded from these comparisons. No assessment is replayed and no additional provider call is made when switching tabs. The results describe different groups of historical price movements. Small or overlapping samples cannot establish that a weight or override improved returns.
-
 ## Individual setup outcomes
 
-Open a saved setup and expand **Setup outcome** below the chart, even without an AI review. For one specific assessment, use **AI setup assessment → Expand → Assessment outcome**. The comparison uses that assessment’s saved weighted baseline, official Python verdict and eligible AI second opinion. Older assessments may have no saved comparison. All reviews of the same setup version share one market path. A new assessment of an old cutoff is not a new forward observation.
+Open a saved setup and expand **Setup outcome** below the chart, even without an AI review. For one specific assessment, use **AI setup assessment → Expand → Overall → Assessment outcome**. The comparison uses that assessment’s saved weighted baseline, official Python verdict and eligible AI second opinion. Older assessments may have no saved comparison. All reviews of the same setup version share one market path. A new assessment of an old cutoff is not a new forward observation.
 
 Python measures EUR/USD from the saved quote midpoint or last completed close. An age flag identifies an earlier reference. Only completed H4 candles opening at or after the cutoff count. For a 7 PM New York cutoff, the first eligible candle is 9 PM to 1 AM on a normal trading day. The gap between the reference and the first open can affect the reported change. No high or low from a candle spanning the cutoff is used.
 
@@ -323,7 +295,7 @@ On a saved setup, choose **Hide future candles** at the start of the chart contr
 
 Use **Evidence** on the first card to see the time range, each H4 close and the average. The AI assessment compares the full setup, selected custom range, captured session and latest completed H4 alongside the existing factors, zones, price action, observations and optional plan. Python supplies the scores and their relationship to the proposed direction. The windows overlap, so matching averages share evidence and add no extra points.
 
-**AI setup assessment → Expand → Saved range** shows how often completed closes supported or opposed the proposed direction, the current and previous streaks, and how each factor changed from the first scored close. The full setup and custom range have separate alignment counts when their starts differ. **Score history** shows the latest 30 individual H4 scores and up to five chronological summaries of all earlier closes. Each group includes its first and last close, count, average net, starting and ending net, and alignment counts. If any score is missing, the group average is unavailable. The latest six closes also include detailed indicator evidence. **Where the AI looks** marks both parts of the history on the chart.
+**AI setup assessment → Expand → Setup assessment → Saved range** shows how often completed closes supported or opposed the proposed direction, the current and previous streaks, and how each factor changed from the first scored close. The full setup and custom range have separate alignment counts when their starts differ. **Score history** shows the latest 30 individual H4 scores and up to five chronological summaries of all earlier closes. Each group includes its first and last close, count, average net, starting and ending net, and alignment counts. If any score is missing, the group average is unavailable. The latest six closes also include detailed indicator evidence. **Where the AI looks** marks both parts of the history on the chart.
 
 For new assessments, Python checks the recovered factors against the captured scores using the saved prices and rule revision. Legacy setups with a selected reconstruction use the verified reconstructed window. Session-only reviews stay within their saved session. The history is saved with each assessment and cannot change the four-factor scores. Older assessments retain their original evidence.
 
@@ -355,7 +327,7 @@ The stored history includes observed groups, counts of closes above/inside/below
 
 In **Evaluate setup → AI setup assessment**, choose a custom start and generate an assessment. Choose **Expand** to read current and earlier assessments in a larger window. Opening this view uses no AI credits. **Close** or Escape returns to the card.
 
-**Zone comparison** explains how observed price reactions relate to the proposed direction, potential conflicts and missing confirmation. **Zone evidence** opens the underlying statistics and candle details. This is a review of a possible setup. The range start is a comparison boundary, even when you supply a proposed entry price.
+**Setup assessment → Zone comparison** explains how observed price reactions relate to the proposed direction, potential conflicts and missing confirmation. **Zone evidence** opens the underlying statistics and candle details. This is a review of a possible setup. The range start is a comparison boundary, even when you supply a proposed entry price.
 
 **Before range** covers observed events closing at or before the selected candle’s opening time. **In range** runs from that candle through the last captured close. A retest can link back to an earlier breakout. Frequency counts matches per 100 completed H4 closes with a consecutive prior candle in the observed zone history. A dash means there were no eligible closes. The default custom range includes only the latest H4 candle.
 

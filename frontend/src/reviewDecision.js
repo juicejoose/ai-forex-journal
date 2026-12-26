@@ -1,6 +1,5 @@
 import { overallLabels } from './assessmentInputs.js'
 import { overrideNames } from './assessmentWeighting.js'
-import { allocations, contributions } from './weightPerformance.js'
 
 // This is a description of the v1 decision saved by Python. Never produce a
 // substitute verdict from a live chart, the current trade or the AI's text.
@@ -11,6 +10,24 @@ const bands = {
   mixed: 'The score is between −25 and +25 with conflicting inputs.',
   contradicted: 'Opposition starts at −25. Strong opposition starts at −60.',
   strongly_contradicted: 'Strong opposition starts at −60.',
+}
+
+const allocations = [
+  ['strategy', 'Four factors', 55, ['latest', 'earlier_custom', 'before_custom', 'earlier_trade']],
+  ['structure', 'H4 structure', 20, ['structure', 'persistence']],
+  ['zones', 'Zone reactions', 15, ['zones']],
+  ['higher', 'Daily & weekly', 10, ['daily', 'weekly']],
+]
+
+function contributionGroups(components) {
+  return allocations.map(([key, name, max, keys]) => {
+    const parts = components.filter(part => keys.includes(part.key))
+    const allocated = parts.filter(part => part.weight > 0)
+    const known = allocated.filter(part => Number.isFinite(part.points))
+    // Saved contributions already include direction. Add hundredths and preserve missing groups.
+    const points = known.length ? known.reduce((sum, part) => sum + Math.round(part.points * 100), 0) / 100 : null
+    return { key, name, max, parts, points, partial: points !== null && known.length < allocated.length }
+  })
 }
 
 function ruleSummary(weight) {
@@ -53,12 +70,7 @@ export function decisionModel(review, snapshot, overall) {
         : 'A required strategy reading was unavailable at the cutoff. Python withheld the score and there was no baseline to downgrade.' }
   }
 
-  const totals = contributions({ weights: weight })
-  const groups = allocations.map(([key, name, max, keys]) => {
-    const parts = weight.components.filter(c => keys.includes(c.key))
-    return { key, name, max, parts, points: totals[key],
-      partial: totals[key] != null && parts.some(c => c.weight > 0 && c.points === null) }
-  })
+  const groups = contributionGroups(weight.components)
   const tiedZones = weight.components.some(c => c.key === 'zones' && c.event === 'opposed')
   return {
     kind: 'weighted', groups, baseline: overallLabels[weight.verdict],

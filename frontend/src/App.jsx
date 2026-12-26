@@ -1,5 +1,5 @@
 import { API } from './api.js'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import AppNavigation from './AppNavigation.jsx'
 import JournalHistory from './JournalHistory.jsx'
 import GenerateJournalForm from './GenerateJournalForm.jsx'
@@ -13,12 +13,9 @@ import TradesPage from './TradesPage.jsx'
 import { journalEditsSaved } from './journalNames.js'
 import { CURRENT_RULE_SET_ID, isRetiredRuleSet } from './strategyChoices.js'
 
-const PerformancePage = lazy(() => import('./PerformancePage.jsx'))
-
 const tabs = [
   { id: 'setup', label: 'Evaluate setup' },
   { id: 'trades', label: 'Trades' },
-  { id: 'performance', label: 'Performance' },
   { id: 'today', label: 'Today' },
   { id: 'generate', label: 'Generate journal' },
   { id: 'saved', label: 'Saved journals' },
@@ -465,11 +462,6 @@ function App() {
         }}
       />
       <main id="page-content" className="app-content" tabIndex={-1}>
-        <section id="performance-panel" hidden={activeTab !== 'performance'} aria-label="Assessment performance" tabIndex={-1}>
-          {activeTab === 'performance' && <Suspense fallback={<p role="status">Opening performance…</p>}>
-            <PerformancePage />
-          </Suspense>}
-        </section>
         {deleteTarget && (
           <DeleteJournalDialog
             journal={deleteTarget}

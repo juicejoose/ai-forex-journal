@@ -139,15 +139,35 @@
 
 /* Keep the section list and the reading area independently scrollable. */
 .review-reader {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   contain: size;
-  grid-template-columns: minmax(0, 1fr) clamp(15rem, 24vw, 17.5rem);
-  grid-template-rows: minmax(0, 1fr);
   flex: 1;
   min-height: 13rem;
   border-top: 1px solid var(--border);
 }
 header + .review-reader, .se-row + .review-reader { border-top: 0; }
+.assessment-tabs {
+  display: flex; flex: none; align-items: stretch; padding-inline: var(--inset);
+  gap: 1.35rem; border-bottom: 1px solid var(--border);
+}
+.coach-dialog .assessment-tabs button {
+  border: 0; border-bottom: 3px solid transparent; border-radius: 0;
+  min-height: 44px; padding: .62rem .15rem .48rem; margin-bottom: -1px;
+  font-size: .78rem; line-height: 1.35; font-weight: 550; color: var(--text);
+  background: none; white-space: nowrap;
+}
+.coach-dialog .assessment-tabs button[aria-selected=true] {
+  color: var(--text-h); border-bottom-color: var(--accent);
+}
+.coach-dialog .assessment-tabs button:hover { color: var(--accent); }
+.coach-dialog .assessment-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.assessment-tabs button span:last-child { display: none; }
+.review-workspace {
+  display: grid; flex: 1; min-height: 0;
+  grid-template-columns: minmax(0, 1fr) clamp(15rem, 24vw, 17.5rem);
+  grid-template-rows: minmax(0, 1fr);
+}
 .review-tabs, .review-content { min-width: 0; overflow: auto; }
 .review-tabs {
   grid-area: 1 / 2;
@@ -202,7 +222,11 @@ header + .review-reader, .se-row + .review-reader { border-top: 0; }
   .coach-dialog { --inset: .85rem; width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
   .coach-dialog:has(.review-reader) { height: calc(100dvh - 1rem); }
   .review-tabs { display: none; }
-  .review-reader { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .assessment-tabs { gap: .35rem; padding-inline: .55rem; }
+  .coach-dialog .assessment-tabs button { flex: 1; font-size: .86rem; }
+  .assessment-tabs button span:first-child { display: none; }
+  .assessment-tabs button span:last-child { display: inline; }
+  .review-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .review-content { grid-area: 2 / 1; }
   .review-picker {
     display: flex;

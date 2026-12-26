@@ -2,6 +2,8 @@ import { scoreDirection, signedScore } from './tradeScores.js'
 import { netScoreDisplay } from './reviewScores.js'
 import { overallLabels } from './assessmentInputs.js'
 import { signedPoints } from './assessmentWeighting.js'
+import { decisionModel } from './reviewDecision.js'
+import { ContributionGroups } from './ReviewDecision.jsx'
 import './ReviewOverview.css'
 
 const icons = {
@@ -93,21 +95,72 @@ export function ReviewAnalysis({ title, badge, noteTitle, note, children, indepe
   </section>
 }
 
-export default function ReviewOverview({ review, snapshot, overall, independent, forming, windows, children, onOpen }) {
+function OverallSummary({ review, snapshot, overall }) {
+  const model = decisionModel(review, snapshot, overall)
+  if (model.kind !== 'weighted') return <p className="coach-record-note">{model.text}</p>
+  const weight = overall.weighting
+  return <div className="review-detail">
+    <section className="review-score-strip">
+      <div className="review-line">
+        <h4>Weighted contributions <small>For your {weight.side}</small></h4>
+        <b>{signedPoints(weight.score)} / 100</b>
+      </div>
+      <ContributionGroups groups={model.groups} weight={weight} />
+    </section>
+    <div className="rd-grid">
+      <section className="rd-panel">
+        <h5>Baseline · {model.baseline}</h5>
+        <p>{model.ruleText}</p>
+        {!!model.triggers.length && <p><small>Active rules · {model.triggers.join(' · ')}</small></p>}
+      </section>
+      {model.opinion && <section className="rd-panel" data-tone="market">
+        <h5>AI second opinion · Advisory only</h5>
+        <p><b>{model.opinion.title}</b></p>
+        <p>{model.opinion.text}</p>
+      </section>}
+    </div>
+  </div>
+}
+
+function MarketSummary({ independent, onOpen }) {
+  if (!independent) return <p>Independent perspective unavailable because some saved evidence is missing.</p>
+  const { perspective, check, counterargument } = independent
+  return <>
+    <div className="review-analyses">
+      <ReviewAnalysis independent title="Independent market perspective" badge={<small>Unscored</small>}
+        noteTitle={check?.kind === 'invalidation' ? 'Possible invalidation' : 'What to monitor'} note={check?.text}>
+        <p>{perspective.explanation}</p>
+        <button className="review-weight-link" type="button" onClick={() => onOpen('citations')}>
+          Cited facts ({perspective.cited.length}) <Icon name="arrow" />
+        </button>
+      </ReviewAnalysis>
+    </div>
+    <div className="review-detail">
+      <section className="rd-panel" data-tone="caution">
+        <h5>Counterargument</h5>
+        <p>{counterargument.explanation}</p>
+        <button className="review-weight-link" type="button" onClick={() => onOpen('challenge')}>
+          View evidence and blind spots <Icon name="arrow" />
+        </button>
+      </section>
+    </div>
+  </>
+}
+
+export default function ReviewOverview({ assessment, review, snapshot, overall, independent, forming, windows, children, onOpen }) {
   const { result } = review
   const rules = snapshot.trade ? snapshot.rule_set : snapshot.rule_evaluation?.rule_set
-  const check = independent?.check
   if (!result) return <p>This review has no AI assessment. The captured evidence is available in the section menu.</p>
+  if (assessment === 'overall') return <div className="review-overview">
+    <Verdict overall={overall} forming={forming} snapshot={snapshot}
+      completed={review.status === 'completed'} onOpen={onOpen} />
+    <OverallSummary review={review} snapshot={snapshot} overall={overall} />
+  </div>
+  if (assessment === 'market') return <div className="review-overview">
+    <MarketSummary independent={independent} onOpen={onOpen} />
+  </div>
   return <div className="review-overview">
-    {result.overall_assessment && <Verdict overall={overall} forming={forming} snapshot={snapshot}
-      completed={review.status === 'completed'} onOpen={onOpen} />}
+    <div className="review-analyses">{children}</div>
     <ScoreStrip windows={windows} maximum={rules?.max_points} onOpen={review.status === 'completed' ? onOpen : null} />
-    <div className="review-analyses">
-      {children}
-      {independent ? <ReviewAnalysis independent title="Independent market perspective" badge={<small>Unscored</small>}
-        noteTitle={check?.kind === 'invalidation' ? 'Possible invalidation' : 'What to monitor'} note={check?.text}>
-        <p>{independent.perspective.explanation}</p>
-      </ReviewAnalysis> : result.independent_review && <p>Independent perspective unavailable because some saved evidence is missing.</p>}
-    </div>
   </div>
 }

@@ -6,6 +6,49 @@ const overview = { id: 'overview', label: 'Overview' }
 const premise = { id: 'premise', label: 'Your trade premise' }
 const record = { id: 'record', label: 'Assessment record' }
 
+const assessments = [
+  { type: 'overall', name: 'Review', items: [overview, { id: 'outcome' }] },
+  { type: 'strategy', name: 'Trade evidence', items: [{ id: 'strategy' }, premise, null, { id: 'zones' }] },
+  { type: 'market', name: 'Market perspective', items: [{ id: 'market' }, { id: 'forming' }, { id: 'citations' }] },
+  { type: 'overall', name: 'About this review', items: [{ id: 'timeline' }, record] },
+]
+
+test('each assessment gets its own menu, including direct links from the trade card', () => {
+  for (const [id, owner, menu] of [
+    ['outcome', 'overall', ['overview', 'outcome', 'timeline', 'record']],
+    ['premise', 'strategy', ['strategy', 'premise', 'zones']],
+    ['forming', 'market', ['market', 'forming', 'citations']],
+  ]) {
+    const { tabs, active, type, groups } = reviewNavigation(assessments, id)
+    assert.equal(type, owner)
+    assert.equal(active.id, id)
+    assert.deepEqual(groups.flatMap(group => group.items.map(item => item.id)), menu)
+    assert.deepEqual(tabs.map(tab => tab.type), ['overall', 'strategy', 'market'])
+    assert.deepEqual(tabs.map(tab => tab.target.id), ['overview', 'strategy', 'market'])
+  }
+})
+
+test('returning to a tab restores only a section owned by that tab, including a chart shortcut', () => {
+  const saved = { overall: { id: 'timeline', timelineWindow: 'structure' },
+    strategy: { id: 'zones' }, market: { id: 'citations' } }
+  const { tabs } = reviewNavigation(assessments, 'premise', saved)
+  assert.deepEqual(tabs.map(tab => tab.target), [saved.overall, saved.strategy, saved.market])
+  const stale = reviewNavigation(assessments, 'record', { strategy: saved.market, market: { id: 'missing' } })
+  assert.deepEqual(stale.tabs.map(tab => tab.target.id), ['overview', 'strategy', 'market'])
+})
+
+test('an earlier setup keeps its available details and skips empty tabs', () => {
+  const { tabs, active, groups } = reviewNavigation([
+    { type: 'strategy', name: 'Review', items: [overview] },
+    { type: 'strategy', name: 'Setup evidence', items: [{ id: 'range' }, false] },
+    { type: 'market', name: 'Market perspective', items: [false, null] },
+    { type: 'strategy', name: 'About this review', items: [record] },
+  ], 'range')
+  assert.equal(active.id, 'range')
+  assert.deepEqual(tabs, [{ type: 'strategy', target: { id: 'overview' } }])
+  assert.deepEqual(groups.map(group => group.name), ['Review', 'Setup evidence', 'About this review'])
+})
+
 test('a trade premise shortcut selects the requested panel and hides missing sections', () => {
   const { groups, active } = reviewNavigation([
     { name: 'Review', items: [overview, null] },
@@ -30,4 +73,14 @@ test('vertical review tabs wrap and leave unrelated keys to the browser', () => 
   assert.equal(reviewTabIndex('End', 1, 3), 2)
   assert.equal(reviewTabIndex('Tab', 1, 3), null)
   assert.equal(reviewTabIndex('Escape', 1, 3), null)
+  assert.equal(reviewTabIndex('ArrowLeft', 1, 3), null)
+})
+
+test('horizontal assessment tabs use left and right arrows, Home and End', () => {
+  assert.equal(reviewTabIndex('ArrowRight', 2, 3, true), 0)
+  assert.equal(reviewTabIndex('ArrowLeft', 0, 3, true), 2)
+  assert.equal(reviewTabIndex('Home', 1, 3, true), 0)
+  assert.equal(reviewTabIndex('End', 1, 3, true), 2)
+  assert.equal(reviewTabIndex('ArrowDown', 1, 3, true), null)
+  assert.equal(reviewTabIndex('Tab', 1, 3, true), null)
 })

@@ -52,7 +52,6 @@ from setups.storage import init_setup_db
 from trades.api import router as trade_router
 from trades.coach.api import coach_router
 from trades.storage import init_trade_db
-from performance import router as performance_router
 
 load_dotenv(Path(__file__).with_name(".env"))
 
@@ -76,7 +75,6 @@ app.include_router(trade_router)
 app.include_router(coach_router(lambda: client))
 app.include_router(chart_router)
 app.include_router(calendar_router)
-app.include_router(performance_router)
 app.include_router(journal_schedule.router)
 app.include_router(journal_month.router)
 
