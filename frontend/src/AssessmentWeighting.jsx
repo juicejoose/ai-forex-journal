@@ -1,4 +1,4 @@
-import { componentNames, signedPoints } from './assessmentWeighting.js'
+import { componentNames, componentReading, signedPoints } from './assessmentWeighting.js'
 import { overallLabels } from './assessmentInputs.js'
 import { reviewStamp } from './reviewDetails.js'
 import './AssessmentWeighting.css'
@@ -10,26 +10,6 @@ const families = [
   ['Higher timeframes', 10, ['daily', 'weekly']],
 ]
 
-const eventNames = { retest_held: 'Held retest', rejection: 'Rejection', breakout: 'Breakout',
-  opposed: 'Equally strong opposing matches', no_match: 'No rule match' }
-
-function reading(part, maximum) {
-  if (part.candle_count === 0) return 'Empty period · weight redistributed'
-  if (part.points === null) return 'Unavailable'
-  if (part.candle_count) {
-    const count = part.candle_count
-    return count + ' H4 · ' + (count === 1 ? 'net ' : 'avg net ') +
-      (part.net_score > 0 ? '+' : '') + part.net_score.toFixed(2) + '/' + maximum
-  }
-  if (part.key === 'zones') return eventNames[part.event]
-  if (part.key === 'persistence') {
-    if (!part.strength) return 'Mixed swings'
-    const age = part.confirmed_bars_ago
-    return part.strength + ' · ' + (age === 0 ? 'just confirmed' : age + (age === 1 ? ' close ago' : ' closes ago'))
-  }
-  return part.direction
-}
-
 function Family({ title, weight, parts, maximum }) {
   const available = parts.filter(p => p.points !== null)
   const subtotal = available.length ? Number(available.reduce((total, p) => total + p.points, 0).toFixed(2)) : null
@@ -39,7 +19,7 @@ function Family({ title, weight, parts, maximum }) {
     </h5>
     {parts.map(p => <div className="weight-row" key={p.key}
       data-tone={p.points > 0 ? 'positive' : p.points < 0 ? 'negative' : 'muted'}>
-      <div>{componentNames[p.key]}<small>{reading(p, maximum)}</small></div>
+      <div>{componentNames[p.key]}<small>{componentReading(p, maximum)}</small></div>
       <span className="weight-track" aria-hidden="true">
         {p.points !== null && <i style={{ width: (Math.abs(p.points) / 55 * 50) + '%',
           [p.points < 0 ? 'right' : 'left']: '50%' }} />}

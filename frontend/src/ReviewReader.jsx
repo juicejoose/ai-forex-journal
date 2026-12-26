@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { formingEvidence, independentEvidence, overallEvidence } from './assessmentInputs.js'
 import { savedMarketContext } from './reviewMarketContext.js'
 import ReviewOverview from './ReviewOverview.jsx'
+import ReviewDecision from './ReviewDecision.jsx'
 import AssessmentTimeline from './AssessmentTimeline.jsx'
 import { reviewNavigation, reviewTabIndex } from './reviewNavigation.js'
 import { AssessmentGuide, AssessmentRecord } from './ReviewAbout.jsx'
@@ -61,6 +62,10 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
     { name: 'Review', items: [
       { id: 'overview', label: 'Overview', view: ReviewOverview,
         props: { review, snapshot, windows, overall, forming, independent, children } },
+      review.status === 'completed' && result && {
+        id: 'decision', label: 'How the AI decides', view: ReviewDecision,
+        props: { review, snapshot, overall, forming, independent },
+      },
       (overall || independent) && { id: 'verdict', label: overall ? 'What shaped this verdict' : 'Cited facts',
         view: VerdictEvidence, props: { overall, independent, snapshot } },
       overall?.weighting && { id: 'weighting', label: 'Assessment weighting',

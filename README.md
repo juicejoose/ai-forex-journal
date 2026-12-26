@@ -33,6 +33,12 @@ Timestamped observations are retained in SQLite. A review freezes the calendar a
 
 New **Trades** and **Setup evaluator** reviews lead with Python’s weighted assessment of the recorded or proposed direction. The model explains the frozen result and cites the evidence. Its response schema excludes the overall score and verdict. The individual assessment, independent perspective and original four-factor scores remain separate. Older reviews keep their original results.
 
+### How the AI decides
+
+In **Setup Evaluator** or **Trades → AI Coach**, expand a completed review and choose **How the AI decides**. The page follows the saved evidence from the cutoff to the official verdict. Select a group to inspect its contributions. The scale marks the weighted baseline before any conditional override. When a second opinion is available, it starts from that same baseline and cannot change Python’s verdict.
+
+The page uses the selected assessment’s original direction, candle windows and saved explanation. Older or incomplete assessments show which steps were available. Opening it makes no market data or AI requests. The separate **Assessment outcome** and **Performance** views track price movement after the cutoff.
+
 ### Assessment weighting v1
 
 Open **Expand → Assessment weighting** for the saved breakdown, coverage and candle ranges. Positive points favor the proposed or recorded side. Negative points challenge it. The same market reading reverses sign for a short. The result measures alignment on a scale from −100 to +100. The weights are personal design choices without historical calibration or a probability interpretation.
