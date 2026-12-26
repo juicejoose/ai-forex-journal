@@ -35,13 +35,13 @@ New **Trades** and **Setup evaluator** reviews lead with Python’s weighted ass
 
 ### How the AI decides
 
-In **Setup Evaluator** or **Trades → AI Coach**, expand a completed review and choose **How the AI decides**. The page follows the saved evidence from the cutoff to the official verdict. Select a group to inspect its contributions. The scale marks the weighted baseline before any conditional override. When a second opinion is available, it starts from that same baseline and cannot change Python’s verdict.
+In **Setup Evaluator** or **Trades → AI Coach**, expand a completed review and choose **About this review → How the AI decides**. The page follows the saved evidence from the cutoff to the official verdict. Select a group to inspect its contributions. The scale marks the weighted baseline before any conditional override. When a second opinion is available, it starts from that same baseline and cannot change Python’s verdict.
 
 The page uses the selected assessment’s original direction, candle windows and saved explanation. Older or incomplete assessments show which steps were available. Opening it makes no market data or AI requests. The separate **Assessment outcome** and **Performance** views track price movement after the cutoff.
 
 ### Assessment weighting v1
 
-Open **Expand → Assessment weighting** for the saved breakdown, coverage and candle ranges. Positive points favor the proposed or recorded side. Negative points challenge it. The same market reading reverses sign for a short. The result measures alignment on a scale from −100 to +100. The weights are personal design choices without historical calibration or a probability interpretation.
+Open **Expand → About this review → Assessment weighting** for the saved breakdown, coverage and candle ranges. Positive points favor the proposed or recorded side. Negative points challenge it. The same market reading reverses sign for a short. The result measures alignment on a scale from −100 to +100. The weights are personal design choices without historical calibration or a probability interpretation.
 
 | Component | Setup Evaluator | Trades AI Coach |
 |---|---|---|
@@ -56,11 +56,11 @@ A persistent sequence earns 5 extra points in the swing direction, an establishe
 
 The total is the sum of the displayed contributions rounded to hundredths. At +25 the baseline is **Supported** and at +60 **Strongly supported**. At −25 it is **Contradicted** and at −60 **Strongly contradicted**. Inside the open interval from −25 to +25, opposing contributions or tied opposing zone reactions yield **Mixed evidence**. Otherwise the reading is **Neutral**. For example, +2/5 across all long strategy periods earns +22. The remaining 45 points can outweigh that. At +5/5 the maximum opposing evidence leaves +10 and a mixed verdict. Python then applies the conditional rules below.
 
-Choose **Expand** to read both analyses. **What shaped this verdict** shows the observations the AI cited. At the bottom, **What the AI considers** compares the available signals, context and timing inputs for each analysis. It sits separately from **Assessment record**, which shows the cutoff, model and strategy version. Earlier reviews keep their saved results.
+Choose **Expand** to read both analyses. **What shaped this verdict** shows the observations the AI cited. Under **About this review**, **What the AI considers** compares the available signals, context and timing inputs for each analysis. It sits separately from **Assessment record**, which shows the cutoff, model and strategy version. Earlier reviews keep their saved results.
 
 ### Conditional overrides
 
-In **Trades AI Coach** and **Setup Evaluator**, open a new review and choose **Expand → Conditional overrides**. The weighted score and baseline stay intact. Python sets the official verdict using the strongest applicable rule. The rules never stack, upgrade a verdict or change any four-factor points. Only **Strongly supported** and **Supported** can move lower.
+In **Trades AI Coach** and **Setup Evaluator**, open a new review and choose **Expand → About this review → Conditional overrides**. The weighted score and baseline stay intact. Python sets the official verdict using the strongest applicable rule. The rules never stack, upgrade a verdict or change any four-factor points. Only **Strongly supported** and **Supported** can move lower.
 
 | Completed H4 evidence | Effect on a favorable baseline |
 |---|---|
@@ -92,7 +92,7 @@ New **Trade Coach** reviews and **live setup previews** with the practice quote 
 
 When the previous close and current open are inside or above support, a forming price strictly below the lower edge triggers **Possible break below support**. Resistance uses the opposite rule. An exact touch, a wick back across the edge, a gap open beyond the zone and an existing break under retest have separate labels. The app samples a moment in time. It does not monitor continuously or infer the order of highs and lows.
 
-Expand the overall assessment to see the captured candle, distance beyond the edge, body and wicks, provisional indicators and the hypothetical four-factor bias if the bar closed there. The overall assessment must cite any possible break as unconfirmed context. Official strategy scores, zone events and entry evidence still require completed candles. Refreshing a chart leaves the review unchanged.
+Open **Expand → Market perspective → Forming H4 candle** to see the captured candle, distance beyond the edge, body and wicks, provisional indicators and the hypothetical four-factor bias if the bar closed there. The overall assessment must cite any possible break as unconfirmed context. Official strategy scores, zone events and entry evidence still require completed candles. Refreshing a chart leaves the review unchanged.
 
 ## Independent market perspective
 
