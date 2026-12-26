@@ -117,10 +117,10 @@ function TimelineRow({ item, candles, selected, onPick }) {
   </button>
 }
 
-export default function AssessmentTimeline({ review, snapshot, initialWindow }) {
-  const model = useMemo(() => assessmentTimeline(review, snapshot), [review, snapshot])
+export default function AssessmentTimeline({ review, snapshot, initialWindow, assessment = 'overall' }) {
+  const model = useMemo(() => assessmentTimeline(review, snapshot, assessment), [review, snapshot, assessment])
   const trade = snapshot.trade
-  const [selected, setSelected] = useState(initialWindow ?? (trade ? 'hold' : 'custom'))
+  const [selected, setSelected] = useState(initialWindow ?? (assessment === 'market' ? 'structure' : trade ? 'hold' : 'custom'))
   const [focused, setFocused] = useState(false)
   const chart = useRef(null)
   if (!model) return <p>There are no matching saved candles for this review.</p>
@@ -170,7 +170,9 @@ export default function AssessmentTimeline({ review, snapshot, initialWindow }) 
         selected={item.id === active.id} onPick={event => pick(item.id, event)} />)}
     </div>
     <div className="se-map-notes">
-      <p>The AI received Python’s summaries and evidence for these windows. Overlapping windows share candles.</p>
+      <p>{assessment === 'market'
+        ? 'The independent perspective can compare saved strategy readings with market context. The scores belong to the strategy.'
+        : 'The AI received Python’s summaries and evidence for these windows. Overlapping windows share candles.'}</p>
       <p>Row dates show the start in New York. Bar length counts candles and skips scheduled closures.</p>
       {trade && model.through <= model.entered && <p>No H4 candle had closed during the trade at review time. Only entry and context evidence were available.</p>}
       {trade && snapshot.covers_latest_close === false && <p>The latest scheduled H4 close was missing when the coach reviewed this trade.</p>}

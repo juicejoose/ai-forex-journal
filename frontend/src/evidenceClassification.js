@@ -69,7 +69,7 @@ export function classifiedInputs(groups, review, snapshot, rsi, momentum) {
   add('momentum', 'Momentum', momentum + ' helps explain the four-factor score. Its points are already included.')
   add('timeframes', 'Daily & weekly', 'The last three complete closes on each available timeframe provide a broader comparison.')
   add('swing_detail', 'Swing context', weighted
-    ? 'Freshness and persistence can increase the swing contribution by up to five points in its existing direction. Breaks add no separate points.'
+    ? 'Age and persistence qualify the swing trend. Only Overall can award up to five additional points for persistence. Breaks add no separate points.'
     : 'Age and persistence qualify the structure reading. Swing breaks and zone reactions can describe the same move.')
   add('range', 'Consolidation check', 'The last six completed candles are compared with twice the prior ATR14. A narrow range can qualify the trend.')
   add('volatility', 'Volatility', 'H4 ATR14 describes movement size. Its prior average provides a comparison when available.')

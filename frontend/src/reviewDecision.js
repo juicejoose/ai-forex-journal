@@ -1,5 +1,44 @@
 import { overallLabels } from './assessmentInputs.js'
 import { overrideNames } from './assessmentWeighting.js'
+import { coachLabels, coachReadoutLabels } from './tradeCoach.js'
+
+// Describe the saved individual result, independently of the combined verdict.
+export function strategyMethod(review, snapshot) {
+  const assessment = review.result.assessment
+  if (!snapshot.trade) {
+    return {
+      source: 'AI assessment',
+      label: overallLabels[assessment] ?? 'Unavailable',
+      rule: 'The AI compares your proposed direction with the four factors and any saved zone reactions. Python checks the roles of the cited facts. Mixed evidence requires at least one fact on each side.',
+      detail: review.score_context
+        ? 'The score windows overlap, so the AI compares them without adding their points. If the session score is incomplete, the label must be Insufficient evidence.'
+        : 'This earlier review uses the saved session evidence. It has no custom score range.',
+    }
+  }
+  const labels = coachReadoutLabels(snapshot)
+  if (!labels) {
+    if (snapshot.catalog?.readout || (snapshot.version && snapshot.version !== 'trade_coach_evidence_v1')) {
+      return { source: 'Trade alignment', label: 'Unavailable', rule: 'The saved alignment could not be verified.' }
+    }
+    return { source: 'Earlier AI assessment', label: coachLabels[assessment] ?? 'Unavailable',
+      rule: 'The AI interpreted the trade evidence in this earlier review. It has no separate Python alignment reading.' }
+  }
+  const pending = labels.atEntry
+  const short = snapshot.trade.direction === 'short'
+  const missing = snapshot.covers_latest_close === false || assessment === 'insufficient_evidence'
+  return {
+    source: 'Python alignment',
+    label: labels.headline,
+    rule: pending ? 'No H4 candle had closed since entry at this cutoff. The entry score is the reference until the first close.'
+      : missing ? 'The latest required H4 score was unavailable. An earlier candle cannot replace it.'
+        : 'Python uses the latest completed H4 net. ' + (short
+          ? 'A negative net supports your short, a positive net opposes it, and zero is balanced.'
+          : 'A positive net supports your long, a negative net opposes it, and zero is balanced.'),
+    detail: pending ? 'The coach can still check your entry reasoning against the saved evidence.'
+      : 'The entry score and trade-to-date average show how alignment changed. The AI explains that change and checks your premise.',
+    priceAction: labels.priceAction,
+  }
+}
 
 // This is a description of the v1 decision saved by Python. Never produce a
 // substitute verdict from a live chart, the current trade or the AI's text.

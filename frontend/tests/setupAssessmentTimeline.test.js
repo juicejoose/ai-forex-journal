@@ -130,6 +130,22 @@ test('zone coverage and confirmed structure are separate context with their own 
   assert.equal(model.rows.find(row => row.id === 'session').first, 1)
 })
 
+test('setup timelines keep strategy windows and zones, reserve structure for market and overall, and forming for overall', () => {
+  const market = { version: 'review_context_v1', through: at(64), structure: { bars: 2, highs: [], lows: [] },
+    daily: { periods: [] }, weekly: { periods: [] } }
+  const zone = { id: 'Z1', label: 'Floor', kind: 'support', history: { coverage_start: at(0), coverage_end: at(60) } }
+  const attempt = { result: { overall_assessment: {}, independent_review: { market_read: 'Saved read' } },
+    score_context: { ...scores, zone_reviews: { Z1: zone }, market_context: market } }
+  for (const type of ['strategy', 'market', 'overall']) {
+    const model = assessmentTimeline(attempt, snapshot, type)
+    const ids = model.rows.map(row => row.id)
+    assert.ok(ids.includes('custom') && ids.includes('zone-Z1'))
+    assert.equal(ids.includes('structure'), type !== 'strategy')
+    assert.equal(ids.includes('forming'), type === 'overall')
+    assert.equal(model.candles.at(-1).close_time, type === 'overall' ? at(65) : at(64))
+  }
+})
+
 test('each setup zone uses its own saved prices and only its covered candles on the trimmed chart', () => {
   const history = { coverage_start: at(56), coverage_end: at(64) }
   const ceiling = { id: 'R', label: 'Ceiling', kind: 'resistance', lower: '1.12830', upper: '1.12890', history }

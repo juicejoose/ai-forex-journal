@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { assessmentInputs } from './assessmentInputs.js'
+import { assessmentInputs, formingEvidence } from './assessmentInputs.js'
 import { guideLegend, guideRows, reviewRecord, reviewStamp } from './reviewDetails.js'
 
-export function AssessmentGuide({ review, snapshot }) {
-  const [selected, setSelected] = useState(null)
+export function AssessmentGuide({ review, snapshot, assessment }) {
+  const compare = assessment === 'overall'
+  const [selected, setSelected] = useState(compare ? null : assessment === 'market' ? 1 : 0)
   const primary = snapshot.trade ? 'Trade' : 'Setup'
   const weighted = (snapshot.trade ? snapshot : review.score_context)?.weighting?.version === 1
   const columns = [[primary, primary + ' assessment']]
@@ -14,20 +15,25 @@ export function AssessmentGuide({ review, snapshot }) {
   const classified = Boolean(rows[0]?.[3])
   const Legend = classified ? 'details' : 'section'
   return <div className="coach-guide">
-    {columns.length > 1 && <div className="rd-filter" role="group" aria-label="Filter by assessment">
+    {compare && columns.length > 1 && <div className="rd-filter" role="group" aria-label="Filter by assessment">
       <button type="button" aria-pressed={selected === null} onClick={() => setSelected(null)}>Compare all</button>
       {columns.map(([short, full], i) => <button type="button" key={short} aria-pressed={selected === i}
         onClick={() => setSelected(i)}>{full}</button>)}
     </div>}
-    {classified && <p className="rd-help">Each label explains the input’s purpose. The columns show how each assessment can use it.</p>}
-    {(snapshot.trade ? snapshot : review.score_context)?.weighting?.overrides && <p className="rd-help">
+    {compare ? classified && <p className="rd-help">Each label explains the input’s purpose. The columns show how each assessment can use it.</p>
+      : <p className="rd-help">{visible[0][1]} · {classified
+        ? 'These inputs were available at the cutoff. The explanation may cite only some of them.'
+        : 'This earlier review has no saved input classification. These descriptions explain its method.'}</p>}
+    {assessment === 'market' && review.result.overall_assessment && formingEvidence(snapshot) &&
+      <p className="rd-help">The Forming H4 candle page shows provisional context for Overall only.</p>}
+    {compare && (snapshot.trade ? snapshot : review.score_context)?.weighting?.overrides && <p className="rd-help">
       Python checks recent H4 scores, changes of character and critical zones after weighting. Only Python can lower the official verdict.
       The AI gives a separate opinion about the same baseline in Conditional overrides.
     </p>}
     <Legend className="rd-legend">
       {classified ? <summary>Evidence classification &amp; legend</summary> : <h5>Legend</h5>}
-      {classified && <p className="rd-help">The four factors and H4 structure are primary signals. Score history shows whether alignment persisted.
-        It adds context without a second vote. Confirmation can support or challenge your side.</p>}
+      {classified && <p className="rd-help">Score history shows whether alignment persisted.
+        Each label describes the role of the evidence. A confirmed reaction can support or challenge your side.</p>}
       <dl>
         {guideLegend(rows).map(([role, meaning]) =>
           <div key={role}>
@@ -53,7 +59,7 @@ export function AssessmentGuide({ review, snapshot }) {
         </tbody>
       )}
     </table>
-    {columns.length === 3 && <p className="rd-help">{weighted
+    {compare && columns.length === 3 && <p className="rd-help">{weighted
       ? 'Python weights separate H4 periods once, then adds swing direction and persistence, zone reactions and higher timeframe direction. The AI explains the saved total.'
       : classified
       ? 'Classes describe the inputs available for this review. They carry no numerical weights. See What shaped this verdict for the evidence cited.'
@@ -61,12 +67,15 @@ export function AssessmentGuide({ review, snapshot }) {
   </div>
 }
 
-export function AssessmentRecord({ review, snapshot }) {
+export function AssessmentRecord({ review, snapshot, assessment }) {
   const { timing, versions } = reviewRecord(review, snapshot)
   const complete = review.status === 'completed'
+  const title = assessment === 'market' ? 'Independent market perspective'
+    : assessment === 'strategy' ? (snapshot.trade ? 'Trade assessment' : 'Setup assessment')
+    : (snapshot.trade ? 'Trade review' : 'Setup assessment')
   return <>
     <div className="rd-record">
-      <h5>{snapshot.trade ? 'Trade review' : 'Setup assessment'}</h5>
+      <h5>{title}</h5>
       <span className="rd-pill" data-tone={complete ? 'positive' : 'caution'}>{review.status}</span>
     </div>
     {snapshot.market_closure && <p className="rd-help">Market closed at cutoff — {snapshot.market_closure.name}. Prices through {reviewStamp(snapshot.data_through)}.</p>}
@@ -78,6 +87,7 @@ export function AssessmentRecord({ review, snapshot }) {
       <dl className="rd-versions">{versions.map(([label, value]) =>
         <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     </section>
-    <p className="rd-help">Times are in New York. {complete && 'The AI used evidence saved at the cutoff. Its interpretation leaves the strategy scores unchanged.'}</p>
+    <p className="rd-help">Times are in New York. {complete && 'The AI used evidence saved at the cutoff. Its interpretation leaves the strategy scores unchanged.'}
+      {complete && assessment !== 'overall' && review.result?.independent_review && ' The tabs share one saved review, model and cutoff.'}</p>
   </>
 }

@@ -2,9 +2,9 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { formingEvidence, independentEvidence, overallEvidence } from './assessmentInputs.js'
 import { savedMarketContext } from './reviewMarketContext.js'
 import ReviewOverview from './ReviewOverview.jsx'
-import ReviewDecision from './ReviewDecision.jsx'
+import ReviewDecision, { AssessmentMethod } from './ReviewDecision.jsx'
 import AssessmentTimeline from './AssessmentTimeline.jsx'
-import { reviewNavigation, reviewTabIndex } from './reviewNavigation.js'
+import { reviewNavigation, reviewSectionId, reviewTabIndex } from './reviewNavigation.js'
 import { AssessmentGuide, AssessmentRecord } from './ReviewAbout.jsx'
 import FormingObservation from './FormingObservation.jsx'
 import VerdictEvidence from './VerdictEvidence.jsx'
@@ -90,6 +90,25 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
     id, label: 'Overview', view: ReviewOverview,
     props: { assessment, review, snapshot, windows, overall, forming, independent, children },
   })
+  function about(assessment) {
+    const shared = { review, snapshot, assessment }
+    const combined = assessment === 'overall'
+    const id = key => reviewSectionId(assessment, key)
+    return { type: assessment, name: 'About this review', items: [
+      completed && { id: id('decision'), label: 'How the AI decides',
+        view: combined ? ReviewDecision : AssessmentMethod,
+        props: combined ? { review, snapshot, overall, forming, independent }
+          : { ...shared, windows, independent, market } },
+      completed && { id: id('guide'), label: 'What the AI considers', content: <AssessmentGuide {...shared} /> },
+      completed && { id: id('timeline'), label: 'Where the AI looks', timeline: true,
+        content: <AssessmentTimeline {...shared} initialWindow={selected.timelineWindow} /> },
+      combined && overall?.weighting && { id: 'weighting', label: 'Assessment weighting',
+        content: <AssessmentWeighting overall={overall} /> },
+      combined && overall?.weighting?.overrides && { id: 'overrides', label: 'Conditional overrides',
+        content: <ConditionalOverrides overall={overall} snapshot={snapshot} /> },
+      { id: id('record'), label: 'Assessment record', content: <AssessmentRecord {...shared} /> },
+    ] }
+  }
   const { groups, active, type, tabs } = reviewNavigation([
     { type: primary, name: 'Review', items: [
       overview('overview', primary),
@@ -114,20 +133,9 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
       independent && { id: 'challenge', label: 'Counterargument & blind spots',
         content: <Counterargument evidence={independent} /> },
     ] },
-    { type: primary, name: 'About this review', items: [
-      completed && { id: 'decision', label: 'How the AI decides', view: ReviewDecision,
-        props: { review, snapshot, overall, forming, independent } },
-      completed && { id: 'guide', label: 'What the AI considers',
-        content: <AssessmentGuide review={review} snapshot={snapshot} /> },
-      completed && { id: 'timeline', label: 'Where the AI looks',
-        content: <AssessmentTimeline review={review} snapshot={snapshot} initialWindow={selected.timelineWindow} /> },
-      overall?.weighting && { id: 'weighting', label: 'Assessment weighting',
-        content: <AssessmentWeighting overall={overall} /> },
-      overall?.weighting?.overrides && { id: 'overrides', label: 'Conditional overrides',
-        content: <ConditionalOverrides overall={overall} snapshot={snapshot} /> },
-      { id: 'record', label: 'Assessment record',
-        content: <AssessmentRecord review={review} snapshot={snapshot} /> },
-    ] },
+    ...(primary === 'overall' ? [about('overall')] : []),
+    about('strategy'),
+    ...(result?.independent_review ? [about('market')] : []),
   ], selected.id, selected.remembered)
 
   function select(id, timelineWindow) {
@@ -137,7 +145,7 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
   }
   function openDetail(id, timelineWindow) {
     focusDetail.current = true
-    select(id, timelineWindow)
+    select(reviewSectionId(type, id), timelineWindow)
   }
 
   // Shortcuts replace the button that held focus. Normal tab navigation keeps focus on the tab.
@@ -156,7 +164,7 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
       <SectionPicker key={'menu-' + type} groups={groups} current={active} onSelect={select} panelId={panelId} />
       <section ref={panel} className="review-content coach-review-details" key={active.id} id={panelId}
         role="tabpanel" aria-label={active.label} tabIndex={0}>
-        {active.view && !active.title ? detail : <div className={active.id === 'timeline' ? undefined : 'review-overview review-detail'}>
+        {active.view && !active.title ? detail : <div className={active.timeline ? undefined : 'review-overview review-detail'}>
           <h4 className="review-title">{active.title ?? active.label}</h4>
           {detail}
         </div>}

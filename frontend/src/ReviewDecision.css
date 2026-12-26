@@ -22,6 +22,9 @@
 .coach-dialog .decision .decision-link:hover { text-decoration: underline; text-underline-offset: .18rem; }
 .decision-times { justify-content: start; gap: .1rem 1.4rem; margin-top: .14rem; }
 .decision-times b { margin-left: .18rem; color: var(--text-h); font-weight: 550; }
+.decision .decision-readings { margin-top: .55rem; }
+.decision-readings dd { font-variant-numeric: tabular-nums; }
+.decision-readings [data-tone] dd { color: var(--tone); }
 .coach-dialog .decision p { margin-top: .18rem; font-size: .76rem; }
 .decision-groups, .decision-branches {
   display: grid; gap: .55rem; margin-top: .45rem;

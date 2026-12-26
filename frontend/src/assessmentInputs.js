@@ -108,6 +108,18 @@ function reviewFacts(review, snapshot) {
   return new Map([...snapshot.catalog.facts, ...(review.score_context?.facts ?? [])].map(fact => [fact.id, fact]))
 }
 
+// Keep examples local to this assessment, even when two saved ranges reuse a fact ID.
+export function strategyCitations(review, snapshot) {
+  const facts = reviewFacts(review, snapshot)
+  function cited(ids, role) {
+    if (!Array.isArray(ids)) return []
+    return [...new Set(ids)].map(id => facts.get(id))
+      .filter(fact => fact?.role === role && typeof fact.text === 'string' && fact.text.trim())
+  }
+  return { supporting: cited(review.result.supporting_facts, 'supports'),
+    conflicting: cited(review.result.conflicting_facts, 'conflicts') }
+}
+
 export function overallEvidence(review, snapshot) {
   const item = review.result?.overall_assessment
   if (!item || !Object.hasOwn(overallLabels, item.verdict) || typeof item.explanation !== 'string' ||

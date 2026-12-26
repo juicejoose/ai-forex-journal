@@ -37,7 +37,11 @@ Choose **Expand** to switch between three tabs. Each has its own overview and se
 
 - **Overall** shows the official verdict, the explanation, weighted contributions, any overrides and the advisory AI second opinion. Open **About this review** to inspect the method and saved inputs.
 - **Setup assessment** or **Trade assessment** shows the strategy interpretation, four-factor scores, zone comparison, supporting and conflicting evidence, and conditions to watch. Setups include the saved range. Trades include the entry premise and changes since entry.
-- **Independent market perspective** shows the separate unscored interpretation, cited facts, market structure, forming candle, releases and counterargument when available.
+- **Independent market perspective** shows the unscored interpretation, cited facts, market structure, releases and counterargument when available. Its menu also links to the forming candle for reference. Only Overall can use that provisional observation.
+
+Each completed assessment has its own **About this review** menu. **How the AI decides** shows the saved readings, the method and examples of cited evidence. The AI selects a setup label from validated evidence. For current trade reviews, Python sets alignment from the latest eligible H4 close. The independent perspective checks the premise against broader market evidence without assigning a score.
+
+**What the AI considers** lists the inputs available to the selected assessment. **Where the AI looks** highlights its candle windows, including zones with saved history. **Assessment record** shows the shared cutoff, model, prompt and strategy version. Overall keeps the comparison table, numerical weighting and conditional overrides. These pages use saved data and make no additional AI requests.
 
 The right-hand menu follows the selected tab. On phones, use **Overall**, **Setup** or **Trade**, and **Market** with the **Section** dropdown. Shortcuts open the matching tab and section. Switching tabs remembers your place within the open review. Earlier reviews show the sections available in their saved data.
 

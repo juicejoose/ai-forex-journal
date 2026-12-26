@@ -21,6 +21,20 @@ const snapshot = {
     complete: false, last: 1.123, indicators: {}, if_closed_now: {}, zone_reads: [] },
 }
 
+test('trade timelines use entry and in-trade closes, excluding provisional and later prices from both individual views', () => {
+  const market_context = { version: 'review_context_v1', through: at(36), structure: { bars: 6, highs: [], lows: [] },
+    daily: { periods: [] }, weekly: { periods: [] } }
+  const attempt = { result: { ...review.result, independent_review: { market_read: 'Saved read' } } }
+  for (const type of ['strategy', 'market']) {
+    const model = assessmentTimeline(attempt, { ...snapshot, market_context }, type)
+    const ids = model.rows.map(item => item.id)
+    assert.ok(ids.includes('entry') && ids.includes('hold'))
+    assert.equal(ids.includes('structure'), type === 'market')
+    assert.ok(!ids.includes('forming'))
+    assert.equal(model.candles.at(-1).close_time, snapshot.data_through)
+  }
+})
+
 function expanded(n) {
   const rows = Array.from({ length: n }, (_, i) => bar(i * 4))
   const through = rows.at(-1).close_time

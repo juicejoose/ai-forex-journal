@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { reviewNavigation, reviewTabIndex } from '../src/reviewNavigation.js'
+import { reviewNavigation, reviewSectionId, reviewTabIndex } from '../src/reviewNavigation.js'
 
 const overview = { id: 'overview', label: 'Overview' }
 const premise = { id: 'premise', label: 'Your trade premise' }
@@ -25,6 +25,26 @@ test('each assessment gets its own menu, including direct links from the trade c
     assert.deepEqual(groups.flatMap(group => group.items.map(item => item.id)), menu)
     assert.deepEqual(tabs.map(tab => tab.type), ['overall', 'strategy', 'market'])
     assert.deepEqual(tabs.map(tab => tab.target.id), ['overview', 'strategy', 'market'])
+  }
+})
+
+test('About shortcuts stay within each tab and preserve separate saved candle windows', () => {
+  const pages = ['decision', 'guide', 'timeline', 'record']
+  const types = ['overall', 'strategy', 'market']
+  const groups = types.map(type => ({ type, name: 'About this review',
+    items: pages.map(id => ({ id: reviewSectionId(type, id) })) }))
+  const remembered = { strategy: { id: 'strategy-timeline', timelineWindow: 'zone-Z2' },
+    market: { id: 'market-timeline', timelineWindow: 'structure' } }
+  for (const type of types) {
+    for (const page of pages) {
+      const id = reviewSectionId(type, page)
+      const state = reviewNavigation(groups, id, remembered)
+      assert.equal(state.type, type)
+      assert.equal(state.active.id, id)
+      assert.equal(state.groups.length, 1)
+      assert.deepEqual(state.tabs.map(t => t.target), [{ id: 'decision' }, remembered.strategy, remembered.market])
+    }
+    assert.equal(reviewSectionId(type, 'challenge'), 'challenge')
   }
 })
 

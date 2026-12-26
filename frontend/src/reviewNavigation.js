@@ -1,3 +1,10 @@
+// Each assessment owns its guide, timeline and record. Evidence links can still
+// name a section in another tab. Overall keeps the original shortcut IDs.
+export function reviewSectionId(type, id) {
+  return type !== 'overall' && ['decision', 'guide', 'timeline', 'record'].includes(id)
+    ? type + '-' + id : id
+}
+
 // Resolve a shortcut across the whole review before narrowing the section menu.
 export function reviewNavigation(sections, selected, remembered = {}) {
   const available = sections

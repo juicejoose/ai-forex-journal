@@ -73,7 +73,7 @@ function swingMarkers(structure, bars) {
   return markers.sort((a, b) => a.time - b.time)
 }
 
-export function assessmentTimeline(review, snapshot) {
+export function assessmentTimeline(review, snapshot, assessment = 'overall') {
   const trade = snapshot.trade
   const entered = chartTime(trade?.entry_at)
   const through = chartTime(snapshot.data_through)
@@ -121,7 +121,7 @@ export function assessmentTimeline(review, snapshot) {
     }
   }
 
-  const market = savedMarketContext(review, snapshot)
+  const market = assessment === 'strategy' ? null : savedMarketContext(review, snapshot)
   const count = market?.structure.bars
   if (Number.isInteger(count) && count > 0) {
     const markers = market.version === 'review_context_v2' ? swingMarkers(market.structure, closed.slice(-count)) : []
@@ -157,7 +157,7 @@ export function assessmentTimeline(review, snapshot) {
     const band = item.band && { ...item.band, start: first, end: last }
     return { ...item, first, last, band }
   })
-  const bar = review.result?.overall_assessment && formingEvidence(snapshot)?.bar
+  const bar = assessment === 'overall' && review.result?.overall_assessment && formingEvidence(snapshot)?.bar
   if (bar && chartTime(bar.open_time) >= through && validCandle({ ...bar, close_time: bar.scheduled_close, close: bar.last })) {
     const index = candles.length
     candles.push({ ...bar, close_time: bar.as_of, close: bar.last })

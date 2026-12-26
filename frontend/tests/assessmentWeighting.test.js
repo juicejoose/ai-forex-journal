@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { overallEvidence } from '../src/assessmentInputs.js'
+import { overallEvidence, strategyCitations } from '../src/assessmentInputs.js'
 import { componentReading, savedWeighting, signedPoints } from '../src/assessmentWeighting.js'
-import { decisionModel } from '../src/reviewDecision.js'
+import { decisionModel, strategyMethod } from '../src/reviewDecision.js'
 
 const close = '2026-10-20T21:00:00Z'
 const open = '2026-10-20T17:00:00Z'
@@ -30,6 +30,43 @@ function example(trade = false) {
   }
   return { review, snapshot, weighting }
 }
+
+test('the setup method and examples use its own label and its selected range, independently of Overall', () => {
+  const { review, snapshot } = example()
+  Object.assign(review.result, { assessment: 'mixed', supporting_facts: ['F1', 'F1', 'Z1', 'missing'], conflicting_facts: ['Z1'] })
+  review.score_context.facts = [{ id: 'Z1', role: 'conflicts', text: 'Range conflict.' }]
+  assert.equal(strategyMethod(review, snapshot).label, 'Mixed evidence')
+  assert.equal(strategyMethod(review, snapshot).source, 'AI assessment')
+  const citations = strategyCitations(review, snapshot)
+  assert.deepEqual(citations.supporting.map(f => f.id), ['F1'])
+  assert.deepEqual(citations.conflicting.map(f => f.text), ['Range conflict.'])
+  review.score_context.facts = []
+  assert.deepEqual(strategyCitations(review, snapshot).conflicting, [])
+  assert.equal(strategyMethod(review, snapshot).label, 'Mixed evidence')
+})
+
+test('trade method distinguishes Python alignment, price action, pending evidence and the early AI format', () => {
+  const { review, snapshot } = example(true)
+  review.result.assessment = 'supported'
+  assert.equal(strategyMethod(review, snapshot).source, 'Earlier AI assessment')
+  snapshot.trade.direction = 'short'
+  snapshot.version = 'trade_coach_evidence_v8'
+  assert.equal(strategyMethod(review, snapshot).label, 'Unavailable')
+  const readout = { strategy_alignment: 'supported', hold_closes: 3, factor_history: [],
+    price_action: { status: 'opposes', matches: [] } }
+  snapshot.catalog.readout = readout
+  const method = strategyMethod(review, snapshot)
+  assert.equal(method.label, 'Favors your short')
+  assert.match(method.rule, /negative net supports your short/)
+  assert.match(method.priceAction, /Conflicts/)
+  readout.hold_closes = 0
+  review.result.assessment = 'no_new_close'
+  assert.equal(strategyMethod(review, snapshot).label, 'No new H4 close since entry')
+  readout.hold_closes = 3
+  readout.strategy_alignment = review.result.assessment = 'insufficient_evidence'
+  snapshot.covers_latest_close = false
+  assert.match(strategyMethod(review, snapshot).rule, /unavailable/)
+})
 
 test('setup and trade headlines use the frozen side-relative score and show partial coverage', () => {
   for (const trade of [true, false]) {

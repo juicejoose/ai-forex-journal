@@ -1,7 +1,10 @@
 import { useId, useState } from 'react'
 import { componentNames, componentReading, signedPoints } from './assessmentWeighting.js'
-import { reviewStamp } from './reviewDetails.js'
-import { decisionModel } from './reviewDecision.js'
+import { displayFact, reviewStamp } from './reviewDetails.js'
+import { strategyCitations } from './assessmentInputs.js'
+import { decisionModel, strategyMethod } from './reviewDecision.js'
+import { netScoreDisplay } from './reviewScores.js'
+import { signedScore } from './tradeScores.js'
 import './ReviewDecision.css'
 
 const tones = { supported: 'positive', contradicted: 'negative', mixed: 'caution', neutral: 'muted' }
@@ -72,6 +75,99 @@ function Baseline({ model, weight }) {
   </div>
 }
 
+function decisionLink(onOpen) {
+  return (id, label) => <button type="button" className="decision-link" onClick={() => onOpen(id)}>
+    {label} <span aria-hidden="true">→</span>
+  </button>
+}
+
+function CutoffTimes({ snapshot }) {
+  return <div className="decision-times">
+    <span>Last completed H4 <b>{reviewStamp(snapshot.data_through)}</b></span>
+    <span>Cutoff <b>{reviewStamp(snapshot.cutoff_at)}</b></span>
+  </div>
+}
+
+function SavedReadings({ rows }) {
+  if (!rows.length) return null
+  return <dl className="rd-stats decision-readings">
+    {rows.map(([name, value, tone]) => <div key={name} data-tone={tone}>
+      <dt>{name}</dt><dd>{value}</dd>
+    </div>)}
+  </dl>
+}
+
+function CitationExample({ title, facts, tone }) {
+  if (!facts.length) return null
+  return <div data-tone={tone}>
+    <span>{title} · {facts.length} cited {facts.length === 1 ? 'fact' : 'facts'}</span>
+    <p>{displayFact(facts[0].text)}</p>
+  </div>
+}
+
+export function AssessmentMethod({ assessment, review, snapshot, windows, market, independent, onOpen }) {
+  const { result } = review
+  const perspective = assessment === 'market'
+  const method = perspective ? null : strategyMethod(review, snapshot)
+  const name = perspective ? 'Independent market perspective' : snapshot.trade ? 'Trade assessment' : 'Setup assessment'
+  const link = decisionLink(onOpen)
+  const citations = perspective ? null : strategyCitations(review, snapshot)
+  const hasCitations = citations && (citations.supporting.length > 0 || citations.conflicting.length > 0)
+  const explanation = perspective ? independent?.perspective.explanation
+    : snapshot.trade ? result.summary : result.explanation
+  const direction = value => ({ rising: 'Rising', falling: 'Falling', mixed: 'Mixed' })[value] ?? 'Unavailable'
+  const readings = perspective ? market && [
+    ['H4 structure', direction(market.structure.direction)],
+    ['Daily', direction(market.daily.direction)],
+    ['Weekly', direction(market.weekly.direction)],
+    ['H4 ATR14', market.volatility ? market.volatility.atr_pips.toFixed(1) + ' pips' : 'Unavailable'],
+  ] : (windows ?? []).map(([label, score]) => {
+    const value = netScoreDisplay(score)
+    return [label, value ? signedScore(value.net) : 'Unavailable', pointTone(value?.net)]
+  })
+  return <div className="review-overview review-detail decision">
+    <div className="decision-line decision-head">
+      <h4 className="review-title">How the AI decides</h4><span>{name}</span>
+    </div>
+    <Step number={1} title="Evidence at the cutoff" action={link('timeline', 'Where the AI looks')}>
+      <CutoffTimes snapshot={snapshot} />
+      <p>{perspective
+        ? 'The AI applies general trading principles to the same saved evidence. It can challenge the premise without drawing on later candles or live news.'
+        : 'Python calculates the four-factor net on completed H4 candles. Positive is bullish and negative is bearish. Later chart prices are excluded.'}</p>
+      {readings && <SavedReadings rows={readings} />}
+    </Step>
+    {perspective ? <Step number={2} title="Independent interpretation · Unscored"
+      action={market && link('structure', 'Structure & volatility')}>
+      <p>{market
+        ? 'The AI compares your strategy and zone reactions with H4 swings and higher-timeframe direction. Volatility and verified releases can explain risk. It then tests the opposite case and flags missing confirmation.'
+        : 'The AI checks the premise against the saved facts. No verified structure and volatility breakdown is available for this review.'}</p>
+      {independent && <div className="decision-branches">
+        <CitationExample title="Perspective" facts={independent.perspective.cited} tone="market" />
+        <CitationExample title="Counterargument" facts={independent.counterargument.cited} tone="caution" />
+      </div>}
+    </Step> : <Step number={2} title={method.source + ' · ' + method.label}
+      action={hasCitations ? link('support', 'Support & conflict') : null}>
+      <p>{method.rule}</p>
+      {method.priceAction && <p><b>Price action · {method.priceAction}</b>. Python checks the latest eligible rejection, breakout or held retest separately.</p>}
+      {method.detail && <p>{method.detail}</p>}
+      {hasCitations && <div className="decision-branches">
+        <CitationExample title="Support" facts={citations.supporting} tone="positive" />
+        <CitationExample title="Conflict" facts={citations.conflicting} tone="negative" />
+      </div>}
+    </Step>}
+    <Step number={3} title="Saved AI explanation" action={link('guide', 'What the AI considers')}>
+      {explanation ? <blockquote>{explanation}</blockquote> : <p>There is no verified explanation for this assessment.</p>}
+      {perspective && independent && <div className="decision-links">
+        {link('citations', 'Cited facts')}{link('challenge', 'Counterargument & blind spots')}
+      </div>}
+      <div className="decision-line">
+        {(snapshot.trade ? snapshot : review.score_context)?.weighting?.version === 1 && <small>Overall uses the underlying evidence. This explanation adds no points.</small>}
+        {link('record', 'Assessment record')}
+      </div>
+    </Step>
+  </div>
+}
+
 export default function ReviewDecision({ review, snapshot, overall, forming, independent, onOpen }) {
   const model = decisionModel(review, snapshot, overall)
   const trade = Boolean(snapshot.trade)
@@ -79,9 +175,7 @@ export default function ReviewDecision({ review, snapshot, overall, forming, ind
   const weight = overall?.weighting
   const weighted = model.kind === 'weighted'
   const verified = model.kind !== 'unavailable'
-  const link = (id, label) => <button type="button" className="decision-link" onClick={() => onOpen(id)}>
-    {label} <span aria-hidden="true">→</span>
-  </button>
+  const link = decisionLink(onOpen)
   const summary = overall?.explanation ?? (trade ? review.result.summary : review.result.explanation)
   return <div className="review-overview review-detail decision">
     <div className="decision-line decision-head">
@@ -90,10 +184,7 @@ export default function ReviewDecision({ review, snapshot, overall, forming, ind
         {weight && ' · Weighting v' + weight.version}</span>
     </div>
     <Step number={1} title="Evidence at the cutoff" action={link('timeline', 'Where the AI looks')}>
-      <div className="decision-times">
-        <span>Last completed H4 <b>{reviewStamp(snapshot.data_through)}</b></span>
-        <span>Cutoff <b>{reviewStamp(snapshot.cutoff_at)}</b></span>
-      </div>
+      <CutoffTimes snapshot={snapshot} />
       {weighted && <p>{trade
         ? 'Python scores the latest H4 close after entry separately from earlier closes during the trade. The entry score is a reference.'
         : 'Python counts each H4 close once across the latest candle, the rest of your saved range and the earlier setup history.'}
