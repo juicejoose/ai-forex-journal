@@ -1,32 +1,51 @@
-import { useState } from 'react'
-import { assessmentInputs, formingEvidence } from './assessmentInputs.js'
-import { guideLegend, guideRows, reviewRecord, reviewStamp } from './reviewDetails.js'
+import { useId, useState } from 'react'
+import { formingEvidence, guideTable } from './assessmentInputs.js'
+import { reviewRecord, reviewStamp } from './reviewDetails.js'
+
+function FactorEvidence({ evidence }) {
+  const { description, role, category } = evidence
+  return <div className="rd-rule-evidence">
+    <span className="evidence-class">{category}</span>
+    <span data-role={role}><span>{role}</span></span>
+    <span>{description}</span>
+  </div>
+}
+
+function FactorRules({ factors }) {
+  return <ol className="rd-rules" aria-label="Scoring rules per completed H4 candle">
+    {factors.map(({ id, name, points, bullish, bearish, evidence }) =>
+      <li key={id}>
+        <div className="rd-rule-heading">
+          <strong>{name}</strong>
+          {Number.isFinite(points) && <span>Up to {points} {points === 1 ? 'point' : 'points'} per candle</span>}
+        </div>
+        {bullish && bearish ? <div className="rd-rule-sides">
+          <div><b data-tone="positive">Bullish</b> {bullish}</div>
+          <div><b data-tone="negative">Bearish</b> {bearish}</div>
+        </div> : 'Rule details were not saved with this review.'}
+        {evidence && <FactorEvidence evidence={evidence} />}
+      </li>
+    )}
+  </ol>
+}
 
 export function AssessmentGuide({ review, snapshot, assessment }) {
-  const compare = assessment === 'overall'
-  const [selected, setSelected] = useState(compare ? null : assessment === 'market' ? 1 : 0)
-  const primary = snapshot.trade ? 'Trade' : 'Setup'
-  const weighted = (snapshot.trade ? snapshot : review.score_context)?.weighting?.version === 1
-  const columns = [[primary, primary + ' assessment']]
-  if (review.result.independent_review) columns.push(['Market', 'Independent perspective'])
-  if (review.result.overall_assessment) columns.push(['Overall', weighted ? 'Weighted assessment' : 'Overall AI assessment'])
-  const visible = selected === null ? columns : [columns[selected]]
-  const rows = guideRows(assessmentInputs(review, snapshot), selected)
-  const classified = Boolean(rows[0]?.[3])
+  const overall = assessment === 'overall'
+  const [expanded, setExpanded] = useState(false)
+  const rulesId = useId()
+  const weighting = (snapshot.trade ? snapshot : review.score_context)?.weighting
+  const short = overall ? 'Overall' : assessment === 'market' ? 'Market' : snapshot.trade ? 'Trade' : 'Setup'
+  const title = assessment === 'market' ? 'Independent perspective' : short + ' assessment'
+  const { rows, legend } = guideTable(review, snapshot, assessment)
+  const classified = Boolean(rows[0]?.category)
   const Legend = classified ? 'details' : 'section'
   return <div className="coach-guide">
-    {compare && columns.length > 1 && <div className="rd-filter" role="group" aria-label="Filter by assessment">
-      <button type="button" aria-pressed={selected === null} onClick={() => setSelected(null)}>Compare all</button>
-      {columns.map(([short, full], i) => <button type="button" key={short} aria-pressed={selected === i}
-        onClick={() => setSelected(i)}>{full}</button>)}
-    </div>}
-    {compare ? classified && <p className="rd-help">Each label explains the input’s purpose. The columns show how each assessment can use it.</p>
-      : <p className="rd-help">{visible[0][1]} · {classified
-        ? 'These inputs were available at the cutoff. The explanation may cite only some of them.'
-        : 'This earlier review has no saved input classification. These descriptions explain its method.'}</p>}
+    <p className="rd-help">{title} · {classified
+      ? 'These inputs were available at the cutoff. The explanation may cite only some of them.'
+      : 'This earlier review has no saved input classification. These descriptions explain its method.'}</p>
     {assessment === 'market' && review.result.overall_assessment && formingEvidence(snapshot) &&
       <p className="rd-help">The Forming H4 candle page shows provisional context for Overall only.</p>}
-    {compare && (snapshot.trade ? snapshot : review.score_context)?.weighting?.overrides && <p className="rd-help">
+    {overall && weighting?.overrides && <p className="rd-help">
       Python checks recent H4 scores, changes of character and critical zones after weighting. Only Python can lower the official verdict.
       The AI gives a separate opinion about the same baseline in Conditional overrides.
     </p>}
@@ -35,35 +54,49 @@ export function AssessmentGuide({ review, snapshot, assessment }) {
       {classified && <p className="rd-help">Score history shows whether alignment persisted.
         Each label describes the role of the evidence. A confirmed reaction can support or challenge your side.</p>}
       <dl>
-        {guideLegend(rows).map(([role, meaning]) =>
+        {legend.map(([role, meaning]) =>
           <div key={role}>
-            <dt data-role={role} aria-label={role === '—' ? 'Dash' : undefined}><span>{role}</span></dt>
+            <dt data-role={role}><span>{role}</span></dt>
             <dd>{meaning}</dd>
           </div>
         )}
       </dl>
     </Legend>
     <table className="coach-inputs">
-      <caption>{selected === null ? 'Inputs by assessment type' : columns[selected][1] + ' inputs'} · {rows.length}</caption>
-      <thead><tr><th scope="col">Input</th>{visible.map(([short, full]) =>
-        <th key={short} scope="col" aria-label={full}><span>{full}</span><span>{short}</span></th>
-      )}</tr></thead>
-      {rows.map(([topic, description, roles, category]) =>
+      <caption>{title} inputs · {rows.length}</caption>
+      <thead><tr>
+        <th scope="col">Input</th>
+        <th scope="col" aria-label={title}><span>{title}</span><span>{short}</span></th>
+      </tr></thead>
+      {rows.map(({ topic, description, role, category, factors }) =>
         <tbody key={topic}>
-          <tr>
-            <th scope="row">{topic}{category && <span className="evidence-class">{category}</span>}</th>
-            {roles.map((role, i) => <td key={visible[i][0]} data-role={role}
-              aria-label={role === '—' ? 'Not used' : undefined}><span>{role}</span></td>)}
+          <tr className={factors ? 'rd-rule-row' : undefined}>
+            <th scope="row">
+              {factors ? <button type="button" aria-expanded={expanded} aria-controls={rulesId}
+                onClick={() => setExpanded(open => !open)}>
+                <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="m6 3 5 5-5 5" />
+                </svg>
+                {topic}
+              </button> : topic}
+              {category && <span className="evidence-class">{category}</span>}
+            </th>
+            <td data-role={role}><span>{role}</span></td>
           </tr>
-          <tr><td colSpan={roles.length + 1}>{description}</td></tr>
+          <tr><td colSpan={2}>
+            {description}
+            {factors && <div id={rulesId} hidden={!expanded}>
+              {expanded && <FactorRules factors={factors} />}
+            </div>}
+          </td></tr>
         </tbody>
       )}
     </table>
-    {compare && columns.length === 3 && <p className="rd-help">{weighted
+    {overall && <p className="rd-help">{weighting?.version === 1
       ? 'Python weights separate H4 periods once, then adds swing direction and persistence, zone reactions and higher timeframe direction. The AI explains the saved total.'
       : classified
       ? 'Classes describe the inputs available for this review. They carry no numerical weights. See What shaped this verdict for the evidence cited.'
-      : 'The overall verdict weighs both analyses without adding strategy points.'}</p>}
+      : 'The overall verdict uses the saved analysis without adding strategy points.'}</p>}
   </div>
 }
 

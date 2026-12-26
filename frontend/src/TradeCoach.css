@@ -109,8 +109,6 @@
 .coach-inputs tbody { border-bottom: 1px solid var(--border); }
 .coach-inputs td[colspan] { padding-block: 0 .5rem; color: var(--text); text-align: left; font-size: .72rem; }
 .coach-inputs td[data-role="Signal"] { font-weight: 600; color: #2957bc; }
-.coach-inputs td[data-role="—"] { color: var(--text); }
-.coach-inputs:has(thead th:nth-child(4)) tr > :is(td[data-role], th):last-child { background: color-mix(in srgb, var(--accent) 6%, var(--bg)); }
 @media (prefers-color-scheme: dark) {
   .coach-verdict.is-supported { color: #67d6a2; }
   .coach-verdict.is-contradicted { color: #ff9999; }

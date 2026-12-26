@@ -41,7 +41,7 @@ Choose **Expand** to switch between three tabs. Each has its own overview and se
 
 Each completed assessment has its own **About this review** menu. **How the AI decides** shows the saved readings, the method and examples of cited evidence. The AI selects a setup label from validated evidence. For current trade reviews, Python sets alignment from the latest eligible H4 close. The independent perspective checks the premise against broader market evidence without assigning a score.
 
-**What the AI considers** lists the inputs available to the selected assessment. **Where the AI looks** highlights its candle windows, including zones with saved history. **Assessment record** shows the shared cutoff, model, prompt and strategy version. Overall keeps the comparison table, numerical weighting and conditional overrides. These pages use saved data and make no additional AI requests.
+**What the AI considers** lists only the inputs available to the selected assessment. Switch tabs to see another assessment’s inputs. **Where the AI looks** highlights its candle windows, including zones with saved history. **Assessment record** shows the shared cutoff, model, prompt and strategy version. Overall also shows numerical weighting and conditional overrides when available. These pages use saved data and make no additional AI requests.
 
 The right-hand menu follows the selected tab. On phones, use **Overall**, **Setup** or **Trade**, and **Market** with the **Section** dropdown. Shortcuts open the matching tab and section. Switching tabs remembers your place within the open review. Earlier reviews show the sections available in their saved data.
 
@@ -70,7 +70,7 @@ A persistent sequence earns 5 extra points in the swing direction, an establishe
 
 The total is the sum of the displayed contributions rounded to hundredths. At +25 the baseline is **Supported** and at +60 **Strongly supported**. At −25 it is **Contradicted** and at −60 **Strongly contradicted**. Inside the open interval from −25 to +25, opposing contributions or tied opposing zone reactions yield **Mixed evidence**. Otherwise the reading is **Neutral**. For example, +2/5 across all long strategy periods earns +22. The remaining 45 points can outweigh that. At +5/5 the maximum opposing evidence leaves +10 and a mixed verdict. Python then applies the conditional rules below.
 
-Under **Overall**, **What shaped this verdict** shows the observations the AI cited. Under **About this review**, **What the AI considers** compares the available signals, context and timing inputs for each analysis. It sits separately from **Assessment record**, which shows the cutoff, model and strategy version. Earlier reviews keep their saved results.
+Under **Overall**, **What shaped this verdict** shows the observations the AI cited. Under **About this review**, **What the AI considers** lists the signals, context and timing inputs available to the overall assessment. **Assessment record** shows the cutoff, model and strategy version. Earlier reviews keep their saved results.
 
 ### Conditional overrides
 
@@ -91,7 +91,7 @@ The **AI second opinion** uses the same weighted baseline and may suggest a sing
 
 ### Evidence classification
 
-Python saves a versioned classification with each new trade review or setup assessment. The model and **What the AI considers** use that same record. **What shaped this verdict** labels the cited evidence separately from whether it supports or challenges your direction. For example, a rejection at resistance can confirm a price pattern while challenging a long setup.
+Python saves a versioned classification with each new trade review or setup assessment. The model and **What the AI considers** use that same record. Expand **Four factors** to see the bullish and bearish rules and point limits saved with the review. Momentum’s supporting evidence label appears under its rule when available. **What shaped this verdict** labels the cited evidence separately from whether it supports or challenges your direction. For example, a rejection at resistance can confirm a price pattern while challenging a long setup.
 
 - The four-factor strategy and confirmed H4 structure are primary signals. Score history and streaks describe persistence within the strategy. Momentum is supporting evidence already included in the score. Overlapping windows and repeated descriptions of one move add no extra votes.
 - A latest eligible zone reaction can be directional. Earlier visits and proximity are reference information. A break of structure describes continuation at its own close. A change of character warns of a possible shift. Swing details and the consolidation check remain context.
