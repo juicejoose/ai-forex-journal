@@ -38,6 +38,7 @@ function factorNodes(review, snapshot) {
   })
   if (row) rows.push(['Closed', reviewStamp(row.close_time)])
   return [...nodes, { id: 'factor-net', title: saved?.label ?? 'H4 score', target: row ? 'factors' : 'inputs',
+    subsection: row ? undefined : 'evidence',
     value: signedScore(net), tone: net > 0 ? 'positive' : net < 0 ? 'negative' : undefined,
     summary: Number.isFinite(row?.bullish_points) && Number.isFinite(row?.bearish_points)
       ? row.bullish_points + ' bullish − ' + row.bearish_points + ' bearish'

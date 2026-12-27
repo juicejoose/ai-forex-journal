@@ -4,6 +4,7 @@ import { assessmentInputs, guideTable, overallEvidence } from '../src/assessment
 import { savedClassification } from '../src/evidenceClassification.js'
 import { guideRows } from '../src/reviewDetails.js'
 import { verdictGroups } from '../src/verdictGroups.js'
+import { reviewInputGuide } from '../src/reviewInputGuide.js'
 
 function sample(trade) {
   const saved = { version: 1, groups: {
@@ -28,6 +29,76 @@ function sample(trade) {
   else review.score_context = { evidence_classification: saved, full: {}, custom: {} }
   return { review, snapshot, saved }
 }
+
+test('the guide groups only the active assessment’s inputs and links to its own available pages', () => {
+  for (const trade of [true, false]) {
+    const { review, snapshot } = sample(trade)
+    if (trade) snapshot.evidence_classification.groups.premise = {
+      category: 'premise_evaluation', scope: 'all', use: 'context',
+    }
+    const pages = ['overall', 'strategy', 'market'].map(type => ({ type, items: [
+      { sourceId: 'factors', id: type + '-factors' },
+      { sourceId: 'context', id: type + '-context' },
+      ...(type === 'strategy' && trade ? [{ id: 'premise' }] : []),
+      { sourceId: trade ? 'changes' : 'range', id: type + '-history' },
+    ] }))
+    for (const tab of ['overall', 'strategy', 'market']) {
+      const { sections, glossary } = reviewInputGuide(review, snapshot, tab, null, pages)
+      assert.deepEqual(sections.map(s => s.role), tab === 'market' ? ['Signal', 'Context'] : ['Signal', 'Context', 'Timing'])
+      assert.ok(glossary.every(([name, text]) => name && text))
+      const items = sections.flatMap(s => s.items)
+      assert.ok(sections.every(s => s.items.every(row => row.role === s.role)))
+      assert.equal(items.find(row => row.topic === 'Four factors').page.id, tab + '-factors')
+      assert.equal(items.find(row => row.topic === 'Score history').page.id, tab + '-history')
+      assert.equal(items.find(row => row.topic === 'Zone reactions').page, undefined)
+      if (trade) assert.equal(items.find(row => row.topic === 'Trade premise').page.id,
+        tab === 'strategy' ? 'premise' : tab + '-context')
+      assert.equal(items.some(row => row.topic === 'Forming H4 candle'), tab === 'overall')
+      assert.equal(glossary.some(([name]) => name === 'Timing risk'), tab !== 'market')
+    }
+  }
+})
+
+test('only a verified weighted Overall shows the allocation and weighted periods', () => {
+  for (const trade of [true, false]) {
+    const { review, snapshot } = sample(trade)
+    const source = trade ? snapshot : review.score_context
+    source.weighting = { version: 1, components: [
+      { key: 'latest', weight: 55, points: 10 }, { key: 'zones', weight: 15, points: 0 },
+      { key: 'structure', weight: 15, points: null }, { key: 'persistence', weight: 5, points: null },
+      { key: 'daily', weight: 7, points: 7 }, { key: 'weekly', weight: 3, points: null },
+    ], verdict: 'mixed' }
+    const overall = { weighting: source.weighting, verdict: 'mixed' }
+    const guide = (tab, result) => reviewInputGuide(review, snapshot, tab, result)
+    const current = guide('overall', overall)
+    assert.deepEqual(current.method.weights.map(group => group.max), [55, 20, 15, 10])
+    assert.equal(current.method.weights[1].points, null)
+    assert.equal(current.method.weights[2].points, 0)
+    assert.equal(current.method.weights[3].partial, true)
+    const weighted = input => input.sections.some(s => s.items.some(row => row.topic === 'Weighted periods'))
+    assert.ok(weighted(current))
+    const limited = { weighting: { limitation: 'missing_latest' } }
+    for (const item of [guide('overall', null), guide('overall', limited), guide('overall', { label: 'Earlier' }),
+      guide('strategy', overall), guide('market', overall)]) {
+      assert.equal(item.method.weights, undefined)
+      assert.equal(weighted(item), false)
+    }
+  }
+})
+
+test('guide introductions distinguish a setup, independent AI review, trade alignment and pending entry', () => {
+  const { review, snapshot } = sample(false)
+  const method = tab => reviewInputGuide(review, snapshot, tab, null).method
+  assert.equal(method('strategy').source, 'AI assessment')
+  assert.match(method('market').text, /no separate points/)
+  snapshot.trade = { direction: 'short' }
+  snapshot.catalog.readout = { strategy_alignment: 'supported', factor_history: [], hold_closes: 2,
+    price_action: { matches: [], status: 'opposes' } }
+  assert.match(method('strategy').text, /negative net supports your short/)
+  snapshot.catalog.readout.hold_closes = 0
+  assert.match(method('strategy').text, /entry score is the reference/)
+  assert.deepEqual(reviewInputGuide(review, snapshot, 'strategy', null).glossary, [])
+})
 
 test('both assessment guides show saved purposes separately from use and keep classes when filtered', () => {
   for (const trade of [false, true]) {

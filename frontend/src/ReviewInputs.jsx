@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { API } from './api.js'
 import { EvidenceDisclosure, EvidenceFields, FactDetails } from './CoachEvidence.jsx'
 import { AssessmentGuide } from './ReviewAbout.jsx'
 import { reviewStamp } from './reviewDetails.js'
-import { earlierEvidence, inputPath, inputRows, inputGroups, filterInputs, readInputArchive } from './reviewInputData.js'
+import { earlierEvidence, inputPath, inputRows, inputGroups, inputViews, filterInputs, readInputArchive } from './reviewInputData.js'
 import ReviewInputScoring from './ReviewInputScoring.jsx'
 import './ReviewInputs.css'
 
@@ -42,27 +42,21 @@ function ItemDetails({ detail }) {
   return <><EvidenceFields value={metadata} /><FactDetails evidence={evidence} /></>
 }
 
-function EvidenceList({ rows, names, assessment, completed }) {
-  const [query, setQuery] = useState('')
-  const [group, setGroup] = useState('all')
-  const [scope, setScope] = useState('all')
+const allEvidence = { query: '', group: 'all', scope: 'all' }
+
+function EvidenceList({ rows, names, assessment, completed, filters, setFilters, cited }) {
+  const { query, group, scope } = filters
   const filtered = filterInputs(rows, query, group, scope)
-  const cited = rows.filter(row => row.here).length
-  function clearFilters() {
-    setQuery('')
-    setGroup('all')
-    setScope('all')
-  }
   return <>
     <div className="ri-filters">
       <input type="search" aria-label="Search evidence" placeholder="Search text, ID or date" value={query}
-        onChange={event => setQuery(event.target.value)} />
-      <select aria-label="Evidence type" value={group} onChange={event => setGroup(event.target.value)}>
+        onChange={event => setFilters({ ...filters, query: event.target.value })} />
+      <select aria-label="Evidence type" value={group} onChange={event => setFilters({ ...filters, group: event.target.value })}>
         <option value="all">All types</option>
         {Object.entries(inputGroups).map(([key, label]) => rows.some(row => row.group === key) &&
           <option key={key} value={key}>{label}</option>)}
       </select>
-      {completed && <select aria-label="Citation filter" value={scope} onChange={event => setScope(event.target.value)}>
+      {completed && <select aria-label="Citation filter" value={scope} onChange={event => setFilters({ ...filters, scope: event.target.value })}>
         <option value="all">All ({rows.length})</option>
         <option value="here">Cited here ({cited})</option>
         <option value="uncited">No citation</option>
@@ -73,7 +67,7 @@ function EvidenceList({ rows, names, assessment, completed }) {
         {filtered.length} of {rows.length} items shown{completed && ' · ' + cited + ' cited in ' + names[assessment]}
       </p>
       {(query || group !== 'all' || scope !== 'all') &&
-        <button type="button" onClick={clearFilters}>Clear filters</button>}
+        <button type="button" onClick={() => setFilters(allEvidence)}>Clear filters</button>}
     </div>
     {filtered.length === 0 && <p className="rd-empty" role="status">No matching evidence.</p>}
     {Object.entries(inputGroups).map(([key, label]) => {
@@ -117,11 +111,6 @@ function RequestView({ request, data }) {
   </>
 }
 
-const views = [
-  ['evidence', 'Evidence'], ['guide', 'Input guide'], ['scoring', 'Scoring & exclusions'],
-  ['instructions', 'Instructions'], ['request', 'Full request'],
-]
-
 // Only a completed review can have a verified AI request. A failed lookup
 // must remain distinguishable from an earlier review with no archive.
 function useArchive(review, snapshot, path) {
@@ -149,7 +138,7 @@ function useArchive(review, snapshot, path) {
 }
 
 // The reader is keyed by review ID. All views use the same frozen review.
-export default function ReviewInputs({ review, snapshot, assessment, overall, onOpen, inputView, onView }) {
+export default function ReviewInputs({ review, snapshot, assessment, overall, groups, onOpen, inputView, onView }) {
   const completed = review.status === 'completed' && Boolean(review.result)
   const path = completed ? inputPath(review) : null
   const { archive, error, reload } = useArchive(review, snapshot, path)
@@ -159,9 +148,23 @@ export default function ReviewInputs({ review, snapshot, assessment, overall, on
   const rows = useMemo(() => inputRows(data, review.result, assessment), [data, review.result, assessment])
   const names = { overall: 'Overall', strategy: snapshot.trade ? 'Trade assessment' : 'Setup assessment',
     market: 'Market perspective' }
-  const available = views.filter(([id]) => id === 'evidence' ||
-    (completed && (id === 'guide' || id === 'scoring' || request)))
-  const view = available.some(([id]) => id === inputView) ? inputView : 'evidence'
+  const { available, view } = inputViews(completed, request, inputView)
+  const [filters, setFilters] = useState(allEvidence)
+  const controls = useRef(null)
+  useLayoutEffect(() => {
+    const list = controls.current
+    if (!list || list.scrollWidth <= list.clientWidth) return
+    const selected = list.querySelector('[aria-pressed=true]').getBoundingClientRect()
+    const visible = list.getBoundingClientRect()
+    if (selected.left < visible.left) list.scrollLeft += selected.left - visible.left - 4
+    if (selected.right > visible.right) list.scrollLeft += selected.right - visible.right + 4
+  }, [view])
+  const cited = rows.filter(row => row.here).length
+  function showCitations() {
+    setFilters({ ...allEvidence, scope: 'here' })
+    onView('evidence')
+    controls.current.querySelector('[data-view=evidence]').focus()
+  }
   return <div className="review-overview review-detail review-inputs">
     <h4 className="review-title">Assessment inputs</h4>
     <div className="ri-status">
@@ -175,9 +178,12 @@ export default function ReviewInputs({ review, snapshot, assessment, overall, on
     </div> : !request && !loading && <p className="ri-missing">{completed
       ? 'This review has no archived request. The original instructions and complete input cannot be verified.'
       : 'This assessment is incomplete. You can still inspect the captured evidence.'}</p>}
-    {completed && <div className="ri-views" role="group" aria-label="Assessment input views">
-      {available.map(([id, label]) =>
-        <button type="button" key={id} aria-pressed={view === id} onClick={() => onView(id)}>{label}</button>)}
+    {completed && <div className="ri-view-scroll" ref={controls}>
+      <div className="ri-views" role="group" aria-label="Assessment input views">
+        {available.map(([id, label]) =>
+          <button type="button" key={id} data-view={id}
+            aria-pressed={view === id} onClick={() => onView(id)}>{label}</button>)}
+      </div>
     </div>}
     <div className="ri-evidence" hidden={view !== 'evidence'}>
       {loading ? <p role="status">Loading saved inputs…</p> : <>
@@ -185,10 +191,11 @@ export default function ReviewInputs({ review, snapshot, assessment, overall, on
           All tabs share one request. Highlights show citations for {names[assessment]}. Some citations are required.
         </p>}
         <SavedContext snapshot={snapshot} review={review} />
-        <EvidenceList rows={rows} names={names} assessment={assessment} completed={completed} />
+        <EvidenceList {...{ rows, names, assessment, completed, cited, filters, setFilters }} />
       </>}
     </div>
-    {view === 'guide' && <AssessmentGuide {...{ review, snapshot, assessment }} />}
+    {view === 'guide' && <AssessmentGuide {...{ review, snapshot, assessment, overall, groups, onOpen }}
+      cited={loading ? null : cited} onCited={showCitations} />}
     {view === 'scoring' && <ReviewInputScoring {...{ review, snapshot, assessment, overall, onOpen }} />}
     {view === 'instructions' && <pre className="ri-instructions" tabIndex={0}>{request.instructions}</pre>}
     {view === 'request' && <RequestView request={request} data={data} />}

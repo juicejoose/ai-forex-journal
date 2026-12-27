@@ -1,5 +1,5 @@
-import { useId, useState } from 'react'
-import { guideTable } from './assessmentInputs.js'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { reviewInputGuide } from './reviewInputGuide.js'
 import { reviewRecord, reviewStamp } from './reviewDetails.js'
 
 function FactorEvidence({ evidence }) {
@@ -29,73 +29,144 @@ function FactorRules({ factors }) {
   </ol>
 }
 
-export function AssessmentGuide({ review, snapshot, assessment }) {
-  const overall = assessment === 'overall'
+function GuideMethod({ method, cited, onCited }) {
+  return <div className="ig-method">
+    <div className="ig-title">
+      <h5>{method.title} <span>{method.source}</span></h5>
+      <div className="ig-citations">
+        {cited > 0 ? <button type="button" onClick={onCited}>
+          {cited} cited here <span aria-hidden="true">→</span>
+        </button> : cited === 0 && 'No explicit citations'}
+      </div>
+    </div>
+    <p>{method.text}</p>
+    {method.weights && <div className="ig-weights">
+      <div className="ig-weight-label">Maximum weights
+        {method.weights.some(group => group.partial || group.points === null) && <span>Some readings unavailable</span>}
+      </div>
+      <div className="ig-bar" aria-hidden="true">
+        {method.weights.map(group => <span key={group.key} data-weight={group.key} style={{ flex: group.max }} />)}
+      </div>
+      <div className="ig-key">
+        {method.weights.map(group => <span data-weight={group.key} key={group.key}>
+          {group.name} <b>{group.max}%</b>
+        </span>)}
+      </div>
+    </div>}
+  </div>
+}
+
+const impactLabels = {
+  score: ['Score', 'Python uses this input in the −100 to +100 Overall score. A measured zero counts.'],
+  override: ['Override check', 'This input can trigger a rule that lowers the verdict without changing the score.'],
+  ai: ['AI only', 'The AI can explain risks or context here. This input cannot change the score or trigger an override.'],
+  partial: ['Partial score', 'Some readings were missing. Only the available readings contributed to the score.'],
+  missing: ['Score unavailable', 'This input normally counts toward the score. There was no usable reading at the cutoff.'],
+}
+
+function ImpactLabel({ effect }) {
+  const [label, description] = impactLabels[effect]
+  const id = useId()
+  const button = useRef(null)
+  const tip = useRef(null)
+  const [open, setOpen] = useState(false)
+
+  // Use the dialog's top layer so the scrolling guide cannot clip the tip.
+  useLayoutEffect(() => {
+    if (!open) return
+    const panel = tip.current
+    function position() {
+      const anchor = button.current.getBoundingClientRect()
+      const { width, height } = panel.getBoundingClientRect()
+      // Keep stacked badges accessible. On narrow screens open above or below.
+      const beside = anchor.left >= width + 10
+      const left = beside ? anchor.left - width : anchor.left + (anchor.width - width) / 2
+      const top = beside ? anchor.top + (anchor.height - height) / 2
+        : anchor.top >= height + 10 ? anchor.top - height : anchor.bottom
+      panel.style.left = Math.max(10, Math.min(left, window.innerWidth - width - 10)) + 'px'
+      panel.style.top = Math.max(10, Math.min(top, window.innerHeight - height - 10)) + 'px'
+    }
+    position()
+    const dismiss = () => panel.hidePopover()
+    window.addEventListener('scroll', dismiss, true)
+    window.addEventListener('resize', position)
+    return () => {
+      window.removeEventListener('scroll', dismiss, true)
+      window.removeEventListener('resize', position)
+    }
+  }, [open])
+
+  return <span className="ig-impact-label" onPointerLeave={event => {
+    if (event.pointerType !== 'touch' && !button.current.matches(':focus-visible')) tip.current.hidePopover?.()
+  }}>
+    <button ref={button} type="button" data-impact={effect} aria-describedby={id} popoverTarget={id}
+      onPointerEnter={event => { if (event.pointerType !== 'touch') tip.current.showPopover?.() }}
+      onFocus={event => { if (event.currentTarget.matches(':focus-visible')) tip.current.showPopover?.() }}
+      onBlur={() => tip.current.hidePopover?.()}>{label}</button>
+    <span id={id} ref={tip} role="tooltip" popover="auto" className="ig-impact-tip"
+      onToggle={event => setOpen(event.newState === 'open')}>{description}</span>
+  </span>
+}
+
+function GuideRow({ item, onOpen }) {
   const [expanded, setExpanded] = useState(false)
   const rulesId = useId()
-  const weighting = (snapshot.trade ? snapshot : review.score_context)?.weighting
-  const short = overall ? 'Overall' : assessment === 'market' ? 'Market' : snapshot.trade ? 'Trade' : 'Setup'
-  const title = assessment === 'market' ? 'Independent perspective' : short + ' assessment'
-  const { rows, legend } = guideTable(review, snapshot, assessment)
-  const classified = Boolean(rows[0]?.category)
-  const Legend = classified ? 'details' : 'section'
+  const { topic, description, category, factors, page } = item
+  return <div className="ig-row">
+    <div className="ig-name">
+      {factors ? <div className="rd-rule-row">
+        <button type="button" aria-expanded={expanded} aria-controls={rulesId}
+          onClick={() => setExpanded(open => !open)}>
+          <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="m6 3 5 5-5 5" />
+          </svg>
+          {topic}
+        </button>
+      </div> : topic}
+      {category && <small>{category}</small>}
+    </div>
+    <div className="ig-description">{description}</div>
+    {item.impact && <div className="ig-impact" role="group" aria-label={'Overall impact of ' + topic}>
+      <span className="ig-impact-caption">Overall impact</span>
+      {item.impact.map(effect => <ImpactLabel key={effect} effect={effect} />)}
+    </div>}
+    {page && <button type="button" className="ig-link" aria-label={'View ' + page.label + ' for ' + topic}
+      title={page.label} onClick={() => onOpen(page.id)}>View <span aria-hidden="true">→</span></button>}
+    {factors && <div id={rulesId} className="ig-rules" hidden={!expanded}>
+      {expanded && <FactorRules factors={factors} />}
+    </div>}
+  </div>
+}
+
+export function AssessmentGuide({ review, snapshot, assessment, overall, groups, onOpen, cited, onCited }) {
+  const { method, sections, glossary, showImpact, hasOverrides, impactNotice } = reviewInputGuide(review, snapshot, assessment, overall, groups)
   return <div className="coach-guide">
-    <h5>What the AI considers</h5>
-    <p className="rd-help">{title} · {classified
-      ? 'These inputs were available at the cutoff. The explanation may cite only some of them.'
-      : 'This earlier review has no saved input classification. These descriptions explain its method.'}</p>
-    {overall && weighting?.overrides && <p className="rd-help">
-      Python checks recent H4 scores, changes of character and critical zones after weighting. Only Python can lower the official verdict.
-      Open Scoring breakdown to see the rule checks and the AI’s separate opinion.
-    </p>}
-    <Legend className="rd-legend">
-      {classified ? <summary>Evidence classification &amp; legend</summary> : <h5>Legend</h5>}
-      {classified && <p className="rd-help">Score history shows whether alignment persisted.
-        Each label describes the role of the evidence. A confirmed reaction can support or challenge your side.</p>}
-      <dl>
-        {legend.map(([role, meaning]) =>
-          <div key={role}>
-            <dt data-role={role}><span>{role}</span></dt>
-            <dd>{meaning}</dd>
-          </div>
-        )}
-      </dl>
-    </Legend>
-    <table className="coach-inputs">
-      <caption>{title} inputs · {rows.length}</caption>
-      <thead><tr>
-        <th scope="col">Input</th>
-        <th scope="col" aria-label={title}><span>{title}</span><span>{short}</span></th>
-      </tr></thead>
-      {rows.map(({ topic, description, role, category, factors }) =>
-        <tbody key={topic}>
-          <tr className={factors ? 'rd-rule-row' : undefined}>
-            <th scope="row">
-              {factors ? <button type="button" aria-expanded={expanded} aria-controls={rulesId}
-                onClick={() => setExpanded(open => !open)}>
-                <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="m6 3 5 5-5 5" />
-                </svg>
-                {topic}
-              </button> : topic}
-              {category && <span className="evidence-class">{category}</span>}
-            </th>
-            <td data-role={role}><span>{role}</span></td>
-          </tr>
-          <tr><td colSpan={2}>
-            {description}
-            {factors && <div id={rulesId} hidden={!expanded}>
-              {expanded && <FactorRules factors={factors} />}
-            </div>}
-          </td></tr>
-        </tbody>
-      )}
-    </table>
-    {overall && <p className="rd-help">{weighting?.version === 1
-      ? 'Python weights separate H4 periods once, then adds swing direction and persistence, zone reactions and higher timeframe direction. The AI explains the saved total.'
-      : classified
-      ? 'Classes describe the inputs available for this review. They carry no numerical weights. Overview shows the evidence the AI cited.'
-      : 'The overall verdict uses the saved analysis without adding strategy points.'}</p>}
+    <GuideMethod method={method} cited={cited} onCited={onCited} />
+    {impactNotice && <p className="rd-help">{impactNotice}</p>}
+    {showImpact && <p className="rd-help">Overall impact shows how each input affects the Overall score (−100 to +100) or verdict.
+      {hasOverrides && ' “Override check” means a rule can apply. See Scoring breakdown in Overall for the actual result.'}</p>}
+    {!glossary.length && <p className="rd-help">This earlier review has no saved input classification. The guide describes the method. The Evidence list shows what was saved.</p>}
+    {(glossary.length > 0 || showImpact) && <details className="rd-legend">
+      <summary>How to read the labels</summary>
+      {showImpact && <dl className="ig-impact-key">
+        {Object.entries(impactLabels).map(([effect, [label, description]]) =>
+          (hasOverrides || effect !== 'override') && <div key={effect}>
+            <dt data-impact={effect}>{label}</dt><dd>{description}</dd>
+          </div>)}
+      </dl>}
+      <p className="rd-help">The section tells you how this assessment can use an input. The label below each name describes its purpose.
+        Counts show the number of topics. A topic can explain a calculation without earning separate points.</p>
+      <p className="rd-help">Citations count the items explicitly referenced in this tab, including required references.
+        Other inputs may also have informed the explanation.</p>
+      {glossary.length > 0 && <dl>{glossary.map(([name, meaning]) => <div key={name}><dt>{name}</dt><dd>{meaning}</dd></div>)}</dl>}
+    </details>}
+    {sections.map(({ role, meaning, items }) => <details className="ig-group" key={role} data-role={role} data-impact-column={showImpact} open>
+      <summary>
+        <b>{role} · {items.length} {items.length === 1 ? 'topic' : 'topics'}</b><span>{meaning}</span>
+        {showImpact && <span className="ig-impact-heading">Overall impact</span>}
+      </summary>
+      {items.map(item => <GuideRow key={item.topic} item={item} onOpen={onOpen} />)}
+    </details>)}
   </div>
 }
 

@@ -4,6 +4,7 @@ import { overallEvidence, strategyCitations } from '../src/assessmentInputs.js'
 import { componentReading, savedWeighting, signedPoints } from '../src/assessmentWeighting.js'
 import { overallTree } from '../src/overallTree.js'
 import { decisionModel, strategyMethod } from '../src/reviewDecision.js'
+import { reviewInputGuide } from '../src/reviewInputGuide.js'
 import { timelineView } from '../src/timelineRoles.js'
 
 const close = '2026-10-20T21:00:00Z'
@@ -194,11 +195,13 @@ test('pending trades and older qualitative reviews have no invented score', () =
   review.result.overall_assessment.verdict = weighting.verdict
   assert.equal(overallEvidence(review, snapshot).label, 'Awaiting H4 close')
   assert.equal(decisionModel(review, snapshot, overallEvidence(review, snapshot)).kind, 'limited')
+  assert.equal(inputGuideFor({ review, snapshot }, 'overall').showImpact, false)
   delete snapshot.weighting
   assert.equal(overallEvidence(review, snapshot), null)
   review.prompt_version = 'trade_coach_v15_classification'
   assert.equal(overallEvidence(review, snapshot).weighting, null)
   assert.equal(decisionModel(review, snapshot, overallEvidence(review, snapshot)).kind, 'qualitative')
+  assert.equal(inputGuideFor({ review, snapshot }, 'market').showImpact, false)
 })
 
 function comparison(trade) {
@@ -218,6 +221,91 @@ function comparison(trade) {
 function decision({ review, snapshot }) {
   return decisionModel(review, snapshot, overallEvidence(review, snapshot))
 }
+
+function inputGuideFor({ review, snapshot }, tab) {
+  const source = snapshot.trade ? snapshot : review.score_context
+  const signal = { category: 'primary_signal', scope: 'all', use: 'signal' }
+  const context = { category: 'market_condition', scope: 'market', use: 'context' }
+  source.evidence_classification = { version: 1, groups: {
+    strategy: signal, score_history: { ...context, scope: 'all' },
+    zone_history: { ...context, scope: 'all' }, zone_reaction: { ...signal, category: 'confirmation' },
+    structure: { ...signal, scope: 'market' }, timeframes: { ...signal, scope: 'market' },
+    swing_detail: context, choch: { ...context, category: 'warning' }, bos: context,
+    volatility: context, range: context, forming: { ...context, scope: 'overall', category: 'provisional' },
+    calendar: { scope: 'schedule', use: 'timing', category: 'timing_risk' },
+  } }
+  const guide = reviewInputGuide(review, snapshot, tab, overallEvidence(review, snapshot))
+  const rows = Object.fromEntries(guide.sections.flatMap(s => s.items.map(row => [row.topic, row])))
+  return { ...guide, rows }
+}
+
+test('trade and setup guides show Overall effects separately from each tab’s interpretation roles', () => {
+  for (const trade of [false, true]) {
+    const saved = comparison(trade)
+    for (const tab of ['overall', 'strategy', 'market']) {
+      const { rows, showImpact, hasOverrides } = inputGuideFor(saved, tab)
+      assert.ok(showImpact && hasOverrides)
+      assert.deepEqual(rows['Four factors'].impact, ['score', 'override'])
+      assert.deepEqual(rows['Weighted periods']?.impact, tab === 'overall' ? ['score'] : undefined)
+      assert.deepEqual(rows['Critical zones'].impact, ['override'])
+      assert.match(rows['Critical zones'].description, /below critical support/)
+      assert.deepEqual(rows['Zone history'].impact, ['ai'])
+      assert.deepEqual(rows['Score history'].impact, ['ai'])
+      assert.deepEqual(rows['Zone reactions'].impact, ['missing'])
+      assert.deepEqual(rows['Scheduled events']?.impact, tab === 'market' ? undefined : ['ai'])
+      assert.deepEqual(rows['Forming H4 candle']?.impact, tab === 'overall' ? ['ai'] : undefined)
+      if (tab === 'strategy') continue
+      assert.deepEqual(rows['H4 structure'].impact, ['score'])
+      assert.deepEqual(rows['Swing context'].impact, ['score'])
+      assert.deepEqual(rows['Change of character'].impact, ['override'])
+      for (const topic of ['Break of structure', 'Consolidation check', 'Volatility']) {
+        assert.deepEqual(rows[topic].impact, ['ai'])
+      }
+    }
+  }
+})
+
+test('an override check can be present without a trigger, and a short checks critical resistance', () => {
+  const saved = comparison(true)
+  saved.snapshot.trade.direction = 'short'
+  saved.weighting.side = 'short'
+  saved.weighting.components[0].net_score = -5
+  saved.weighting.overrides.recent[0].net_score = -5
+  saved.review.result.overall_assessment.verdict = 'strongly_supported'
+  delete saved.review.result.overall_assessment.second_opinion
+  Object.assign(saved.weighting.overrides, { final_verdict: 'strongly_supported', severity: 'none',
+    triggers: [], critical_zones: [{ id: 'Z1', status: 'intact' }] })
+  const { rows } = inputGuideFor(saved, 'overall')
+  assert.deepEqual(rows['Four factors'].impact, ['score', 'override'])
+  assert.deepEqual(rows['Critical zones'].impact, ['override'])
+  assert.match(rows['Critical zones'].description, /above critical resistance/)
+  saved.weighting.overrides.critical_zones = []
+  assert.equal(inputGuideFor(saved, 'overall').rows['Critical zones'], undefined)
+})
+
+test('impact distinguishes zero and incomplete readings and respects earlier and unverifiable reviews', () => {
+  for (const trade of [false, true]) {
+    const saved = example(trade)
+    const { weighting } = saved
+    for (const key of ['daily', 'zones']) {
+      const part = weighting.components.find(c => c.key === key)
+      part.points = 0
+      weighting.coverage += part.weight
+    }
+    const { rows, hasOverrides } = inputGuideFor(saved, 'overall')
+    assert.equal(hasOverrides, false)
+    assert.deepEqual(rows['Four factors'].impact, ['score'])
+    assert.deepEqual(rows['Change of character'].impact, ['ai'])
+    assert.deepEqual(rows['Daily & weekly'].impact, ['partial'])
+    assert.deepEqual(rows['Zone reactions'].impact, ['score'])
+    weighting.side = 'short'
+    for (const tab of ['overall', 'strategy', 'market']) {
+      const guide = inputGuideFor(saved, tab)
+      assert.equal(guide.showImpact, false)
+      assert.ok(Object.values(guide.rows).every(row => row.impact === undefined))
+    }
+  }
+})
 
 test('both decision pages keep the baseline, official cap and AI suggestion separate', () => {
   for (const trade of [false, true]) {

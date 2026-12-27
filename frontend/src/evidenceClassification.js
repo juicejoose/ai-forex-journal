@@ -49,7 +49,7 @@ export function classifiedInputs(groups, review, snapshot, rsi, momentum) {
     rows.push([topic, detail, roles, labels[group.category]])
   }
   const alignment = pending ? 'Until a new H4 candle closes, only the entry baseline is available.'
-    : trade ? 'The latest completed H4 sets alignment with your trade.'
+    : trade ? 'The latest eligible H4 close is the reference for trade alignment.'
       : 'The AI compares your direction with the ' + new Intl.ListFormat('en').format(windows) + ' scores.'
   add('strategy', 'Four factors', alignment + ' Python scores two closes vs EMA20, EMA20 vs SMA190, ' + rsi + ' and ' + momentum + '.')
   if (weighted && !pending) {
@@ -68,9 +68,7 @@ export function classifiedInputs(groups, review, snapshot, rsi, momentum) {
   add('choch', 'Change of character', 'A completed close challenged the prior swing trend. A reversal needs further confirmation.')
   add('momentum', 'Momentum', momentum + ' helps explain the four-factor score. Its points are already included.')
   add('timeframes', 'Daily & weekly', 'The last three complete closes on each available timeframe provide a broader comparison.')
-  add('swing_detail', 'Swing context', weighted
-    ? 'Age and persistence qualify the swing trend. Only Overall can award up to five additional points for persistence. Breaks add no separate points.'
-    : 'Age and persistence qualify the structure reading. Swing breaks and zone reactions can describe the same move.')
+  add('swing_detail', 'Swing context', 'Age and persistence show how recently the trend was confirmed. A swing break and a zone reaction can describe the same move.')
   add('range', 'Consolidation check', 'The last six completed candles are compared with twice the prior ATR14. A narrow range can qualify the trend.')
   add('volatility', 'Volatility', 'H4 ATR14 describes movement size. Its prior average provides a comparison when available.')
   add('forming', 'Forming H4 candle', 'Developing indicators, wicks and possible zone breaks remain unconfirmed until the close.')

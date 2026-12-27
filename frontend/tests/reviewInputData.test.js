@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { filterInputs, inputPath, inputRows, readInputArchive } from '../src/reviewInputData.js'
+import { filterInputs, inputPath, inputRows, inputViews, readInputArchive } from '../src/reviewInputData.js'
 
 const review = { id: 'a', snapshot_id: 's', requested_model: 'saved-model' }
 const snapshot = { cutoff_at: '2026-10-20T21:10:00Z', data_through: '2026-10-20T21:00:00Z' }
@@ -12,6 +12,19 @@ const data = { ...snapshot, facts, conditions: [{ id: 'W1', text: 'Monitor the n
   overall_basis: { context_roles: { daily: 'conflicts', blind_spots: 'context' } },
   market_context: { daily: { direction: 'falling' } } }
 const request = { model: 'saved-model', instructions: 'Original rules', input: JSON.stringify(data) }
+
+test('completed reviews start on the guide and preserve explicit shortcuts with or without an archive', () => {
+  for (const archive of [null, request]) {
+    const { view, available } = inputViews(true, archive)
+    assert.equal(view, 'guide')
+    assert.equal(available[0][0], 'guide')
+    assert.equal(inputViews(true, archive, 'evidence').view, 'evidence')
+    assert.equal(inputViews(true, archive, 'scoring').view, 'scoring')
+    assert.equal(inputViews(true, archive, 'request').view, archive ? 'request' : 'guide')
+    assert.equal(inputViews(true, archive, 'instructions').view, archive ? 'instructions' : 'guide')
+  }
+  assert.deepEqual(inputViews(false, null, 'guide'), { view: 'evidence', available: [['evidence', 'Evidence']] })
+})
 
 test('each request path includes both its parent and the selected attempt', () => {
   assert.equal(inputPath(review), '/setup-snapshots/s/evaluations/a/inputs')

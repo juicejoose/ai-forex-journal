@@ -46,7 +46,7 @@ export function guideRows(rows, index) {
 
 const inputRoles = [
   ['Signal', 'Can directly support or challenge your chosen direction.'],
-  ['Context', 'Can influence the verdict, but cannot establish direction on its own.'],
+  ['Context', 'Helps explain a signal, risk or limitation. It cannot establish direction on its own.'],
   ['Timing', 'Shows when a scheduled event is due without predicting price direction.'],
   ['—', 'This assessment does not use the input.'],
 ]

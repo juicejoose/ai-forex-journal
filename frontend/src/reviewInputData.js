@@ -2,6 +2,18 @@ import { inputReferences } from './reviewInputReferences.js'
 import { overrideNames } from './assessmentWeighting.js'
 import { displayFact, reviewStamp } from './reviewDetails.js'
 
+const views = [
+  ['guide', 'Input guide'], ['evidence', 'Evidence'], ['scoring', 'Scoring & exclusions'],
+  ['instructions', 'Instructions'], ['request', 'Full request'],
+]
+
+export function inputViews(completed, request, selected) {
+  const available = views.filter(([id]) => id === 'evidence' ||
+    (completed && (id === 'guide' || id === 'scoring' || request)))
+  const view = available.some(([id]) => id === selected) ? selected : available[0][0]
+  return { available, view }
+}
+
 export function inputPath(review) {
   const id = encodeURIComponent(review.id)
   if (review.trade_id) return '/trades/' + encodeURIComponent(review.trade_id) + '/coach-reviews/' + id + '/inputs'

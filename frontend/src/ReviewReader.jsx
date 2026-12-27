@@ -80,7 +80,7 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
   const panel = useRef(null)
   const focusDetail = useRef(false)
   const [selected, setSelected] = useState({
-    id: initialSection, subsection: initialSection?.endsWith('guide') ? 'guide' : undefined, remembered: {},
+    id: initialSection, subsection: initialSection === 'facts' ? 'evidence' : undefined, remembered: {},
   })
   const { result } = review
   const completed = review.status === 'completed' && Boolean(result)
