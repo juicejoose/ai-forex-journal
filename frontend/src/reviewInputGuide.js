@@ -1,5 +1,7 @@
 import { guideTable } from './assessmentInputs.js'
 import { decisionModel, strategyMethod } from './reviewDecision.js'
+import { interpretationHelp, overrideHelp, scoreHelp } from './reviewImpactHelp.js'
+import { individualGroups } from './individualInputGuide.js'
 
 // Match destinations within the current assessment only. Older reviews can
 // have the method description without a corresponding saved detail page.
@@ -39,7 +41,7 @@ function methodFor(review, snapshot, assessment, overall, decision) {
   if (assessment === 'strategy') {
     const method = strategyMethod(review, snapshot)
     return {
-      title: snapshot.trade ? 'Trade assessment' : 'Setup assessment', source: method.source,
+      ...method, title: snapshot.trade ? 'Trade assessment' : 'Setup assessment',
       text: snapshot.trade
         ? [method.rule, method.detail].filter(Boolean).join(' ')
         : 'Python calculates the four factors. The AI compares the saved scores and any zone reactions with your direction to choose a label. Overlapping scores are never added together.',
@@ -65,18 +67,58 @@ const scoringInputs = {
   'Daily & weekly': ['daily', 'weekly'], 'Zone reactions': ['zones'], 'Price action': ['zones'],
 }
 
-function overallImpact(row, weighting) {
+// Overall follows the saved calculation. A missing AI classification for a
+// component (e.g. no qualifying zone reaction) must not hide its zero or gap.
+function overallGroups(rows, weighting, trade) {
+  const saved = new Map(rows.map(row => [row.topic, row]))
+  function input(topic, description, alias) {
+    const row = saved.get(topic) ?? saved.get(alias)
+    return { ...row, topic, description }
+  }
+  const scoring = [
+    saved.get('Four factors') ?? input('Four factors', 'Python uses the saved four-factor net for each completed H4 candle.'),
+    input('Weighted periods', trade
+      ? 'The latest close and earlier closes after entry share the 55 four-factor points. The entry baseline is separate.'
+      : 'The latest close, the rest of the custom range and earlier setup closes share the 55 four-factor points. Each close counts once.'),
+    input('H4 structure', 'Confirmed swing highs and lows determine trend direction for up to 15 points. Mixed swings score zero.'),
+    input('Swing context', 'Recent swing persistence can add or subtract up to 5 more points within the 20-point H4 structure allocation.', 'Structure details'),
+    input('Zone reactions', 'Only the strongest qualifying rejection, breakout or held retest at the latest completed H4 close counts, up to 15 points.', 'Price action'),
+    input('Daily & weekly', 'The last three completed closes on each timeframe determine direction. Daily contributes up to 7 points and weekly up to 3.'),
+  ]
+  const checks = []
+  if (weighting.overrides) {
+    checks.push(input('Recent H4 scores', trade
+      ? 'Two or three consecutive four-factor scores against your trade can lower the verdict. Only closes after entry count.'
+      : 'Two or three consecutive four-factor scores against your setup can lower the verdict. The check can reach before the custom range.'))
+    checks.push(input('Change of character', 'A swing break against your direction in the last two H4 closes can lower the verdict if the latest four-factor net also opposes you.'))
+    if (saved.has('Critical zones')) checks.push(saved.get('Critical zones'))
+  }
+  const used = new Set([...scoring, ...checks].map(row => row.topic))
+  const remaining = rows.filter(row => !used.has(row.topic) && !scoringInputs[row.topic])
+  return [
+    { role: 'Scoring inputs', meaning: 'Python combines these readings into the −100 to +100 score.', items: scoring, tone: 'market' },
+    { role: 'Conditional overrides', meaning: 'These checks can lower a favorable verdict without changing the score.', tone: 'caution',
+      items: checks, empty: 'This review has no saved override checks.' },
+    { role: 'Interpretive context', meaning: 'The AI can explain risks or conflicts here. These inputs add no points.',
+      items: remaining.filter(row => row.role !== 'Timing'), empty: 'No additional context was saved for this review.' },
+    { role: 'Event timing', meaning: 'Scheduled events flag timing risk without predicting direction.', tone: 'events',
+      items: remaining.filter(row => row.role === 'Timing'), empty: 'No event schedule was saved for this review.' },
+  ]
+}
+
+function overallImpact(row, weighting, trade, grouped) {
   const { topic } = row
   const keys = scoringInputs[topic === 'Weighted periods' ? 'Four factors' : topic]
-  const impact = []
+  const tips = {}
   let description = row.description
   if (keys) {
     // A measured zero counts. Empty periods have no allocation, missing data does.
     const parts = weighting.components.filter(part => keys.includes(part.key) && part.weight > 0)
     const available = parts.filter(part => Number.isFinite(part.points))
-    impact.push(!available.length ? 'missing' : available.length < parts.length ? 'partial' : 'score')
+    const effect = !available.length ? 'missing' : available.length < parts.length ? 'partial' : 'score'
+    tips[effect] = scoreHelp(topic, parts, weighting, trade)
   }
-  if (topic === 'Swing context' || topic === 'Structure details') {
+  if (!grouped && (topic === 'Swing context' || topic === 'Structure details')) {
     description = 'Only recent swing persistence can add up to 5 points within H4 structure. Breaks and consolidation earn no separate points.'
   }
   if (topic === 'Price action') {
@@ -85,32 +127,37 @@ function overallImpact(row, weighting) {
   if (topic === 'Score history') {
     description += ' The original H4 nets count under Four factors. The summaries add no points.'
   }
-  if (weighting.overrides) {
+  const override = grouped ? row.role === 'Conditional overrides'
+    : ['Four factors', 'Change of character', 'Structure details', 'Critical zones'].includes(topic)
+  if (weighting.overrides && override) {
+    tips.override = overrideHelp(topic, weighting)
     if (topic === 'Four factors') {
-      impact.push('override')
       description += ' Override rules check the individual nets of up to three recent H4 closes.'
     }
-    if (topic === 'Change of character' || topic === 'Structure details') {
-      impact.push('override')
+    if (!grouped && (topic === 'Change of character' || topic === 'Structure details')) {
       description += ' The rule requires an opposing change of character in the last two closes and an opposing latest H4 net.'
     }
-    if (topic === 'Critical zones') impact.push('override')
   }
-  return { ...row, description, impact: impact.length ? impact : ['ai'] }
+  if (!keys && !tips.override) tips.ai = interpretationHelp(topic, trade)
+  return { ...row, description, impact: Object.keys(tips), tips }
 }
 
-export function reviewInputGuide(review, snapshot, assessment, overall, groups = []) {
+export function reviewInputGuide(review, snapshot, assessment, overall, groups = [], compareOverall = false) {
   const decision = decisionModel(review, snapshot, overall)
   const method = methodFor(review, snapshot, assessment, overall, decision)
   const weighting = decision.kind === 'weighted' ? overall.weighting : null
+  const grouped = assessment === 'overall' && Boolean(weighting)
+  const individual = assessment !== 'overall'
+  const canCompare = individual && Boolean(weighting)
+  const showImpact = grouped || (canCompare && compareOverall)
+  const trade = Boolean(snapshot.trade)
   const { rows, legend } = guideTable(review, snapshot, assessment)
   // Critical bounds are checked separately from ordinary zone history and
   // from the latest reaction that can contribute up to 15 points.
-  if (weighting?.overrides?.critical_zones?.length) {
+  if (showImpact && weighting.overrides?.critical_zones?.length) {
     const edge = weighting.side === 'long' ? 'below critical support' : 'above critical resistance'
     rows.push({ topic: 'Critical zones', role: 'Context',
       description: 'An H4 close ' + edge + ' can cap the verdict at Mixed evidence until a close reclaims the zone.' })
-    if (!legend.some(([role]) => role === 'Context')) legend.push(['Context', 'Checks that qualify the directional reading.'])
   }
   const pages = new Map(groups.flatMap(group => group.type === assessment
     ? group.items.map(page => [page.sourceId ?? page.id, page]) : []))
@@ -120,23 +167,28 @@ export function reviewInputGuide(review, snapshot, assessment, overall, groups =
     'Critical zones': pages.has('scoring') ? 'scoring' : 'zones',
   }
   const classes = new Set()
-  const sections = []
-  for (const [role, meaning] of legend) {
-    const items = []
-    for (const row of rows) {
-      if (row.role !== role || (row.topic === 'Weighted periods' && !method.weights)) continue
-      const item = weighting ? overallImpact(row, weighting) : row
-      items.push({ ...item, page: pages.get(links[row.topic]) })
+  const sections = grouped ? overallGroups(rows, weighting, trade)
+    : individual ? individualGroups(rows, assessment === 'market', trade, method)
+    : legend.map(([role, meaning]) => ({ role, meaning,
+      items: rows.filter(row => row.role === role && row.topic !== 'Weighted periods'),
+    })).filter(section => section.items.length)
+  for (const section of sections) {
+    section.items = section.items.map(row => {
+      const source = { ...row, role: section.role }
+      const item = showImpact ? overallImpact(source, weighting, trade, grouped) : source
+      const detail = pages.get(links[row.topic])
+      const scoring = grouped && !item.tips.ai ? pages.get('scoring') : undefined
+      const page = grouped && item.tips.override ? scoring ?? detail : detail ?? scoring
       if (row.category) classes.add(row.category)
       for (const factor of row.factors ?? []) {
         if (factor.evidence?.category) classes.add(factor.evidence.category)
       }
-    }
-    if (items.length) sections.push({ role, meaning, items })
+      return { ...item, page }
+    })
   }
   const impactNotice = weighting || assessment === 'overall' ? null
     : decision.kind === 'unavailable' ? 'Overall impact is hidden because the saved assessment could not be verified.'
       : 'This review has no weighted Overall score or override checks.'
-  return { method, sections, glossary: [...classes].map(name => [name, definitions[name]]),
-    showImpact: Boolean(weighting), hasOverrides: Boolean(weighting?.overrides), impactNotice }
+  return { method, sections, decision, grouped, glossary: [...classes].map(name => [name, definitions[name]]),
+    individual, canCompare, showImpact, hasOverrides: Boolean(weighting?.overrides), impactNotice }
 }

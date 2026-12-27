@@ -113,7 +113,7 @@ export function filterInputs(rows, query, group, scope) {
     if (scope === 'uncited' && row.citations.length) return false
     const { text: original, kind, through } = row.detail ?? {}
     const text = [row.id, row.text, original, row.role, kind, through, through && reviewStamp(through),
-      inputGroups[row.group], ...row.citations.map(c => c.label)]
+      row.section, row.topic, inputGroups[row.group], ...row.citations.map(c => c.label)]
       .join(' ').toLowerCase().replaceAll('_', ' ')
     return terms.every(term => text.includes(term))
   })

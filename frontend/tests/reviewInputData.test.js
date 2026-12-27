@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { filterInputs, inputPath, inputRows, inputViews, readInputArchive } from '../src/reviewInputData.js'
+import { evidenceSections } from '../src/reviewEvidenceSections.js'
 
 const review = { id: 'a', snapshot_id: 's', requested_model: 'saved-model' }
 const snapshot = { cutoff_at: '2026-10-20T21:10:00Z', data_through: '2026-10-20T21:00:00Z' }
@@ -55,6 +56,18 @@ test('legacy setup evidence retains the chosen range and zone details without in
   assert.deepEqual(past.data.conditions, data.conditions)
   assert.equal(past.data.source_candles, undefined)
   assert.equal(captured.catalog.facts[0].evidence.zone.visits, undefined)
+})
+
+test('older reviews group only recognizable fields and failed reviews keep their original record types', () => {
+  const rows = inputRows(data, null, 'strategy')
+  const sections = evidenceSections(rows, { result: {} }, snapshot, 'strategy', null)
+  const find = id => sections.flatMap(section => section.items).find(row => row.id === id).section
+  assert.equal(find('F1'), 'Zone confirmation')
+  assert.equal(find('F2'), 'Additional evidence')
+  assert.equal(find('daily'), 'Additional evidence')
+  const failed = evidenceSections(rows, { status: 'failed', result: null }, snapshot, 'strategy', null)
+  assert.deepEqual(failed.map(section => section.role), ['Facts', 'Conditions', 'Supporting context'])
+  assert.equal(failed.flatMap(section => section.items).length, rows.length)
 })
 
 test('citation filters separate active references, other tabs and uncited evidence', () => {

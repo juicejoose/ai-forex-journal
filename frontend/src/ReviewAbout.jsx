@@ -64,8 +64,8 @@ const impactLabels = {
   missing: ['Score unavailable', 'This input normally counts toward the score. There was no usable reading at the cutoff.'],
 }
 
-function ImpactLabel({ effect }) {
-  const [label, description] = impactLabels[effect]
+function ImpactLabel({ effect, help }) {
+  const [label, fallback] = impactLabels[effect] ?? [help.label]
   const id = useId()
   const button = useRef(null)
   const tip = useRef(null)
@@ -104,11 +104,14 @@ function ImpactLabel({ effect }) {
       onFocus={event => { if (event.currentTarget.matches(':focus-visible')) tip.current.showPopover?.() }}
       onBlur={() => tip.current.hidePopover?.()}>{label}</button>
     <span id={id} ref={tip} role="tooltip" popover="auto" className="ig-impact-tip"
-      onToggle={event => setOpen(event.newState === 'open')}>{description}</span>
+      onToggle={event => setOpen(event.newState === 'open')}>
+      {help.text || fallback}
+      {help.detail && <span className="ig-impact-result">{help.detail}</span>}
+    </span>
   </span>
 }
 
-function GuideRow({ item, onOpen }) {
+function GuideRow({ item, onOpen, column }) {
   const [expanded, setExpanded] = useState(false)
   const rulesId = useId()
   const { topic, description, category, factors, page } = item
@@ -126,9 +129,11 @@ function GuideRow({ item, onOpen }) {
       {category && <small>{category}</small>}
     </div>
     <div className="ig-description">{description}</div>
-    {item.impact && <div className="ig-impact" role="group" aria-label={'Overall impact of ' + topic}>
-      <span className="ig-impact-caption">Overall impact</span>
-      {item.impact.map(effect => <ImpactLabel key={effect} effect={effect} />)}
+    {column && <div className="ig-impact" role="group" aria-label={item.impact ? 'Overall impact of ' + topic : 'How this assessment uses ' + topic}>
+      <span className="ig-impact-caption">{column}</span>
+      {item.impact
+        ? item.impact.map(effect => <ImpactLabel key={effect} effect={effect} help={item.tips[effect]} />)
+        : <ImpactLabel effect="use" help={item.usage} />}
     </div>}
     {page && <button type="button" className="ig-link" aria-label={'View ' + page.label + ' for ' + topic}
       title={page.label} onClick={() => onOpen(page.id)}>View <span aria-hidden="true">→</span></button>}
@@ -139,12 +144,24 @@ function GuideRow({ item, onOpen }) {
 }
 
 export function AssessmentGuide({ review, snapshot, assessment, overall, groups, onOpen, cited, onCited }) {
-  const { method, sections, glossary, showImpact, hasOverrides, impactNotice } = reviewInputGuide(review, snapshot, assessment, overall, groups)
+  const [compare, setCompare] = useState(false)
+  const { method, sections, grouped, individual, canCompare, glossary, showImpact, hasOverrides, impactNotice } =
+    reviewInputGuide(review, snapshot, assessment, overall, groups, compare)
+  const column = showImpact ? 'Overall impact' : individual ? 'Use here' : null
   return <div className="coach-guide">
     <GuideMethod method={method} cited={cited} onCited={onCited} />
+    {individual && <div className="ig-usage">
+      {canCompare && <div className="ig-switch" role="group" aria-label="Input guide column">
+        <button type="button" aria-pressed={!compare} onClick={() => setCompare(false)}>Use here</button>
+        <button type="button" aria-pressed={compare} onClick={() => setCompare(true)}>Overall impact</button>
+      </div>}
+      <span>{showImpact ? 'Compare these inputs with the separate Overall score and verdict.'
+        : 'Hover or tap a label to see how this assessment uses the input.'}</span>
+    </div>}
     {impactNotice && <p className="rd-help">{impactNotice}</p>}
-    {showImpact && <p className="rd-help">Overall impact shows how each input affects the Overall score (−100 to +100) or verdict.
-      {hasOverrides && ' “Override check” means a rule can apply. See Scoring breakdown in Overall for the actual result.'}</p>}
+    {grouped && <p className="rd-help">
+      Hover or tap a label for the rule and saved result.
+      {hasOverrides && ' Only Supported and Strongly supported can be lowered. The strongest matching rule applies once, without changing the score.'}</p>}
     {!glossary.length && <p className="rd-help">This earlier review has no saved input classification. The guide describes the method. The Evidence list shows what was saved.</p>}
     {(glossary.length > 0 || showImpact) && <details className="rd-legend">
       <summary>How to read the labels</summary>
@@ -154,18 +171,25 @@ export function AssessmentGuide({ review, snapshot, assessment, overall, groups,
             <dt data-impact={effect}>{label}</dt><dd>{description}</dd>
           </div>)}
       </dl>}
-      <p className="rd-help">The section tells you how this assessment can use an input. The label below each name describes its purpose.
-        Counts show the number of topics. A topic can explain a calculation without earning separate points.</p>
+      <p className="rd-help">{individual
+        ? 'Use here describes the role in this assessment. The category below each name comes from the saved evidence classification.'
+        : grouped
+        ? 'Sections show how each input affects the Overall result. Labels under input names describe how the AI classifies the evidence.'
+        : 'The section tells you how this assessment can use an input. The label below each name describes its purpose.'}
+        {' '}Counts show the number of topics. A topic can explain a calculation without earning separate points.</p>
       <p className="rd-help">Citations count the items explicitly referenced in this tab, including required references.
         Other inputs may also have informed the explanation.</p>
       {glossary.length > 0 && <dl>{glossary.map(([name, meaning]) => <div key={name}><dt>{name}</dt><dd>{meaning}</dd></div>)}</dl>}
     </details>}
-    {sections.map(({ role, meaning, items }) => <details className="ig-group" key={role} data-role={role} data-impact-column={showImpact} open>
+    {sections.map(({ role, meaning, items, empty, tone }) => <details className="ig-group" key={role}
+      data-role={role} data-tone={tone} data-impact-column={Boolean(column)} open>
       <summary>
-        <b>{role} · {items.length} {items.length === 1 ? 'topic' : 'topics'}</b><span>{meaning}</span>
-        {showImpact && <span className="ig-impact-heading">Overall impact</span>}
+        <b>{role}<span className={column ? 'ig-topic-count' : undefined}>{column ? ' ' : ' · '}{items.length} {items.length === 1 ? 'topic' : 'topics'}</span></b>
+        <span>{meaning}</span>
+        {column && <span className="ig-impact-heading">{items.length > 0 && column}</span>}
       </summary>
-      {items.map(item => <GuideRow key={item.topic} item={item} onOpen={onOpen} />)}
+      {!items.length && <div className="ig-empty">{empty}</div>}
+      {items.map(item => <GuideRow key={item.topic} item={item} onOpen={onOpen} column={column} />)}
     </details>)}
   </div>
 }

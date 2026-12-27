@@ -4,6 +4,8 @@ import { EvidenceDisclosure, EvidenceFields, FactDetails } from './CoachEvidence
 import { AssessmentGuide } from './ReviewAbout.jsx'
 import { reviewStamp } from './reviewDetails.js'
 import { earlierEvidence, inputPath, inputRows, inputGroups, inputViews, filterInputs, readInputArchive } from './reviewInputData.js'
+import { evidenceSections } from './reviewEvidenceSections.js'
+import { useInputSections } from './useInputSections.js'
 import ReviewInputScoring from './ReviewInputScoring.jsx'
 import './ReviewInputs.css'
 
@@ -44,12 +46,17 @@ function ItemDetails({ detail }) {
 
 const allEvidence = { query: '', group: 'all', scope: 'all' }
 
-function EvidenceList({ rows, names, assessment, completed, filters, setFilters, cited }) {
+function EvidenceList({ rows, review, snapshot, assessment, overall, names, completed, filters, setFilters, cited }) {
   const { query, group, scope } = filters
-  const filtered = filterInputs(rows, query, group, scope)
+  const sections = useMemo(() => evidenceSections(rows, review, snapshot, assessment, overall),
+    [rows, review, snapshot, assessment, overall])
+  const filtering = Boolean(query || group !== 'all' || scope !== 'all')
+  const visible = filtering ? sections.map(section => ({
+    ...section, items: filterInputs(section.items, query, group, scope),
+  })).filter(section => section.items.length) : sections
   return <>
     <div className="ri-filters">
-      <input type="search" aria-label="Search evidence" placeholder="Search text, ID or date" value={query}
+      <input type="search" aria-label="Search evidence" placeholder="Search section, text, ID or date" value={query}
         onChange={event => setFilters({ ...filters, query: event.target.value })} />
       <select aria-label="Evidence type" value={group} onChange={event => setFilters({ ...filters, group: event.target.value })}>
         <option value="all">All types</option>
@@ -62,23 +69,41 @@ function EvidenceList({ rows, names, assessment, completed, filters, setFilters,
         <option value="uncited">No citation</option>
       </select>}
     </div>
+    <EvidenceResults key={[assessment, scope, group, query].join(':')} sections={visible} total={rows.length}
+      {...{ names, assessment, completed, cited, filtering }} onClear={() => setFilters(allEvidence)} />
+  </>
+}
+
+function EvidenceResults({ sections, total, names, assessment, completed, cited, filtering, onClear }) {
+  const { details, toggleAll, toggleLabel } = useInputSections(sections, filtering)
+  const count = sections.reduce((sum, section) => sum + section.items.length, 0)
+  return <>
     <div className="ri-results">
       <p className="rd-help" role="status">
-        {filtered.length} of {rows.length} items shown{completed && ' · ' + cited + ' cited in ' + names[assessment]}
+        {count} of {total} items{completed && ' · ' + cited + ' cited in ' + names[assessment]}
       </p>
-      {(query || group !== 'all' || scope !== 'all') &&
-        <button type="button" onClick={() => setFilters(allEvidence)}>Clear filters</button>}
+      {filtering && <button type="button" onClick={onClear}>Clear filters</button>}
+      {sections.length > 1 && <button type="button" onClick={toggleAll}>{toggleLabel}</button>}
     </div>
-    {filtered.length === 0 && <p className="rd-empty" role="status">No matching evidence.</p>}
-    {Object.entries(inputGroups).map(([key, label]) => {
-      const items = filtered.filter(row => row.group === key)
-      if (!items.length) return null
-      return <section key={key} className="rd-panel" data-tone="market">
-        <h5>{label} <span>{items.length}</span></h5>
-        {items.map(({ id, text, detail, role, citations, here }) =>
-          <div key={id ?? text} className={'ri-item' + (here ? ' ri-cited' : '')}>
+    {!sections.length && <p className="rd-empty" role="status">No matching evidence.</p>}
+    {sections.map(({ role: label, tone, items, empty, extra }) => {
+      const citedHere = items.filter(row => row.here).length
+      return <details key={label} className="ri-group" data-role={label} data-tone={tone} {...details(label)}>
+        <summary>
+          <b>{label}</b>
+          <span>{items.length} {items.length === 1 ? 'item' : 'items'}
+            {citedHere > 0 && <span className="ri-count"> · {citedHere} cited here</span>}
+          </span>
+        </summary>
+        {extra && <div className="ig-empty">Shared records outside this guide or without a matching topic.</div>}
+        {!items.length && <div className="ig-empty">{empty || (label === 'Conditional overrides'
+          ? 'No override rule triggered in this review.' : 'No separate evidence items were saved for this section.')}</div>}
+        {items.map(({ id, text, detail, role, citations, here, topic, group: type }, i) =>
+          <div key={type + ':' + (id ?? i)} className={'ri-item' + (here ? ' ri-cited' : '')}>
             <div className="ri-meta">
               {id && <b>{id}</b>}
+              {completed && <span className="ri-topic">{topic || inputGroups[type]}</span>}
+              {topic && type !== 'facts' && type !== 'contexts' && <span>{inputGroups[type]}</span>}
               {role && <span>{role.replaceAll('_', ' ')}</span>}
               {citations.filter(c => c.assessment === assessment).map(c =>
                 <span key={c.label} className="ri-badge">Cited · {c.label}</span>)}
@@ -91,7 +116,7 @@ function EvidenceList({ rows, names, assessment, completed, filters, setFilters,
               <ItemDetails detail={detail} />
             </EvidenceDisclosure>}
           </div>)}
-      </section>
+      </details>
     })}
   </>
 }
@@ -187,14 +212,14 @@ export default function ReviewInputs({ review, snapshot, assessment, overall, gr
     </div>}
     <div className="ri-evidence" hidden={view !== 'evidence'}>
       {loading ? <p role="status">Loading saved inputs…</p> : <>
-        {request && review.result?.independent_review && <p className="rd-help">
-          All tabs share one request. Highlights show citations for {names[assessment]}. Some citations are required.
+        {completed && <p className="rd-help">
+          Sections follow the Input guide. Highlights show citations for {names[assessment]}. Some citations are required.
         </p>}
         <SavedContext snapshot={snapshot} review={review} />
-        <EvidenceList {...{ rows, names, assessment, completed, cited, filters, setFilters }} />
+        <EvidenceList {...{ rows, review, snapshot, overall, names, assessment, completed, cited, filters, setFilters }} />
       </>}
     </div>
-    {view === 'guide' && <AssessmentGuide {...{ review, snapshot, assessment, overall, groups, onOpen }}
+    {view === 'guide' && <AssessmentGuide key={assessment} {...{ review, snapshot, assessment, overall, groups, onOpen }}
       cited={loading ? null : cited} onCited={showCitations} />}
     {view === 'scoring' && <ReviewInputScoring {...{ review, snapshot, assessment, overall, onOpen }} />}
     {view === 'instructions' && <pre className="ri-instructions" tabIndex={0}>{request.instructions}</pre>}

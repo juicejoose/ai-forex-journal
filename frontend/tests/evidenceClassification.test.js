@@ -5,6 +5,8 @@ import { savedClassification } from '../src/evidenceClassification.js'
 import { guideRows } from '../src/reviewDetails.js'
 import { verdictGroups } from '../src/verdictGroups.js'
 import { reviewInputGuide } from '../src/reviewInputGuide.js'
+import { evidenceSections } from '../src/reviewEvidenceSections.js'
+import { filterInputs, inputRows } from '../src/reviewInputData.js'
 
 function sample(trade) {
   const saved = { version: 1, groups: {
@@ -30,6 +32,62 @@ function sample(trade) {
   return { review, snapshot, saved }
 }
 
+test('evidence follows the active guide, retains every record once and preserves citation namespaces', () => {
+  for (const trade of [true, false]) {
+    const { review, snapshot, saved } = sample(trade)
+    const all = { category: 'reference', scope: 'all', use: 'context' }
+    const market = { ...all, scope: 'market' }
+    Object.assign(saved.groups, {
+      premise: all, plan: { ...all, fact_ids: ['levels'] },
+      momentum: { ...all, fact_ids: ['momentum'] },
+      score_history: { ...all, fact_ids: ['changes'] },
+      news: { ...market, context_ids: ['news'] },
+      timeframes: { ...market, context_ids: ['daily'] },
+    })
+    const data = {
+      facts: [...snapshot.catalog.facts, ...['levels', 'momentum', 'changes', 'unknown'].map(id => ({ id, text: 'Zone reaction' }))],
+      conditions: [{ id: 'W1', zone_id: 'Z1', kind: 'watch', text: 'Watch the next close.' }],
+      premise_evidence: trade ? [{ id: 'P1', text: 'Near entry', kind: 'entry_zone_proximity' }] : [],
+      market_context: { daily: {}, news: { reports: [{ id: 'score', title: 'Release' }] } },
+      forming_candle: {}, limitations: ['Partial history.'],
+    }
+    review.result.watch_conditions = ['W1']
+    review.result.independent_review.news_read = { fact_ids: ['score'] }
+    const before = structuredClone({ review, snapshot, data })
+    for (const tab of ['strategy', 'market', 'overall']) {
+      const rows = inputRows(data, review.result, tab)
+      const sections = evidenceSections(rows, review, snapshot, tab, null)
+      const guide = reviewInputGuide(review, snapshot, tab, null)
+      assert.deepEqual(sections.slice(0, -1).map(s => s.role), guide.sections.map(s => s.role))
+      const items = sections.flatMap(s => s.items)
+      const ids = list => list.map(r => [r.group, r.id, r.here].join('/')).sort()
+      assert.deepEqual(ids(items), ids(rows))
+      const section = id => items.find(row => row.id === id).section
+      assert.equal(section('unknown'), 'Additional evidence')
+      assert.equal(section('event'), tab === 'market' ? 'Additional evidence' : tab === 'overall' ? 'Timing' : 'Event timing')
+      assert.equal(section('forming'), tab === 'overall' ? 'Context' : 'Additional evidence')
+      if (tab === 'strategy') {
+        assert.equal(section('changes'), trade ? 'Changes since entry' : 'Strategy evidence')
+        assert.equal(section('momentum'), trade ? 'Strategy alignment' : 'Strategy evidence')
+        assert.equal(section('zone'), trade ? 'Price action' : 'Zone confirmation')
+        assert.equal(section('W1'), section('zone'))
+        assert.equal(section('levels'), trade ? 'Entry premise & levels' : 'Setup notes & plan')
+        if (trade) assert.equal(section('P1'), section('levels'))
+        assert.equal(section('news'), 'Additional evidence')
+        assert.deepEqual(filterInputs(items, section('zone'), 'conditions', 'here').map(r => r.id), ['W1'])
+      } else if (tab === 'market') {
+        assert.equal(section('daily'), 'Market direction')
+        assert.equal(section('zone'), 'Strategy & zones')
+        assert.equal(section('levels'), 'Premise & risks')
+        assert.equal(items.find(r => r.group === 'reports').section, 'Market conditions')
+        assert.deepEqual(filterInputs(items, 'score', 'reports', 'here').map(r => r.id), ['score'])
+        assert.equal(items.find(r => r.group === 'facts' && r.id === 'score').here, false)
+      }
+    }
+    assert.deepEqual({ review, snapshot, data }, before)
+  }
+})
+
 test('the guide groups only the active assessment’s inputs and links to its own available pages', () => {
   for (const trade of [true, false]) {
     const { review, snapshot } = sample(trade)
@@ -44,7 +102,11 @@ test('the guide groups only the active assessment’s inputs and links to its ow
     ] }))
     for (const tab of ['overall', 'strategy', 'market']) {
       const { sections, glossary } = reviewInputGuide(review, snapshot, tab, null, pages)
-      assert.deepEqual(sections.map(s => s.role), tab === 'market' ? ['Signal', 'Context'] : ['Signal', 'Context', 'Timing'])
+      const expected = tab === 'overall' ? ['Signal', 'Context', 'Timing']
+        : tab === 'market' ? ['Market direction', 'Strategy & zones', 'Premise & risks']
+          : trade ? ['Strategy alignment', 'Changes since entry', 'Price action', 'Entry premise & levels', 'Event timing']
+            : ['Strategy evidence', 'Zone confirmation', 'Setup notes & plan', 'Event timing']
+      assert.deepEqual(sections.map(s => s.role), expected)
       assert.ok(glossary.every(([name, text]) => name && text))
       const items = sections.flatMap(s => s.items)
       assert.ok(sections.every(s => s.items.every(row => row.role === s.role)))
@@ -57,6 +119,86 @@ test('the guide groups only the active assessment’s inputs and links to its ow
       assert.equal(glossary.some(([name]) => name === 'Timing risk'), tab !== 'market')
     }
   }
+})
+
+test('the personal and independent guides use every saved in-scope topic once and explain its local role', () => {
+  for (const trade of [false, true]) {
+    const { review, snapshot, saved } = sample(trade)
+    const context = { category: 'market_condition', scope: 'market', use: 'context' }
+    const all = { ...context, scope: 'all' }
+    Object.assign(saved.groups, {
+      premise: all, plan: all, price: all, zone_history: all, other: all, momentum: all,
+      structure: context, swing_detail: context, bos: context, timeframes: context,
+      range: context, volatility: context, news: context,
+    })
+    if (trade) {
+      saved.groups.entry = all
+      snapshot.catalog.readout = { strategy_alignment: 'supported', hold_closes: 5,
+        price_action: { status: 'opposes', matches: [] }, factor_history: [] }
+    }
+    const before = structuredClone({ review, snapshot })
+    for (const tab of ['strategy', 'market']) {
+      const guide = reviewInputGuide(review, snapshot, tab, null)
+      const rows = guide.sections.flatMap(section => section.items)
+      assert.deepEqual(rows.map(row => row.topic).sort(), guideTable(review, snapshot, tab).rows.map(row => row.topic).sort())
+      assert.ok(rows.every(row => row.usage.label && row.usage.text && !row.impact))
+      const named = Object.fromEntries(rows.map(row => [row.topic, row]))
+      assert.equal(named['Four factors'].factors.length, 4)
+      assert.equal(named['Score history'].usage.label, 'Persistence')
+      assert.equal(named['Zone history'].usage.label, 'Prior visits')
+      assert.equal(named['Forming H4 candle'], undefined)
+      if (tab === 'market') {
+        assert.deepEqual(guide.sections.map(s => s.role), ['Market direction', 'Market conditions', 'Strategy & zones', 'Premise & risks'])
+        assert.equal(named['Scheduled events'], undefined)
+        assert.equal(named['Official releases'].role, 'Market conditions')
+        assert.equal(named['Four factors'].usage.label, 'Cross-check')
+        assert.equal(named['Counterargument & blind spots'].usage.label, 'Challenge')
+        assert.equal(named['Zone reactions'].role, 'Strategy & zones')
+        assert.equal(named['Change of character'].role, 'Market direction')
+      } else {
+        assert.equal(named['Scheduled events'].usage.label, 'Timing only')
+        assert.equal(named['Official releases'], undefined)
+        assert.equal(named['Zone reactions'].role, trade ? 'Price action' : 'Zone confirmation')
+        assert.equal(named['Four factors'].usage.label, trade ? 'Alignment' : 'Direction')
+        assert.equal(named['Score history'].role, trade ? 'Changes since entry' : 'Strategy evidence')
+        if (trade) {
+          assert.equal(named['Four factors'].usage.detail, 'Favors your long')
+          assert.equal(named['Zone reactions'].usage.detail, 'Conflicts with your direction')
+          assert.equal(named['Initial levels'].role, 'Entry premise & levels')
+        } else assert.equal(named['Trade plan'].role, 'Setup notes & plan')
+      }
+    }
+    assert.deepEqual({ review, snapshot }, before)
+  }
+})
+
+test('individual guides keep entry-only, missing and legacy trade readings distinct', () => {
+  const { review, snapshot, saved } = sample(true)
+  delete saved.groups.zone_reaction
+  delete saved.groups.calendar
+  const guide = () => reviewInputGuide(review, snapshot, 'strategy', null, [], true)
+  const factors = () => guide().sections[0].items[0]
+  assert.equal(factors().usage.label, 'AI review')
+  assert.equal(guide().canCompare, false)
+  snapshot.catalog.readout = { strategy_alignment: 'supported', hold_closes: 0, factor_history: [],
+    price_action: { status: 'awaiting_close', matches: [] } }
+  assert.equal(factors().usage.label, 'Entry only')
+  assert.equal(factors().usage.detail, 'No new H4 close since entry')
+  assert.equal(guide().sections.find(s => s.role === 'Price action').empty, 'Awaiting an in-trade close')
+  assert.match(guide().sections.at(-1).empty, /No event schedule/)
+  snapshot.catalog.readout.hold_closes = 2
+  snapshot.catalog.readout.strategy_alignment = 'insufficient_evidence'
+  snapshot.covers_latest_close = false
+  assert.equal(factors().usage.label, 'Unavailable')
+  assert.match(factors().usage.text, /cannot replace it/)
+  snapshot.catalog.readout.strategy_alignment = 'supported'
+  assert.equal(factors().usage.detail, 'Insufficient evidence')
+  delete snapshot.evidence_classification
+  delete snapshot.catalog.readout
+  snapshot.version = 'trade_coach_evidence_v1'
+  const legacy = guide().sections.flatMap(s => s.items)
+  assert.match(legacy.find(r => r.topic === 'Trade alignment').description, /earlier review/)
+  assert.ok(legacy.every(row => !row.description.includes('sets alignment')))
 })
 
 test('only a verified weighted Overall shows the allocation and weighted periods', () => {

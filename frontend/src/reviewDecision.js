@@ -18,15 +18,17 @@ export function strategyMethod(review, snapshot) {
   const labels = coachReadoutLabels(snapshot)
   if (!labels) {
     if (snapshot.catalog?.readout || (snapshot.version && snapshot.version !== 'trade_coach_evidence_v1')) {
-      return { source: 'Trade alignment', label: 'Unavailable', rule: 'The saved alignment could not be verified.' }
+      return { kind: 'unavailable', source: 'Trade alignment', label: 'Unavailable', rule: 'The saved alignment could not be verified.' }
     }
-    return { source: 'Earlier AI assessment', label: coachLabels[assessment] ?? 'Unavailable',
+    return { kind: 'legacy', source: 'Earlier AI assessment', label: coachLabels[assessment] ?? 'Unavailable',
       rule: 'The AI interpreted the trade evidence in this earlier review. It has no separate Python alignment reading.' }
   }
   const pending = labels.atEntry
   const short = snapshot.trade.direction === 'short'
-  const missing = snapshot.covers_latest_close === false || assessment === 'insufficient_evidence'
+  const missing = snapshot.covers_latest_close === false || assessment === 'insufficient_evidence' ||
+    snapshot.catalog.readout.strategy_alignment === 'insufficient_evidence'
   return {
+    kind: pending ? 'pending' : missing ? 'missing' : 'alignment',
     source: 'Python alignment',
     label: labels.headline,
     rule: pending ? 'No H4 candle had closed since entry at this cutoff. The entry score is the reference until the first close.'

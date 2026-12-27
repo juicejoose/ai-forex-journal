@@ -5,6 +5,8 @@ import { componentReading, savedWeighting, signedPoints } from '../src/assessmen
 import { overallTree } from '../src/overallTree.js'
 import { decisionModel, strategyMethod } from '../src/reviewDecision.js'
 import { reviewInputGuide } from '../src/reviewInputGuide.js'
+import { evidenceSections } from '../src/reviewEvidenceSections.js'
+import { inputRows } from '../src/reviewInputData.js'
 import { timelineView } from '../src/timelineRoles.js'
 
 const close = '2026-10-20T21:00:00Z'
@@ -222,7 +224,7 @@ function decision({ review, snapshot }) {
   return decisionModel(review, snapshot, overallEvidence(review, snapshot))
 }
 
-function inputGuideFor({ review, snapshot }, tab) {
+function inputGuideFor({ review, snapshot }, tab, compareOverall = false) {
   const source = snapshot.trade ? snapshot : review.score_context
   const signal = { category: 'primary_signal', scope: 'all', use: 'signal' }
   const context = { category: 'market_condition', scope: 'market', use: 'context' }
@@ -234,18 +236,52 @@ function inputGuideFor({ review, snapshot }, tab) {
     volatility: context, range: context, forming: { ...context, scope: 'overall', category: 'provisional' },
     calendar: { scope: 'schedule', use: 'timing', category: 'timing_risk' },
   } }
-  const guide = reviewInputGuide(review, snapshot, tab, overallEvidence(review, snapshot))
+  const guide = reviewInputGuide(review, snapshot, tab, overallEvidence(review, snapshot), [], compareOverall)
   const rows = Object.fromEntries(guide.sections.flatMap(s => s.items.map(row => [row.topic, row])))
   return { ...guide, rows }
 }
+
+test('weighted evidence separates selected zone reactions, overlapping averages and triggered rules', () => {
+  for (const trade of [true, false]) {
+    const saved = comparison(trade)
+    const { review, snapshot, weighting } = saved
+    const guide = inputGuideFor(saved, 'overall')
+    const { groups } = (trade ? snapshot : review.score_context).evidence_classification
+    groups.strategy.fact_ids = ['F1', 'average']
+    groups.zone_reaction.fact_ids = ['strong', 'weak']
+    groups.calendar.fact_ids = ['event']
+    groups.swing_detail = { ...groups.swing_detail, context_ids: ['structure_detail'] }
+    groups.challenge = { category: 'limitations', scope: 'market', use: 'context', context_ids: ['counterargument'] }
+    const zones = weighting.components.find(c => c.key === 'zones')
+    Object.assign(zones, { fact_ids: ['strong'], points: 15, event: 'retest_held' })
+    weighting.coverage += 15
+    weighting.score += 15
+    const data = { weighting, overall_basis: { context_roles: { structure_detail: 'context' } },
+      facts: [...snapshot.catalog.facts, { id: 'average', evidence: { score_window: 'full' }, text: 'Average' },
+        ...['strong', 'weak', 'event'].map(id => ({ id, text: id }))] }
+    const rows = inputRows(data, review.result, 'overall')
+    const overall = overallEvidence(review, snapshot)
+    const sections = evidenceSections(rows, review, snapshot, 'overall', overall)
+    assert.deepEqual(sections.map(s => s.role), guide.sections.map(s => s.role))
+    const ids = sections.map(s => s.items.map(r => r.id))
+    assert.deepEqual(ids, [['F1', 'strong', 'structure_detail'], ['critical_zone'], ['counterargument', 'average', 'weak'], ['event']])
+    assert.ok(sections[1].items[0].here)
+    for (const tab of ['strategy', 'market']) {
+      const list = evidenceSections(inputRows(data, review.result, tab), review, snapshot, tab, overall)
+      assert.equal(list.flatMap(s => s.items).find(r => r.id === 'critical_zone').section, 'Additional evidence')
+    }
+    assert.ok(!evidenceSections(rows, review, snapshot, 'overall', null).some(s => s.role === 'Scoring inputs'))
+  }
+})
 
 test('trade and setup guides show Overall effects separately from each tab’s interpretation roles', () => {
   for (const trade of [false, true]) {
     const saved = comparison(trade)
     for (const tab of ['overall', 'strategy', 'market']) {
-      const { rows, showImpact, hasOverrides } = inputGuideFor(saved, tab)
+      const { rows, showImpact, hasOverrides } = inputGuideFor(saved, tab, true)
       assert.ok(showImpact && hasOverrides)
-      assert.deepEqual(rows['Four factors'].impact, ['score', 'override'])
+      assert.deepEqual(rows['Four factors'].impact, tab === 'overall' ? ['score'] : ['score', 'override'])
+      assert.deepEqual(rows['Recent H4 scores']?.impact, tab === 'overall' ? ['override'] : undefined)
       assert.deepEqual(rows['Weighted periods']?.impact, tab === 'overall' ? ['score'] : undefined)
       assert.deepEqual(rows['Critical zones'].impact, ['override'])
       assert.match(rows['Critical zones'].description, /below critical support/)
@@ -276,9 +312,17 @@ test('an override check can be present without a trigger, and a short checks cri
   Object.assign(saved.weighting.overrides, { final_verdict: 'strongly_supported', severity: 'none',
     triggers: [], critical_zones: [{ id: 'Z1', status: 'intact' }] })
   const { rows } = inputGuideFor(saved, 'overall')
-  assert.deepEqual(rows['Four factors'].impact, ['score', 'override'])
+  assert.deepEqual(rows['Four factors'].impact, ['score'])
+  assert.deepEqual(rows['Recent H4 scores'].impact, ['override'])
   assert.deepEqual(rows['Critical zones'].impact, ['override'])
   assert.match(rows['Critical zones'].description, /above critical resistance/)
+  assert.match(rows['Critical zones'].tips.override.text, /above critical resistance.*below the lower edge/)
+  assert.match(rows['Critical zones'].tips.override.detail, /No matching trigger/)
+  assert.match(rows['Recent H4 scores'].tips.override.text, /≥ \+2.*\n.*positive.*≥ \+3/)
+  assert.match(rows['Change of character'].tips.override.text, /Bullish.*positive latest net/)
+  assert.match(rows['Four factors'].tips.score.text, /negative nets add points/)
+  saved.weighting.overrides.critical_zones[0].status = 'pending'
+  assert.match(inputGuideFor(saved, 'overall').rows['Critical zones'].tips.override.detail, /Awaiting/)
   saved.weighting.overrides.critical_zones = []
   assert.equal(inputGuideFor(saved, 'overall').rows['Critical zones'], undefined)
 })
@@ -298,12 +342,130 @@ test('impact distinguishes zero and incomplete readings and respects earlier and
     assert.deepEqual(rows['Change of character'].impact, ['ai'])
     assert.deepEqual(rows['Daily & weekly'].impact, ['partial'])
     assert.deepEqual(rows['Zone reactions'].impact, ['score'])
+    assert.match(rows['Daily & weekly'].tips.partial.detail, /Daily direction 0 \/ 7.*Weekly direction unavailable/)
+    assert.match(rows['Zone reactions'].tips.score.detail, /0 \/ 15/)
+    assert.match(rows['Change of character'].tips.ai.text, /no saved override/)
     weighting.side = 'short'
     for (const tab of ['overall', 'strategy', 'market']) {
       const guide = inputGuideFor(saved, tab)
       assert.equal(guide.showImpact, false)
       assert.ok(Object.values(guide.rows).every(row => row.impact === undefined))
     }
+  }
+})
+
+test('impact tips use the saved rule, side and specific input on each assessment tab', () => {
+  for (const trade of [false, true]) {
+    const saved = comparison(trade)
+    for (const tab of ['overall', 'strategy', 'market']) {
+      const { rows } = inputGuideFor(saved, tab, true)
+      for (const row of Object.values(rows)) {
+        for (const effect of row.impact) assert.ok(row.tips[effect].text, row.topic + ' ' + effect)
+      }
+      const factors = rows['Four factors'].tips
+      assert.match(factors.score.text, /average H4 net ÷ 5/)
+      assert.equal(factors.score.detail, 'Latest H4 +55 / 55')
+      const recent = tab === 'overall' ? rows['Recent H4 scores'].tips.override : factors.override
+      assert.match(recent.text, /≤ −2.*\n.*negative.*≤ −3/)
+      assert.match(recent.detail, tab === 'overall' ? /Awaiting two/ : /No matching trigger/)
+      assert.match(rows['Critical zones'].tips.override.text, /below critical support.*above the upper edge/)
+      assert.match(rows['Critical zones'].tips.override.detail, /Matched.*Critical zone broken/)
+      assert.match(rows['Zone reactions'].tips.missing.detail, /Latest zone reaction unavailable/)
+      assert.match(rows['Zone reactions'].tips.missing.text, /retest ±15.*rejection ±12.*breakout ±10/)
+      assert.match(rows['Score history'].tips.ai.text, trade ? /since entry/ : /custom range/)
+      if (tab === 'strategy') continue
+      assert.match(rows['Change of character'].tips.override.text, /Bearish.*last two H4 closes.*negative latest net/)
+      assert.match(rows['H4 structure'].tips.score.text, /higher give \+15.*lower give −15/)
+      assert.match(rows['Swing context'].tips.score.text, /2.5.*±5/)
+      assert.match(rows.Volatility.tips.ai.text, /ATR14/)
+    }
+  }
+})
+
+test('only relevant rule matches appear in each input tip, even with simultaneous triggers', () => {
+  const saved = comparison(false)
+  saved.weighting.overrides.triggers.push('opposing_choch', 'two_closes')
+  const { rows } = inputGuideFor(saved, 'overall')
+  assert.equal(rows['Four factors'].tips.override, undefined)
+  assert.equal(rows['Recent H4 scores'].tips.override.detail, 'Matched · Two opposing closes')
+  assert.doesNotMatch(rows['Recent H4 scores'].tips.override.text, /change of character/)
+  const market = inputGuideFor(saved, 'market', true)
+  assert.match(market.rows['Four factors'].tips.override.detail, /Two opposing closes.*Opposing change of character/)
+  assert.equal(rows['Change of character'].tips.override.detail, 'Matched · Opposing change of character')
+  assert.equal(rows['Critical zones'].tips.override.detail, 'Matched · Critical zone broken')
+})
+
+test('only weighted Overall separates scoring, override checks, interpretation and timing in both readers', () => {
+  for (const trade of [false, true]) {
+    const saved = comparison(trade)
+    const { sections, grouped } = inputGuideFor(saved, 'overall')
+    assert.equal(grouped, true)
+    assert.deepEqual(sections.map(s => s.role), ['Scoring inputs', 'Conditional overrides', 'Interpretive context', 'Event timing'])
+    const [score, rules, context, timing] = sections.map(s => s.items)
+    assert.deepEqual(score.map(row => row.topic), ['Four factors', 'Weighted periods', 'H4 structure', 'Swing context', 'Zone reactions', 'Daily & weekly'])
+    assert.deepEqual(rules.map(row => row.topic), ['Recent H4 scores', 'Change of character', 'Critical zones'])
+    assert.ok(score.every(row => row.impact.length === 1 && ['score', 'partial', 'missing'].includes(row.impact[0])))
+    assert.ok(rules.every(row => row.impact.length === 1 && row.impact[0] === 'override'))
+    assert.equal(score[0].factors.length, 4)
+    assert.ok(rules.every(row => !row.factors))
+    assert.match(rules[0].description, trade ? /after entry/ : /custom range/)
+    assert.ok(context.some(row => row.topic === 'Score history'))
+    assert.ok(context.some(row => row.topic === 'Forming H4 candle'))
+    assert.ok(context.every(row => row.impact[0] === 'ai'))
+    assert.deepEqual(timing.map(row => row.topic), ['Scheduled events'])
+    const pages = [{ type: 'overall', items: [{ id: 'scoring' }, { id: 'structure' }] }]
+    const { review, snapshot } = saved
+    const linked = reviewInputGuide(review, snapshot, 'overall', overallEvidence(review, snapshot), pages)
+    assert.ok(linked.sections[1].items.every(row => row.page.id === 'scoring'))
+    assert.equal(linked.sections[0].items.find(row => row.topic === 'Swing context').page.id, 'structure')
+    for (const tab of ['strategy', 'market']) {
+      const guide = inputGuideFor(saved, tab)
+      assert.equal(guide.grouped, false)
+      assert.equal(guide.canCompare, true)
+      assert.equal(guide.showImpact, false)
+      assert.ok(!guide.rows['Critical zones'] && !guide.rows['Forming H4 candle'])
+      assert.ok(Object.values(guide.rows).every(row => row.usage.label && row.usage.text && !row.impact))
+      assert.equal(guide.rows['Four factors'].factors.length, 4)
+      const compared = inputGuideFor(saved, tab, true)
+      assert.deepEqual(compared.sections.map(s => s.role), guide.sections.map(s => s.role))
+      assert.deepEqual(compared.rows['Critical zones'].impact, ['override'])
+      if (tab === 'market') {
+        assert.match(guide.rows['Swing context'].description, /persistence/)
+        assert.doesNotMatch(guide.rows['Swing context'].description, /points/)
+        assert.equal(guide.rows['Change of character'].usage.label, 'Trend challenge')
+        assert.doesNotMatch(guide.rows['Change of character'].description, /opposing latest/)
+      }
+    }
+  }
+})
+
+test('Overall shows zero, missing and unavailable groups without inventing AI signals or calendar data', () => {
+  for (const trade of [false, true]) {
+    const saved = example(trade)
+    const { review, snapshot, weighting } = saved
+    const source = trade ? snapshot : review.score_context
+    source.evidence_classification = { version: 1, groups: {
+      strategy: { category: 'primary_signal', scope: 'all', use: 'signal' },
+      news: { category: 'risk_context', scope: 'market', use: 'context' },
+    } }
+    Object.assign(weighting.components.find(part => part.key === 'zones'), { points: 0, event: 'no_match' })
+    weighting.coverage += 15
+    const before = structuredClone(saved)
+    const groups = [{ type: 'overall', items: [{ id: 'scoring' }, { id: 'structure' }, { id: 'releases' }] }]
+    const guide = reviewInputGuide(review, snapshot, 'overall', overallEvidence(review, snapshot), groups)
+    const [score, checks, context, timing] = guide.sections
+    const zone = score.items.find(row => row.topic === 'Zone reactions')
+    assert.equal(zone.page.id, 'scoring')
+    assert.equal(zone.category, undefined)
+    assert.match(zone.tips.score.detail, /No rule match 0 \/ 15/)
+    assert.equal(score.items.find(row => row.topic === 'Swing context').page.id, 'structure')
+    assert.deepEqual(score.items.find(row => row.topic === 'Daily & weekly').impact, ['missing'])
+    assert.equal(checks.items.length, 0)
+    assert.match(checks.empty, /no saved override checks/)
+    assert.deepEqual(context.items.map(row => row.topic), ['Official releases'])
+    assert.equal(timing.items.length, 0)
+    assert.match(timing.empty, /No event schedule was saved/)
+    assert.deepEqual(saved, before)
   }
 })
 
@@ -342,6 +504,14 @@ test('review groups add signed hundredths across saved windows and skip redistri
     const { groups } = decision(saved)
     assert.deepEqual(groups.map(group => group.points), [22, -20, null, null])
     assert.equal(groups[0].partial, false)
+    const { rows } = inputGuideFor(saved, 'overall')
+    const windows = rows['Weighted periods'].tips.score
+    assert.match(windows.text, trade ? /after entry/ : /custom range/)
+    assert.equal(windows.detail, trade
+      ? 'Latest H4 +12 / 30 · Earlier in trade +10 / 25'
+      : 'Latest H4 +14.67 / 36.67 · Before custom range +7.33 / 18.33')
+    assert.equal(rows['H4 structure'].tips.score.detail, 'Swing direction -15 / 15')
+    assert.equal(rows['Swing context'].tips.score.detail, 'Persistence -5 / 5')
   }
 })
 
@@ -372,6 +542,9 @@ test('an active trigger cannot lower a mixed baseline and tied zones explain the
   assert.equal(componentReading(model.groups[2].parts[0]), 'Equally strong opposing matches')
   assert.match(model.ruleText, /baseline stands/)
   assert.equal(model.opinion.title, 'No downgrade available')
+  const { rows } = inputGuideFor(saved, 'overall')
+  assert.match(rows['Critical zones'].tips.override.detail, /Matched.*ineligible/)
+  assert.match(rows['Zone reactions'].tips.score.detail, /Equally strong opposing matches 0 \/ 15/)
 })
 
 test('no decision is reconstructed from invalid, future or pre-verdict evidence', () => {
