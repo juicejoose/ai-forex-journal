@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { overallEvidence, strategyCitations } from '../src/assessmentInputs.js'
 import { componentReading, savedWeighting, signedPoints } from '../src/assessmentWeighting.js'
+import { overallTree } from '../src/overallTree.js'
 import { decisionModel, strategyMethod } from '../src/reviewDecision.js'
 
 const close = '2026-10-20T21:00:00Z'
@@ -241,4 +242,107 @@ test('the reader rejects changed official verdicts, missing rules and post-cutof
   delete weighting.overrides
   review.result.overall_assessment.verdict = weighting.verdict
   assert.equal(overallEvidence(review, snapshot), null)
+})
+
+function treeFrom({ review, snapshot }, forming) {
+  return overallTree({ review, snapshot, overall: overallEvidence(review, snapshot), forming })
+}
+
+test('baseline, official verdict and second opinion share one scoring destination in both readers', () => {
+  for (const trade of [true, false]) {
+    const tree = treeFrom(comparison(trade))
+    const nodes = [...tree.calculation, ...tree.interpretation]
+    assert.deepEqual(nodes.filter(n => n.target === 'scoring').map(n => n.id), ['baseline', 'official', 'advisory'])
+    const earlier = treeFrom(example(trade))
+    assert.deepEqual(earlier.calculation.filter(n => n.target === 'scoring').map(n => n.id), ['baseline'])
+  }
+})
+
+test('the overall tree links the explanation and its citations to the same overview in both readers', () => {
+  for (const trade of [true, false]) {
+    for (const saved of [comparison(trade), example(trade)]) {
+      const nodes = treeFrom(saved).interpretation
+      assert.deepEqual(nodes.filter(node => node.target === 'overview').map(node => [node.id, node.subsection]), [
+        ['explanation', undefined], ['citations', 'evidence'], ['context', 'evidence'],
+      ])
+    }
+  }
+})
+
+test('the combined page can show saved checks with no score and no eligible H4 close', () => {
+  const { review, snapshot, weighting } = comparison(true)
+  const verdict = 'insufficient_evidence'
+  snapshot.catalog.readout = { hold_closes: 0 }
+  Object.assign(weighting, { components: [], score: null, coverage: 0, verdict, limitation: 'no_new_close' })
+  Object.assign(weighting.overrides, { recent: [], critical_zones: [], triggers: [], one_step: null,
+    severity: 'none', final_verdict: verdict })
+  review.result.overall_assessment.verdict = verdict
+  const saved = overallEvidence(review, snapshot)
+  assert.equal(saved.weighting.score, null)
+  assert.equal(saved.adjusted, false)
+  assert.deepEqual(saved.weighting.overrides.recent, [])
+  assert.equal(saved.advisory, null)
+  assert.equal(treeFrom({ review, snapshot }).calculation[0].target, 'scoring')
+})
+
+test('merged walkthrough explains the right candle windows and plots the saved baseline before any override', () => {
+  for (const trade of [true, false]) {
+    const tree = treeFrom(comparison(trade))
+    assert.match(tree.guide.calculation, trade ? /during the trade/ : /saved range/)
+    assert.match(tree.guide.interpretation, /Python sets the official verdict/)
+    assert.deepEqual(tree.calculation.filter(n => Number.isFinite(n.baselineScore)).map(n => n.baselineScore), [70])
+    assert.equal(tree.calculation.find(n => n.id === 'official').summary, 'Mixed evidence')
+    const earlier = treeFrom(example(trade)).calculation.find(n => n.id === 'baseline')
+    assert.ok(earlier.rows.some(([, text]) => text.includes('without a saved override check')))
+  }
+})
+
+test('each overall tree separates points, the Python adjustment, AI citations and the hypothetical label', () => {
+  for (const trade of [true, false]) {
+    const saved = comparison(trade)
+    const before = structuredClone(saved)
+    const tree = treeFrom(saved)
+    assert.equal(tree.summary, 'Mixed evidence · +70/100')
+    assert.deepEqual(tree.calculation.map(n => n.value), ['+55 / 55', '+15 / 20', '— / 15', '— / 10', '+70 / 100', '1 active'])
+    assert.match(tree.calculation.find(n => n.id === 'baseline').summary, /Strongly supported · 75% coverage/)
+    const official = tree.calculation.find(n => n.id === 'official')
+    assert.equal(official.summary, 'Mixed evidence')
+    assert.ok(official.rows.some(([label]) => label === 'Critical zone broken · Active'))
+    assert.equal(tree.interpretation.find(n => n.id === 'advisory').summary, 'Would lower to Supported')
+    assert.equal(tree.interpretation.find(n => n.id === 'citations').rows[0][1], 'Latest H4')
+    assert.deepEqual(saved, before)
+  }
+})
+
+test('the overall tree keeps short-side signs and separates an unfinished close from all scoring', () => {
+  const saved = example(true)
+  saved.snapshot.trade.direction = saved.weighting.side = 'short'
+  saved.weighting.components[0].net_score = -5
+  saved.weighting.components.find(p => p.key === 'structure').direction = 'falling'
+  const tree = treeFrom(saved, { headline: 'Possible break', hasAlert: true, bar: { last: 1.10123, as_of: close } })
+  assert.deepEqual(tree.calculation, treeFrom(saved).calculation)
+  assert.match(tree.calculation[0].rows[0][1], /net -5.00.*\+55 of 55/)
+  assert.match(tree.calculation[0].rows[0][1], /-5 ÷ 5 × 55 × −1 ≈ \+55 pts/)
+  assert.equal(tree.interpretation.find(n => n.id === 'forming').value, 'Provisional')
+  assert.ok(!tree.interpretation.some(n => n.id === 'advisory'))
+})
+
+test('the tree never fills in weights for pending, unverifiable or historical qualitative reviews', () => {
+  const saved = example(true)
+  const { weighting, review, snapshot } = saved
+  weighting.components[0].end = '2027-02-01T00:00:00Z'
+  assert.equal(treeFrom(saved).summary, 'Decision unavailable')
+  assert.equal(treeFrom(saved).interpretation[0].id, 'unverified')
+  Object.assign(weighting, { components: [], score: null, coverage: 0, verdict: 'insufficient_evidence', limitation: 'no_new_close' })
+  snapshot.catalog.readout = { hold_closes: 0 }
+  review.result.overall_assessment.verdict = weighting.verdict
+  assert.equal(treeFrom(saved).summary, 'Awaiting H4 close')
+  delete snapshot.weighting
+  review.prompt_version = 'trade_coach_v15_classification'
+  const tree = treeFrom(saved)
+  assert.deepEqual(tree.calculation.map(n => n.id), ['status'])
+  assert.equal(tree.calculation[0].target, 'record')
+  assert.equal(tree.calculation[0].baselineScore, undefined)
+  assert.match(tree.guide.calculation, /earlier method/)
+  assert.doesNotMatch(JSON.stringify(tree), /\/100|Weighted baseline|Second opinion/)
 })

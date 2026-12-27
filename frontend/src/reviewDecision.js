@@ -51,6 +51,13 @@ const bands = {
   strongly_contradicted: 'Strong opposition starts at −60.',
 }
 
+export const groupGuide = {
+  strategy: 'Each period uses its average net score. A short reverses the sign. Empty periods share their weight among the remaining periods.',
+  structure: 'Swing direction contributes up to 15 points. A swing sequence confirmed in the last six H4 closes can add up to 5 more for persistence.',
+  zones: 'Only the strongest reaction at the latest close counts. A held retest earns 15, a rejection 12 and a breakout 10. Equal opposing reactions cancel.',
+  higher: 'Daily direction contributes up to 7 points and weekly direction up to 3. A mixed direction earns zero.',
+}
+
 const allocations = [
   ['strategy', 'Four factors', 55, ['latest', 'earlier_custom', 'before_custom', 'earlier_trade']],
   ['structure', 'H4 structure', 20, ['structure', 'persistence']],

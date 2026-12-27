@@ -1,7 +1,15 @@
-// Each assessment owns its guide, timeline and record. Evidence links can still
-// name a section in another tab. Overall keeps the original shortcut IDs.
+// Resolve saved locations and shortcuts from before the review pages were combined.
+function currentSection(id) {
+  if (id === 'verdict') return 'overview'
+  if (id === 'weighting' || id === 'overrides') return 'scoring'
+  if (id === 'facts') return 'strategy-inputs'
+  return id?.replace(/^(strategy-|market-)?decision$/, '$1tree')
+    .replace(/^(strategy-|market-)?guide$/, '$1inputs')
+}
+
 export function reviewSectionId(type, id) {
-  return type !== 'overall' && ['decision', 'guide', 'timeline', 'inputs', 'record'].includes(id)
+  id = currentSection(id)
+  return type !== 'overall' && ['tree', 'timeline', 'inputs', 'record'].includes(id)
     ? type + '-' + id : id
 }
 
@@ -17,7 +25,7 @@ export function reviewDataGroups(type, trade, pages) {
       ['Supporting context', ['forming', 'volatility', 'calendar', 'releases', 'challenge']],
     ],
     strategy: [
-      [details, ['factors', history, 'reactions', 'zones', 'context', 'calendar', 'facts']],
+      [details, ['factors', history, 'reactions', 'zones', 'context', 'calendar']],
     ],
     market: [
       ['Market data', ['structure', 'higher', 'volatility', 'releases']],
@@ -41,6 +49,7 @@ export function reviewTarget(groups, type, id) {
 
 // Resolve a shortcut across the whole review before narrowing the section menu.
 export function reviewNavigation(sections, selected, remembered = {}) {
+  selected = currentSection(selected)
   const available = sections
     .map(group => ({ ...group, items: group.items.filter(Boolean) }))
     .filter(group => group.items.length > 0)
@@ -49,7 +58,8 @@ export function reviewNavigation(sections, selected, remembered = {}) {
   const groups = available.filter(group => group.type === owner.type)
   const tabs = [...new Set(available.map(group => group.type))].map(type => {
     const items = available.filter(group => group.type === type).flatMap(group => group.items)
-    const last = remembered[type]
+    const previous = remembered[type]
+    const last = previous && { ...previous, id: currentSection(previous.id) }
     const target = items.some(item => item.id === last?.id) ? last : { id: items[0].id }
     return { type, target }
   })

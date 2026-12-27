@@ -1,10 +1,12 @@
-.verdict-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .72rem; }
-.coach-dialog .review-content .verdict-heading .review-title { margin: 0; }
+.verdict-evidence { margin-top: 1rem; border-top: 1px solid var(--border); padding-top: .9rem; }
+.coach-dialog .review-overview .verdict-evidence > h4 { margin: 0; font-size: .9rem; font-weight: 600; scroll-margin-top: 1rem; }
+.verdict-evidence > h4:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.coach-dialog .verdict-evidence > p { margin: .2rem 0 0; color: var(--text); font-size: .75rem; }
 .verdict-sides {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: .75rem;
 }
-.verdict-sides:not(:empty), .verdict-group[data-role=context] { margin-top: .9rem; }
+.verdict-sides:not(:empty), .verdict-group[data-role=context] { margin-top: .7rem; }
 .verdict-group {
   --cue: var(--text-h);
   min-width: 0; border: 1px solid var(--border); border-radius: 9px;
@@ -36,13 +38,6 @@
 .coach-dialog .verdict-sides .citation-row:has(.evidence-class) {
   grid-template-columns: minmax(0, 1fr) auto auto;
 }
-.verdict-evidence details {
-  margin-top: .7rem; border-top: 1px solid var(--border); padding-top: .55rem;
-  color: var(--text); font-size: .75rem;
-}
-.verdict-evidence details summary { cursor: pointer; font-weight: 550; color: var(--accent); }
-.verdict-evidence details summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.verdict-evidence details li + li { margin-top: .3rem; }
 @container overview (max-width: 32rem) {
   .coach-dialog .verdict-group[data-role=context] .citation-row {
     grid-template-columns: 1fr auto; gap: .16rem .5rem;

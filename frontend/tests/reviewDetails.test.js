@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { citedItems, displayFact, filterEvidence, guideLegend, guideRows, holdDistribution, reviewRecord, reviewStamp } from '../src/reviewDetails.js'
+import { citedItems, displayFact, guideLegend, guideRows, holdDistribution, reviewRecord, reviewStamp } from '../src/reviewDetails.js'
 import { assessmentInputs } from '../src/assessmentInputs.js'
 
 const source = [
@@ -15,15 +15,6 @@ test('the displayed citation sequence comes from the selected review and preserv
   assert.deepEqual(citedItems(undefined, undefined), [])
   const earlier = { id: 'F1', text: 'Earlier version' }
   assert.deepEqual(citedItems(['F1'], [earlier]), [earlier])
-})
-
-test('fact search accepts IDs, text, roles, and both recorded and displayed dates', () => {
-  for (const query of ['f2', '  conFlicts    MOMENTUM ', '2026-10-23T09', 'Oct 23', 'decreased']) {
-    assert.deepEqual(filterEvidence(source, query), [source[1]])
-  }
-  assert.deepEqual(filterEvidence(source, 'F1 decreased'), [])
-  assert.deepEqual(filterEvidence(source, ' '), source)
-  assert.equal(source[1].text, 'Momentum decreased at 2026-10-23T09:00:00+00:00.')
 })
 
 test('saved times use New York daylight and standard time and missing times stay unavailable', () => {

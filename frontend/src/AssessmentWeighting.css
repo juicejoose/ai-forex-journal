@@ -2,13 +2,10 @@
   margin-top: .45rem; border-color: transparent; color: var(--accent); background: none; padding-inline: 0;
 }
 .weighting { font-size: .8rem; font-variant-numeric: tabular-nums; }
-.weight-head, .weight-total, .weight-family h5 {
+.weight-total, .weight-family h5 {
   display: flex; align-items: baseline; gap: .55rem; justify-content: space-between;
 }
-.weight-head { flex-wrap: wrap; }
-.weight-head strong { font-size: 1.04rem; }
-.weight-head span, .weighting p, .weight-key { color: var(--text); }
-.weight-head b { color: var(--text-h); }
+.weighting p, .weight-key { color: var(--text); }
 .weight-family { border-radius: 8px; border: 1px solid var(--border); margin-bottom: .5rem; overflow: hidden; }
 .weight-family h5 {
   padding: .43rem .7rem; background: color-mix(in srgb, var(--market) 6%, var(--bg));

@@ -40,12 +40,13 @@ export function AssessmentGuide({ review, snapshot, assessment }) {
   const classified = Boolean(rows[0]?.category)
   const Legend = classified ? 'details' : 'section'
   return <div className="coach-guide">
+    <h5>What the AI considers</h5>
     <p className="rd-help">{title} · {classified
       ? 'These inputs were available at the cutoff. The explanation may cite only some of them.'
       : 'This earlier review has no saved input classification. These descriptions explain its method.'}</p>
     {overall && weighting?.overrides && <p className="rd-help">
       Python checks recent H4 scores, changes of character and critical zones after weighting. Only Python can lower the official verdict.
-      The AI gives a separate opinion about the same baseline in Conditional overrides.
+      Open Scoring breakdown to see the rule checks and the AI’s separate opinion.
     </p>}
     <Legend className="rd-legend">
       {classified ? <summary>Evidence classification &amp; legend</summary> : <h5>Legend</h5>}
@@ -93,7 +94,7 @@ export function AssessmentGuide({ review, snapshot, assessment }) {
     {overall && <p className="rd-help">{weighting?.version === 1
       ? 'Python weights separate H4 periods once, then adds swing direction and persistence, zone reactions and higher timeframe direction. The AI explains the saved total.'
       : classified
-      ? 'Classes describe the inputs available for this review. They carry no numerical weights. See What shaped this verdict for the evidence cited.'
+      ? 'Classes describe the inputs available for this review. They carry no numerical weights. Overview shows the evidence the AI cited.'
       : 'The overall verdict uses the saved analysis without adding strategy points.'}</p>}
   </div>
 }

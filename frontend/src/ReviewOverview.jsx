@@ -1,9 +1,9 @@
 import { scoreDirection, signedScore } from './tradeScores.js'
 import { netScoreDisplay } from './reviewScores.js'
-import { overallLabels } from './assessmentInputs.js'
 import { signedPoints } from './assessmentWeighting.js'
 import { decisionModel } from './reviewDecision.js'
 import { ContributionGroups } from './ReviewDecision.jsx'
+import VerdictEvidence from './VerdictEvidence.jsx'
 import './ReviewOverview.css'
 
 const icons = {
@@ -14,6 +14,7 @@ const icons = {
   waiting: 'M12 5v7l5 3',
   neutral: 'M5 12h14',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
+  down: 'M12 4v16m-6-6 6 6 6-6',
   strategy: 'M3 18l6-7 4 4 8-10m-6 0h6v6',
   perspective: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM16 8l-2.5 5.5L8 16l2.5-5.5Z',
 }
@@ -33,21 +34,19 @@ function Verdict({ overall, forming, snapshot, onOpen, completed }) {
       <h4><span className="review-medallion"><Icon name={waiting ? 'waiting' : overall.tone} /></span>
         <span><small>{overall.weighting?.overrides ? 'Official assessment · Python' : overall.weighting ? 'Weighted assessment' : 'Overall AI assessment'}</small>{overall.label}</span>
       </h4>
-      <button type="button" onClick={() => onOpen('verdict')}>Why this verdict <Icon name="arrow" /></button>
     </div>
     <p>{overall.explanation}</p>
-    {(completed || overall.weighting) && <div className="review-weight-links">
-      {completed && <button className="review-weight-link" type="button" onClick={() => onOpen('decision')}>
-        How the AI decides <Icon name="arrow" />
+    <div className="review-weight-links">
+      <button className="review-weight-link" type="button" onClick={() => onOpen('overview', 'evidence')}>
+        Cited evidence <Icon name="down" />
+      </button>
+      {completed && <button className="review-weight-link" type="button" onClick={() => onOpen('tree')}>
+        Assessment tree <Icon name="arrow" />
       </button>}
-      {overall.weighting && <button className="review-weight-link" type="button" onClick={() => onOpen('weighting')}>
-        {overall.adjusted ? 'Baseline · ' + overallLabels[overall.weighting.verdict] + ' ' + signedPoints(overall.weighting.score) + '/100'
-          : (overall.weighting.score !== null ? 'Coverage ' + overall.weighting.coverage + '% · ' : '') + 'View weighting'} <Icon name="arrow" />
+      {overall.weighting && <button className="review-weight-link" type="button" onClick={() => onOpen('scoring')}>
+        Scoring breakdown{overall.weighting.score !== null && ' · ' + overall.weighting.coverage + '% coverage'} <Icon name="arrow" />
       </button>}
-      {overall.weighting?.overrides && <button className="review-weight-link" type="button" onClick={() => onOpen('overrides')}>
-        Overrides &amp; AI second opinion <Icon name="arrow" />
-      </button>}
-    </div>}
+    </div>
     {forming?.hasAlert && <button type="button" className="review-provisional" onClick={() => onOpen('forming')}>
       <span>{forming.headline} · Unconfirmed</span><Icon name="arrow" />
     </button>}
@@ -122,6 +121,22 @@ function OverallSummary({ review, snapshot, overall }) {
   </div>
 }
 
+export function MarketCitations({ independent }) {
+  const { perspective } = independent
+  return <div className="review-overview market-citations">
+    <h4 className="review-title">Cited facts</h4>
+    <div className="review-analyses">
+      <ReviewAnalysis independent title="Independent market perspective" badge={<small>Unscored</small>}>
+        <p>{perspective.explanation}</p>
+        <details open>
+          <summary>Facts cited for this perspective ({perspective.cited.length})</summary>
+          <ul>{perspective.cited.map(fact => <li key={fact.id}>{fact.text}</li>)}</ul>
+        </details>
+      </ReviewAnalysis>
+    </div>
+  </div>
+}
+
 function MarketSummary({ independent, onOpen }) {
   if (!independent) return <p>Independent perspective unavailable because some saved evidence is missing.</p>
   const { perspective, check, counterargument } = independent
@@ -155,6 +170,7 @@ export default function ReviewOverview({ assessment, review, snapshot, overall, 
     <Verdict overall={overall} forming={forming} snapshot={snapshot}
       completed={review.status === 'completed'} onOpen={onOpen} />
     <OverallSummary review={review} snapshot={snapshot} overall={overall} />
+    {overall && <VerdictEvidence overall={overall} snapshot={snapshot} onOpen={onOpen} />}
   </div>
   if (assessment === 'market') return <div className="review-overview">
     <MarketSummary independent={independent} onOpen={onOpen} />

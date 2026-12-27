@@ -12,6 +12,17 @@ export const overrideNames = {
   three_closes: 'Sustained opposition', critical_zone: 'Critical zone broken',
 }
 
+export function overrideChecks({ side, overrides: { recent, critical_zones: zones } }) {
+  const long = side === 'long'
+  return [
+    ['opposing_choch', 'An opposing CHoCH in the last two closes and an opposing latest net.', recent.length < 1],
+    ['two_closes', 'Both latest H4 nets oppose the ' + side + ' by at least 2 points each.', recent.length < 2],
+    ['three_closes', 'All three latest nets oppose the ' + side + ' by 3 points or more on average.', recent.length < 3],
+    ['critical_zone', long ? 'A close below critical support stays active until a close above its upper edge.'
+      : 'A close above critical resistance stays active until a close below its lower edge.', zones.every(z => z.status === 'pending')],
+  ]
+}
+
 const eventNames = { retest_held: 'Held retest', rejection: 'Rejection', breakout: 'Breakout',
   opposed: 'Equally strong opposing matches', no_match: 'No rule match' }
 

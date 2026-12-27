@@ -1,6 +1,6 @@
 import { inputReferences } from './reviewInputReferences.js'
 import { overrideNames } from './assessmentWeighting.js'
-import { displayFact } from './reviewDetails.js'
+import { displayFact, reviewStamp } from './reviewDetails.js'
 
 export function inputPath(review) {
   const id = encodeURIComponent(review.id)
@@ -48,7 +48,8 @@ const contextNames = {
 }
 
 export const inputGroups = {
-  facts: 'Facts', conditions: 'Conditions', premise: 'Premise evidence', contexts: 'Supporting context',
+  facts: 'Facts', conditions: 'Conditions', premise: 'Premise evidence', proximity: 'Entry distance to saved zones',
+  contexts: 'Supporting context',
   reports: 'Official reports', rules: 'Override rules', limitations: 'Limitations',
   related: 'References to the independent response',
 }
@@ -56,14 +57,15 @@ export const inputGroups = {
 export function inputRows(data, result, assessment) {
   const references = inputReferences(result)
   const rows = []
-  function add(group, id, text, detail, role) {
-    const citations = references[group === 'related' ? 'contexts' : group]?.get(id) ?? []
+  function add(group, id, text, detail, role, source = group) {
+    const citations = references[source]?.get(id) ?? []
     const here = citations.some(c => c.assessment === assessment)
     rows.push({ group, id, text, detail, role, citations, here })
   }
   for (const [group, entries] of [['facts', data.facts], ['conditions', data.conditions], ['premise', data.premise_evidence]]) {
     for (const entry of entries ?? []) {
-      add(group, entry.id, displayFact(entry.text), entry, entry.role ?? entry.kind)
+      const proximity = group === 'premise' && entry.kind === 'entry_zone_proximity'
+      add(proximity ? 'proximity' : group, entry.id, displayFact(entry.text), entry, entry.role ?? entry.kind, group)
     }
   }
   const market = data.market_context
@@ -73,7 +75,7 @@ export function inputRows(data, result, assessment) {
     // request includes their permitted roles, never their future wording.
     const generated = id === 'counterargument' || id === 'blind_spots'
     if (generated) {
-      if (references.contexts.has(id)) add('related', id, name, result?.independent_review?.[id])
+      if (references.contexts.has(id)) add('related', id, name, result?.independent_review?.[id], undefined, 'contexts')
       continue
     }
     const detail = id === 'forming' ? data.forming_candle
@@ -92,13 +94,15 @@ export function inputRows(data, result, assessment) {
 }
 
 export function filterInputs(rows, query, group, scope) {
-  const terms = query.trim().toLowerCase().split(/\s+/)
+  const terms = query.trim().toLowerCase().replaceAll('_', ' ').split(/\s+/)
   return rows.filter(row => {
     if (group !== 'all' && group !== row.group) return false
     if (scope === 'here' && !row.here) return false
     if (scope === 'uncited' && row.citations.length) return false
-    const text = [row.id, row.text, row.role, inputGroups[row.group], ...row.citations.map(c => c.label)]
+    const { text: original, kind, through } = row.detail ?? {}
+    const text = [row.id, row.text, original, row.role, kind, through, through && reviewStamp(through),
+      inputGroups[row.group], ...row.citations.map(c => c.label)]
       .join(' ').toLowerCase().replaceAll('_', ' ')
-    return terms.every(term => text.includes(term.replaceAll('_', ' ')))
+    return terms.every(term => text.includes(term))
   })
 }

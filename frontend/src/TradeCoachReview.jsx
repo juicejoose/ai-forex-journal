@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { EvidenceDisclosure } from './CoachEvidence.jsx'
-import { CapturedEvidence, EvidenceSides, FactGroup, PriceContext } from './ReviewEvidence.jsx'
+import { EvidenceSides, FactGroup, PriceContext } from './ReviewEvidence.jsx'
 import { citedItems, reviewStamp } from './reviewDetails.js'
 import ReviewZoneEvidence from './ReviewZoneEvidence.jsx'
 import { ReviewAnalysis } from './ReviewOverview.jsx'
@@ -118,8 +118,6 @@ export default function TradeCoachReview({ review, record, labels, alignment, in
       id: 'context', label: 'Market context & limits', title: 'Market context and limitations',
       content: <PriceContext snapshot={snapshot} matches={price?.matches} items={citedItems(result?.context_facts, catalog.facts)} />,
     },
-    { id: 'facts', label: 'All captured facts', title: 'All captured facts and original review inputs',
-      content: <CapturedEvidence snapshot={snapshot} /> },
   ]
   const windows = tradeReviewWindows(snapshot)
   const title = result?.overall_assessment ? 'Trade assessment' : labels ? 'Coach interpretation'

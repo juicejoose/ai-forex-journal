@@ -38,14 +38,6 @@ export function citedItems(ids, entries) {
   return (ids ?? []).map(id => byId.get(id) ?? { id, text: 'Evidence unavailable' })
 }
 
-export function filterEvidence(entries, query) {
-  const terms = query.trim().toLowerCase().split(/\s+/)
-  return entries.filter(item => {
-    const label = [item.id, item.text, displayFact(item.text), item.role, item.kind].join(' ').toLowerCase()
-    return terms.every(term => label.includes(term))
-  })
-}
-
 export function guideRows(rows, index) {
   if (index === null) return rows
   return rows.filter(([, , roles]) => roles[index] && roles[index] !== '—')

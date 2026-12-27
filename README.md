@@ -41,31 +41,42 @@ Choose **Expand** to switch between three tabs. Each has its own overview and ex
 
 **Trade data** and **Setup data** group the saved history, zone comparison and original inputs for the selected review. The latest eligible completed H4 close determines which zone reactions qualify. Open **Zone comparison** for earlier visits and the saved chart. Shared evidence opens within the active assessment. The saved strategy interpretation stays in the Trade or Setup tab.
 
-Each completed assessment has its own **About this review** menu. **How the AI decides** shows the saved readings, the method and examples of cited evidence. The AI selects a setup label from validated evidence. For current trade reviews, Python sets alignment from the latest eligible H4 close. The independent perspective checks the premise against broader market evidence without assigning a score.
+Each completed assessment has its own **About this review** menu. **Assessment tree** explains how that result was reached using its saved readings and cited evidence. The AI selects a setup label from validated evidence. For current trade reviews, Python sets alignment from the latest eligible H4 close. The independent perspective checks the premise against broader market evidence without assigning a score.
 
-**What the AI considers** lists only the inputs available to the selected assessment. Switch tabs to see another assessment’s inputs. **Where the AI looks** highlights its candle windows, including zones with saved history. **Assessment record** shows the shared cutoff, model, prompt and strategy version. Overall also shows numerical weighting and conditional overrides when available. These pages use saved data and make no additional AI requests.
+Choose **About this review → Assessment tree** in any tab of Trades AI Coach or Setup Evaluator. Expand the result to see the saved cutoff and versions. Follow the Python and AI branches to inspect individual calculations, rules and cited evidence. Each branch links to the relevant detail when available. The tree reads the selected review without fetching live prices, generating a new assessment or applying newer rules to an earlier review.
+
+**Assessment inputs** brings the evidence, input guide and original request together for each tab. **Where the AI looks** highlights its candle windows, including zones with saved history. **Assessment record** shows the shared cutoff, model, prompt and strategy version. Overall also shows numerical weighting and conditional overrides when available. These pages use saved data and make no additional AI requests.
 
 The right-hand menu follows the selected tab. On phones, use **Overall**, **Setup** or **Trade**, and **Market** with the **Section** dropdown. Shortcuts open the matching tab and section. Switching tabs remembers your place within the open review. Earlier reviews show the sections available in their saved data.
 
 ### Assessment inputs
 
-Open **About this review → Assessment inputs** in a completed trade or setup review. Each tab uses the same saved request. **Evidence** highlights the IDs explicitly cited in the selected tab. Filter by **Cited here** or search a fact or condition by ID. Expand an item to see its details and references across tabs. Some citations are required by the prompt. An uncited item may still have informed the interpretation. **Scoring & exclusions** explains the separate calculation or interpretation for the active tab.
+Open **About this review → Assessment inputs** in Trades AI Coach or Setup Evaluator. All three assessment tabs share one saved request.
+
+- **Evidence** brings the captured facts, conditions and supporting context into one list. Search by text, ID or date and filter by type or citation. **Cited here** highlights references in the selected assessment. Expand an item for details and citations across tabs. Some citations are required by the prompt. An uncited item may still have informed the interpretation.
+- Expand **Trade notes & zone sources** for the saved rationale, observations and any zone correction notice. For setups, **Setup notes & saved range** shows the observations and the custom range selected for that review.
+- **Input guide** explains what the AI considers in the active tab. Open the legend for definitions and expand **Four factors** for the saved rules when available.
+- **Scoring & exclusions** explains how the selected result was reached and links to the scoring breakdown or assessment tree.
 
 New attempts save the exact application request in the journal database before calling OpenAI. **Instructions** shows the original prompt. **Full request** shows the formatted input or the original request arguments, including the input string, response schema and model settings. This record omits credentials and HTTP headers. It contains private notes and trade information, so treat the database and any copies as private. Deleting the associated trade or setup version also removes its request records.
 
-The archive loads only when this page opens. Viewing it never runs a new assessment or fetches market data. Earlier reviews show **Saved evidence only** when the original request was never recorded.
+The archive loads only when this page opens. Viewing it never runs a new assessment or fetches market data. Earlier reviews without an archive and incomplete reviews with a snapshot show **Saved evidence only**. If the archive cannot be loaded or verified, the saved snapshot stays available and **Retry** checks the archive again.
 
 The 3, 6 and 12 H4 candle outcome reports are hidden in both reviews, on the trade card and below the setup chart. Recorded trade results and post-cutoff chart candles remain available. To restore the reports, set `SHOW_ASSESSMENT_OUTCOMES` in `frontend/src/assessmentOutcome.js` to `true` and rebuild the frontend.
 
-### How the AI decides
+### Reading the assessment tree
 
-In **Setup Evaluator** or **Trades → AI Coach**, expand a completed review and choose **Overall → About this review → How the AI decides**. The page follows the saved evidence from the cutoff to the official verdict. Select a group to inspect its contributions. The scale marks the weighted baseline before any conditional override. When a second opinion is available, it starts from that same baseline and cannot change Python’s verdict.
+In **Setup Evaluator** or **Trades → AI Coach**, expand a completed review and choose **Overall → About this review → Assessment tree**. Follow the three numbered steps from the saved evidence to the Python calculations and AI interpretation. Expand a scoring group to inspect its signed contributions. The scale marks the weighted baseline before any conditional override. When a second opinion is available, it starts from that same baseline and cannot change Python’s verdict.
 
 The page uses the selected assessment’s original direction, candle windows and saved explanation. Older or incomplete assessments show which steps were available. Opening it makes no market data or AI requests.
 
-### Assessment weighting v1
+### Scoring breakdown
 
-Open **Expand → Overall → About this review → Assessment weighting** for the saved breakdown, coverage and candle ranges. Positive points favor the proposed or recorded side. Negative points challenge it. The same market reading reverses sign for a short. The result measures alignment on a scale from −100 to +100. The weights are personal design choices without historical calibration or a probability interpretation.
+In **Trades AI Coach** or **Setup Evaluator**, open **Expand → Overall → Review → Scoring breakdown**. Compare the weighted baseline with the official Python verdict. Expand **AI second opinion** to see the advisory view and its citations. **Assessment weighting** and **Conditional overrides** expand independently. Older reviews show only the checks they saved. If a review has no eligible score, the page explains why and keeps any saved rule checks visible.
+
+#### Assessment weighting v1
+
+The weighting section shows the individual contributions, coverage and candle ranges. Positive points favor the proposed or recorded side. Negative points challenge it. The same market reading reverses sign for a short. The result measures alignment on a scale from −100 to +100. The weights are personal design choices without historical calibration or a probability interpretation.
 
 | Component | Setup Evaluator | Trades AI Coach |
 |---|---|---|
@@ -80,11 +91,13 @@ A persistent sequence earns 5 extra points in the swing direction, an establishe
 
 The total is the sum of the displayed contributions rounded to hundredths. At +25 the baseline is **Supported** and at +60 **Strongly supported**. At −25 it is **Contradicted** and at −60 **Strongly contradicted**. Inside the open interval from −25 to +25, opposing contributions or tied opposing zone reactions yield **Mixed evidence**. Otherwise the reading is **Neutral**. For example, +2/5 across all long strategy periods earns +22. The remaining 45 points can outweigh that. At +5/5 the maximum opposing evidence leaves +10 and a mixed verdict. Python then applies the conditional rules below.
 
-Under **Overall**, **What shaped this verdict** shows the observations the AI cited. Under **About this review**, **What the AI considers** lists the signals, context and timing inputs available to the overall assessment. **Assessment record** shows the cutoff, model and strategy version. Earlier reviews keep their saved results.
+In both Trades AI Coach and Setup Evaluator, **Overall → Overview** shows the verdict, its explanation and the saved scoring summary. Select **Cited evidence** to jump to **What shaped this verdict** on the same page. It groups the observations the AI cited into support, conflicts and additional context. The independent market perspective keeps its own **Cited facts** page.
 
-### Conditional overrides
+Under **About this review → Assessment inputs**, **Input guide** lists the signals, context and timing inputs available to the overall assessment. **Assessment record** shows the cutoff, model and strategy version. Earlier reviews keep their saved results.
 
-In **Trades AI Coach** and **Setup Evaluator**, open a new review and choose **Expand → Overall → About this review → Conditional overrides**. The weighted score and baseline stay intact. Python sets the official verdict using the strongest applicable rule. The rules never stack, upgrade a verdict or change any four-factor points. Only **Strongly supported** and **Supported** can move lower.
+#### Conditional overrides
+
+The override section shows each saved rule check and the latest eligible H4 scores. The weighted score and baseline stay intact. Python sets the official verdict using the strongest applicable rule. The rules never stack, upgrade a verdict or change any four-factor points. Only **Strongly supported** and **Supported** can move lower.
 
 | Completed H4 evidence | Effect on a favorable baseline |
 |---|---|
@@ -101,7 +114,7 @@ The **AI second opinion** uses the same weighted baseline and may suggest a sing
 
 ### Evidence classification
 
-Python saves a versioned classification with each new trade review or setup assessment. The model and **What the AI considers** use that same record. Expand **Four factors** to see the bullish and bearish rules and point limits saved with the review. Momentum’s supporting evidence label appears under its rule when available. **What shaped this verdict** labels the cited evidence separately from whether it supports or challenges your direction. For example, a rejection at resistance can confirm a price pattern while challenging a long setup.
+Python saves a versioned classification with each new trade review or setup assessment. The model and the **Input guide** use that same record. Expand **Four factors** to see the bullish and bearish rules and point limits saved with the review. Momentum’s supporting evidence label appears under its rule when available. **What shaped this verdict** labels the cited evidence separately from whether it supports or challenges your direction. For example, a rejection at resistance can confirm a price pattern while challenging a long setup.
 
 - The four-factor strategy and confirmed H4 structure are primary signals. Score history and streaks describe persistence within the strategy. Momentum is supporting evidence already included in the score. Overlapping windows and repeated descriptions of one move add no extra votes.
 - A latest eligible zone reaction can be directional. Earlier visits and proximity are reference information. A break of structure describes continuation at its own close. A change of character warns of a possible shift. Swing details and the consolidation check remain context.

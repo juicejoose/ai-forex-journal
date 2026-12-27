@@ -1,6 +1,5 @@
-import { useState } from 'react'
 import { EvidenceDisclosure, EvidenceFields, FactDetails } from './CoachEvidence.jsx'
-import { displayFact, filterEvidence, reviewStamp } from './reviewDetails.js'
+import { displayFact, reviewStamp } from './reviewDetails.js'
 import { patternLabel } from './setupPatterns.js'
 
 function Fact({ item }) {
@@ -84,44 +83,5 @@ export function PriceContext({ snapshot, items = [], matches = [] }) {
     {limits.length > 0 && <EvidenceDisclosure summary={'Limitations (' + limits.length + ')'}>
       <ul className="rd-lines">{limits.map(text => <li key={text}>{text}</li>)}</ul>
     </EvidenceDisclosure>}
-  </>
-}
-
-function RecordList({ title, entries, query }) {
-  if (!entries.length) return null
-  const filtered = filterEvidence(entries, query)
-  return <section className="rd-panel" data-tone="market">
-    <h5>{title} <span>{filtered.length} of {entries.length}</span></h5>
-    {filtered.length ? filtered.map(({ id, text, evidence, ...metadata }) =>
-      <EvidenceDisclosure key={id} summary={<><span className="rd-id">{id}</span> {displayFact(text)}</>}>
-        {Object.keys(metadata).length > 0 && <EvidenceFields value={metadata} />}
-        {evidence && <FactDetails evidence={evidence} />}
-      </EvidenceDisclosure>) : <p className="rd-empty">No matches</p>}
-  </section>
-}
-
-export function CapturedEvidence({ snapshot }) {
-  const [query, setQuery] = useState('')
-  const { facts, conditions = [], limitations, ...other } = snapshot.catalog
-  const proximity = snapshot.premise_evidence?.filter(fact => fact.kind === 'entry_zone_proximity') ?? []
-  const zones = { saved_entry_setup: 'Saved entry setup', trade_entry_zones: 'Recorded with the trade',
-    setup_and_trade_entry_zones: 'Linked setup and trade entry', saved_trade_zones: 'Saved trade zones, including later edits', review_annotations: 'Supplied at this review' }
-  return <>
-    <h5>Review inputs</h5>
-    <EvidenceFields value={{ entry_reason: snapshot.trade.entry_reason, entry_observations: snapshot.trade.entry_observations,
-      review_observations: snapshot.review_observations, zones: zones[snapshot.zone_source] ?? snapshot.zone_source }} />
-    {snapshot.entry_zones_corrected && <p className="rd-help">Entry checks use the original zones. Checks since entry use the corrected levels.</p>}
-    {proximity.length > 0 && <EvidenceDisclosure summary={'Entry distance to saved zones (' + proximity.length + ')'}>
-      <ul className="rd-lines">{proximity.map(fact => <li key={fact.id}>{reviewStamp(fact.through)} · {fact.text}</li>)}</ul>
-    </EvidenceDisclosure>}
-    <div className="rd-search">
-      <input type="search" aria-label="Search saved facts and conditions" placeholder="Search by ID or text"
-        value={query} onChange={event => setQuery(event.target.value)} />
-      {query && <button type="button" onClick={() => setQuery('')}>Clear</button>}
-    </div>
-    <RecordList title="Captured facts" entries={facts} query={query} />
-    <RecordList title="Conditions" entries={conditions} query={query} />
-    {Object.keys(other).length > 0 && <EvidenceDisclosure summary="Additional review data"><EvidenceFields value={other} /></EvidenceDisclosure>}
-    {limitations?.length > 0 && <EvidenceDisclosure summary="Saved limitations"><ul className="rd-lines">{limitations.map(text => <li key={text}>{text}</li>)}</ul></EvidenceDisclosure>}
   </>
 }

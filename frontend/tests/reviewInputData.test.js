@@ -58,6 +58,31 @@ test('citation filters separate active references, other tabs and uncited eviden
   assert.deepEqual(filterInputs(other, '', 'all', 'here').map(r => r.id), ['W1'])
 })
 
+test('the merged search accepts captured IDs, roles, kinds, raw timestamps and New York dates', () => {
+  const fact = { id: 'F2', role: 'conflicts', kind: 'momentum_change',
+    text: 'Momentum decreased at 2026-10-23T09:00:00+00:00.' }
+  const rows = inputRows({ facts: [facts[0], fact] }, null, 'strategy')
+  for (const query of ['f2', '  conFlicts    MOMENTUM ', '2026-10-23T09', 'Oct 23', 'decreased', 'momentum_change']) {
+    assert.deepEqual(filterInputs(rows, query, 'all', 'all').map(r => r.id), ['F2'])
+  }
+  assert.deepEqual(filterInputs(rows, 'F1 decreased', 'all', 'all'), [])
+  assert.deepEqual(filterInputs(rows, ' ', 'all', 'all'), rows)
+  assert.equal(fact.text, 'Momentum decreased at 2026-10-23T09:00:00+00:00.')
+})
+
+test('entry proximity has one searchable record and retains premise citations and review timestamps', () => {
+  const zone = { id: 'P1', kind: 'entry_zone_proximity', text: 'Support was nearby.', through: snapshot.data_through }
+  const evidence = { premise_evidence: [zone], facts: [facts[0]], conditions: data.conditions, limitations: ['Quote unavailable'] }
+  const result = { premise_checks: [{ evidence_ids: ['P1'] }] }
+  const rows = inputRows(evidence, result, 'strategy')
+  assert.equal(rows.filter(row => row.id === 'P1').length, 1)
+  const [distance] = filterInputs(rows, 'nearby Oct 20', 'proximity', 'here')
+  assert.equal(distance.detail, zone)
+  assert.equal(distance.citations[0].label, 'Premise check 1')
+  assert.equal(filterInputs(inputRows(evidence, result, 'market'), '', 'proximity', 'here').length, 0)
+  assert.deepEqual(filterInputs(rows, '', 'limitations', 'all').map(row => row.text), ['Quote unavailable'])
+})
+
 test('generated cross-references stay separate from captured facts and market data', () => {
   const result = { overall_assessment: { context_ids: ['blind_spots'] },
     independent_review: { blind_spots: [{ explanation: 'A missing confirmation.' }] } }

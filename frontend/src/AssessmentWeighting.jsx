@@ -1,5 +1,4 @@
 import { componentNames, componentReading, signedPoints } from './assessmentWeighting.js'
-import { overallLabels } from './assessmentInputs.js'
 import { reviewStamp } from './reviewDetails.js'
 import './AssessmentWeighting.css'
 
@@ -47,22 +46,10 @@ export function ScoreContribution({ weighting, component }) {
   </div>
 }
 
-export default function AssessmentWeighting({ overall }) {
-  const { components, score, side, coverage, max_points: maximum, limitation } = overall.weighting
-  if (limitation) return <div className="rd-insight">
-    <h5>{overall.label}</h5>
-    <p>{limitation === 'no_new_close'
-      ? 'No H4 candle closed during the trade before this review. The entry score is only a baseline.'
-      : 'The required completed strategy reading was unavailable at the cutoff. No score was assigned.'}</p>
-  </div>
+export default function AssessmentWeighting({ weighting }) {
+  const { components, score, side, max_points: maximum } = weighting
   return <div className="weighting">
-    <div className="weight-head">
-      <strong>{overall.weighting.overrides
-        ? 'Baseline · ' + overallLabels[overall.weighting.verdict] + ' · ' + signedPoints(score) + '/100' : overall.label}</strong>
-      <span>Evidence coverage <b>{coverage}%</b></span>
-    </div>
-    {overall.adjusted && <p>Official verdict · <b>{overallLabels[overall.verdict]}</b>. See Conditional overrides for the rule that changed the label.</p>}
-    <p>Positive points support your {side}. Negative points challenge it. This measures evidence alignment and does not predict win probability.</p>
+    <small>Positive points support your {side}. Negative points challenge it. The score measures alignment and cannot predict win probability.</small>
     <WeightHeader />
     {families.map(([title, weight, keys]) => <Family key={title} title={title} weight={weight}
       parts={components.filter(p => keys.includes(p.key))} maximum={maximum} />)}
