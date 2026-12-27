@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { filterInputs, inputPath, inputRows, readInputArchive } from '../src/reviewInputData.js'
+
+const review = { id: 'a', snapshot_id: 's', requested_model: 'saved-model' }
+const snapshot = { cutoff_at: '2026-10-20T21:10:00Z', data_through: '2026-10-20T21:00:00Z' }
+const facts = [
+  { id: 'F1', text: 'Weekly resistance', role: 'context', evidence: { zone: { id: 'Z1' } } },
+  { id: 'F2', text: 'Price above EMA20', role: 'supports' },
+]
+const data = { ...snapshot, facts, conditions: [{ id: 'W1', text: 'Monitor the next H4 close.' }],
+  overall_basis: { context_roles: { daily: 'conflicts', blind_spots: 'context' } },
+  market_context: { daily: { direction: 'falling' } } }
+const request = { model: 'saved-model', instructions: 'Original rules', input: JSON.stringify(data) }
+
+test('each request path includes both its parent and the selected attempt', () => {
+  assert.equal(inputPath(review), '/setup-snapshots/s/evaluations/a/inputs')
+  assert.equal(inputPath({ id: 'b', trade_id: 't' }), '/trades/t/coach-reviews/b/inputs')
+  assert.equal(inputPath({ id: 'a' }), null)
+})
+
+test('a saved request is independent of the current chart, and invalid responses cannot fall back silently', () => {
+  const exact = readInputArchive({ request }, review, { ...snapshot, source_candles: ['later'] })
+  assert.equal(exact.request, request)
+  assert.deepEqual(exact.data, data)
+  for (const update of [{ model: 'different' }, { instructions: null }, { input: 'broken' },
+    { input: JSON.stringify({ ...data, cutoff_at: 'later' }) }, { input: JSON.stringify({ ...data, trade: {} }) }]) {
+    assert.throws(() => readInputArchive({ request: { ...request, ...update } }, review, snapshot))
+  }
+  assert.throws(() => readInputArchive({}, review, snapshot))
+})
+
+test('legacy setup evidence retains the chosen range and zone details without inventing a prompt', () => {
+  const captured = { ...snapshot, catalog: { facts, conditions: data.conditions }, source_candles: ['chart'] }
+  const zone = { id: 'Z1', visits: 2 }
+  const score = { id: 'score_custom', text: 'Custom score' }
+  const past = readInputArchive({ request: null }, { ...review,
+    score_context: { facts: [score], zone_reviews: { Z1: zone } } }, captured)
+  assert.equal(past.request, null)
+  assert.equal(past.data.facts[0].evidence.zone, zone)
+  assert.equal(past.data.facts.at(-1), score)
+  assert.deepEqual(past.data.conditions, data.conditions)
+  assert.equal(past.data.source_candles, undefined)
+  assert.equal(captured.catalog.facts[0].evidence.zone.visits, undefined)
+})
+
+test('citation filters separate active references, other tabs and uncited evidence', () => {
+  const result = { overall_assessment: { fact_ids: ['F2'], context_ids: ['daily'] },
+    watch_conditions: ['W1'] }
+  const rows = inputRows(data, result, 'overall')
+  const find = (scope, group = 'all', query = '') => filterInputs(rows, query, group, scope).map(r => r.id)
+  assert.deepEqual(find('here'), ['F2', 'daily'])
+  assert.deepEqual(find('uncited'), ['F1'])
+  assert.deepEqual(find('all', 'conditions', 'next w1'), ['W1'])
+  assert.deepEqual(find('all', 'facts'), ['F2', 'F1'])
+  assert.deepEqual(find('all', 'all', 'EMA20'), ['F2'])
+  const other = inputRows(data, result, 'strategy')
+  assert.deepEqual(filterInputs(other, '', 'all', 'here').map(r => r.id), ['W1'])
+})
+
+test('generated cross-references stay separate from captured facts and market data', () => {
+  const result = { overall_assessment: { context_ids: ['blind_spots'] },
+    independent_review: { blind_spots: [{ explanation: 'A missing confirmation.' }] } }
+  const rows = inputRows(data, result, 'overall')
+  assert.equal(rows.find(r => r.id === 'blind_spots').group, 'related')
+  assert.equal(rows.find(r => r.id === 'daily').here, false)
+})

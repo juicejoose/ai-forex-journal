@@ -129,14 +129,14 @@ function SetupHistory({ context, side, history }) {
   </section>
 }
 
-export default function SavedSetupRange({ review, snapshot, windows, onOpen }) {
+export default function SavedSetupRange({ review, snapshot, windows, onOpen, assessment }) {
   const context = review.score_context
   const { custom } = context
   const count = custom?.candle_count
   const maximum = snapshot.rule_evaluation?.rule_set?.max_points
   const rows = savedRangeCandles(snapshot, context)
   const showBars = rows.length > 1 && rows.every(row => netScoreDisplay(row, maximum)?.width != null)
-  const timeline = review.status === 'completed' ? assessmentTimeline(review, snapshot) : null
+  const timeline = review.status === 'completed' ? assessmentTimeline(review, snapshot, assessment) : null
   const canShowPrice = timeline?.rows.some(row => row.id === 'custom')
   return <div className="review-overview sr-review">
     <div className="sr-heading">
@@ -153,7 +153,7 @@ export default function SavedSetupRange({ review, snapshot, windows, onOpen }) {
     </div>
     {context.source === 'reconstructed' && <small>Earlier scores were reconstructed for this assessment.</small>}
     <Comparison windows={windows} custom={custom} />
-    {review.result.score_comparison && <div className="review-note">
+    {assessment === 'strategy' && review.result.score_comparison && <div className="review-note">
       <h5>AI interpretation</h5><p>{review.result.score_comparison}</p>
     </div>}
     {timeline?.setupHistory && <SetupHistory context={context} side={snapshot.entry.direction} history={timeline.setupHistory} />}

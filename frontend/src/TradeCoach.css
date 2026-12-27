@@ -174,15 +174,36 @@ header + .review-reader, .se-row + .review-reader { border-top: 0; }
   background: var(--social-bg);
   padding: .5rem .6rem .75rem;
 }
-.review-tabs > div + div { margin-top: .45rem; }
-.review-group-name {
-  padding: .3rem .55rem .18rem;
-  color: var(--text);
-  font-size: .62rem;
-  font-weight: 600;
-  letter-spacing: .08em;
-  text-transform: uppercase;
+.review-tabs > details + details { margin-top: .36rem; border-top: 1px solid var(--border); }
+.review-tabs > details > div {
+  margin: .05rem 0 .38rem .62rem;
+  padding-left: .45rem;
+  border-left: 1px solid var(--border);
 }
+.coach-dialog .review-tabs .review-group-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: .6rem .55rem;
+  color: var(--text-h);
+  font-size: .69rem;
+  font-weight: 600;
+  letter-spacing: .065em;
+  text-transform: uppercase;
+  cursor: pointer;
+  list-style: none;
+}
+.review-group-name::-webkit-details-marker { display: none; }
+.review-group-name::after {
+  content: '';
+  width: .35rem; height: .35rem; margin-right: .2rem;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+}
+details[open] > .review-group-name::after { transform: rotate(45deg); }
+.coach-dialog .review-tabs .review-group-name:hover,
+.coach-dialog .review-tabs details:has([aria-current]) > summary { color: var(--accent); }
+.review-tabs summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .coach-dialog .review-tabs button {
   display: block;
   width: 100%;
@@ -196,20 +217,20 @@ header + .review-reader, .se-row + .review-reader { border-top: 0; }
   line-height: 1.35;
 }
 .coach-dialog .review-tabs button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
-.coach-dialog .review-tabs button[aria-selected=true] {
+.coach-dialog .review-tabs button[aria-current=page] {
   color: var(--text-h);
   background: var(--accent-bg);
   box-shadow: inset 3px 0 var(--accent);
   font-weight: 600;
 }
 @container review-menu (max-height: 37rem) {
-  .review-tabs > div + div { margin-top: .22rem; }
-  .review-group-name { padding-block: .15rem .08rem; }
+  .review-tabs > details + details { margin-top: .22rem; }
+  .coach-dialog .review-tabs .review-group-name { padding-block: .4rem; }
   .coach-dialog .review-tabs button { min-height: max(24px, 1.44rem); padding-block: .17rem; }
 }
 @container review-menu (max-height: 33rem) {
-  .review-tabs > div + div { margin-top: .12rem; }
-  .review-group-name { padding-block: .06rem; }
+  .review-tabs > details + details { margin-top: .12rem; }
+  .coach-dialog .review-tabs .review-group-name { padding-block: .28rem; }
   .coach-dialog .review-tabs button { min-height: 24px; padding-block: .12rem; }
 }
 .review-content { grid-area: 1 / 1; padding: var(--inset); color: var(--text-h); overflow-wrap: anywhere; }

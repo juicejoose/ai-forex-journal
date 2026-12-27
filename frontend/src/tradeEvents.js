@@ -27,6 +27,26 @@ export function setupCalendar(record) {
   return { data: knownAtCutoff ? data : null, cutoff, archived }
 }
 
+// A review can be reopened with a newer live calendar or a different setup
+// assessment selected. Only use the schedule attached to this exact review.
+export function reviewCalendars(review, snapshot) {
+  const { trade, cutoff_at, review_calendar, entry_calendar } = snapshot
+  if (trade) {
+    if (!review_calendar) return []
+    return [['At review', cutoff_at, review_calendar], ['At entry', trade.entry_at, entry_calendar]]
+      .map(([title, cutoff_at, economic_calendar]) => ({
+        title, calendar: setupCalendar({ snapshot: { cutoff_at, economic_calendar } }),
+      })).filter(item => item.calendar.data)
+  }
+  const facts = [...(snapshot.catalog?.facts ?? []), ...(review.score_context?.facts ?? [])]
+  const saved = facts.findLast(fact => fact.evidence?.economic_calendar)?.evidence
+  const data = saved?.economic_calendar ?? snapshot.economic_calendar
+  const calendar = setupCalendar(saved?.archived
+    ? { snapshot: { cutoff_at }, archived_calendar: data }
+    : { snapshot: { cutoff_at, economic_calendar: data } })
+  return calendar.data ? [{ title: 'At capture', calendar }] : []
+}
+
 export function eventsByCandle(calendar, rows) {
   const result = new Map()
   if (!calendar || !rows.length) return result

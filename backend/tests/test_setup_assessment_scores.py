@@ -46,6 +46,33 @@ class AssessmentScoreTests(unittest.TestCase):
     def evaluate(self, body):
         return self.client.post(self.url + '/evaluate', json=body)
 
+    def test_archived_inputs_preserve_each_request_and_are_scoped_to_its_setup(self):
+        body = {'request_id': str(uuid4()), 'range_start': self.rows[-17]['open_time']}
+        first = self.evaluate(body).json()
+        self.assertEqual(first['status'], 'completed')
+        sent = self.provider.call_args.kwargs
+        second = self.evaluate({'request_id': str(uuid4())}).json()
+        self.assertNotEqual(sent['input'], self.provider.call_args.kwargs['input'])
+        suffix = '/evaluations/' + first['id'] + '/inputs'
+        with patch.object(ai, 'INSTRUCTIONS', 'Newer instructions'):
+            self.assertEqual(self.evaluate(body).json(), first)
+            response = self.client.get(self.url + suffix)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers['cache-control'], 'no-store')
+        self.assertEqual(response.json(), {'request': sent})
+        other = storage.store_snapshot(uuid4(), {}, self.snap)
+        self.assertEqual(self.client.get('/setup-snapshots/' + other['id'] + suffix).status_code, 404)
+        self.assertNotIn('request', second)
+        for sql in ("UPDATE setup_assessment_inputs SET payload=x'00'", "DELETE FROM setup_assessment_inputs"):
+            with self.subTest(sql=sql), self.assertRaises(sqlite3.IntegrityError), database.get_connection(write=True) as con:
+                con.execute(sql)
+        self.assertEqual(self.client.delete(self.url).status_code, 204)
+        self.assertEqual(self.client.get(self.url + suffix).status_code, 404)
+        with database.get_connection() as con:
+            self.assertEqual(con.execute('SELECT count(*) FROM setup_assessment_inputs').fetchone()[0], 0)
+        self.assertEqual(self.provider.call_count, 2)
+        self.market.assert_not_called()
+
     def test_frozen_live_preview_reaches_ai_after_zone_selection_with_no_refresh(self):
         from tests.test_forming_review import live_snapshot
         selection = {'mode': 'live', 'include_quote': True, 'as_of': None}
@@ -223,10 +250,12 @@ class AssessmentScoreTests(unittest.TestCase):
 
     def test_attempt_freezes_range_before_provider_failure(self):
         start = self.rows[15]['open_time']
-        def inspect(**_):
+        def inspect(**kwargs):
             pending = storage.list_evaluations(self.record['id'])[0]
             self.assertEqual(pending['status'], 'pending')
             self.assertEqual(pending['score_context']['custom']['start'], start)
+            path = self.url + '/evaluations/' + pending['id'] + '/inputs'
+            self.assertEqual(self.client.get(path).json(), {'request': kwargs})
             with self.assertRaises(sqlite3.IntegrityError), database.get_connection(write=True) as con:
                 con.execute("UPDATE setup_evaluations SET score_context_json='{}'")
             return SimpleNamespace(status='incomplete')
@@ -235,6 +264,8 @@ class AssessmentScoreTests(unittest.TestCase):
         self.assertEqual(attempt['status'], 'failed')
         self.assertIn('evidence checks', attempt['error_message'])
         self.assertEqual(attempt['score_context']['custom']['start'], start)
+        path = self.url + '/evaluations/' + attempt['id'] + '/inputs'
+        self.assertEqual(self.client.get(path).json(), {'request': self.provider.call_args.kwargs})
 
     def test_legacy_reconstruction_is_checked_and_retry_reuses_frozen_result(self):
         self.market.side_effect = None
@@ -274,3 +305,6 @@ class AssessmentScoreTests(unittest.TestCase):
         prior = self.client.get(self.url).json()['evaluations'][0]
         self.assertIsNone(prior['score_context'])
         self.assertEqual(prior['result'], old)
+        path = self.url + '/evaluations/' + prior['id'] + '/inputs'
+        self.assertEqual(self.client.get(path).json(), {'request': None})
+        self.provider.assert_not_called()

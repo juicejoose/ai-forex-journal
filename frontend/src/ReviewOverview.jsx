@@ -55,7 +55,7 @@ function Verdict({ overall, forming, snapshot, onOpen, completed }) {
   </section>
 }
 
-function ScoreStrip({ windows, maximum, onOpen }) {
+export function ScoreStrip({ windows, maximum, onOpen }) {
   if (!windows?.length) return null
   return <section className="review-score-strip">
     <div className="review-line">

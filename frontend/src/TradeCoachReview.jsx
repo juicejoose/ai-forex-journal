@@ -84,20 +84,21 @@ export default function TradeCoachReview({ review, record, labels, alignment, in
   const price = readout?.price_action
   const change = alignmentChange(snapshot)
   const factors = !labels?.atEntry && readout?.factor_history
+  const hasChanges = Boolean(alignment || factors?.length || change)
   const zones = labels ? catalog.facts.map(fact => fact.evidence?.zone).filter(zone => zone?.patterns?.windows) : []
   const sections = [
     result?.premise_checks?.length > 0 && {
       id: 'premise', label: 'Your trade premise',
       content: <TradePremise checks={result.premise_checks} evidence={snapshot.premise_evidence} />,
     },
-    (alignment || factors?.length > 0 || result?.change_facts?.length > 0 || change) && {
-      id: 'changes', label: 'Changes since entry', title: 'What changed since entry', content: <>
+    (hasChanges || result?.change_facts?.length > 0) && {
+      id: 'changes', label: 'Changes since entry', title: 'What changed since entry', content: hasChanges && <>
         {alignment && <HoldSummary alignment={alignment} hold={hold} />}
         {alignment && <ScoreHistory history={coachScoreHistory(snapshot)} />}
         {change && <div className="rd-insight"><h5>Alignment since entry</h5><p>{change}</p></div>}
         {factors?.length > 0 && <FactorChanges history={factors} />}
-        <FactGroup title="Changes the coach cited" items={citedItems(result?.change_facts, catalog.facts)} />
       </>,
+      interpretation: <FactGroup title="Changes the coach cited" items={citedItems(result?.change_facts, catalog.facts)} />,
     },
     zones.length > 0 && {
       id: 'zones', label: 'Zone comparison', view: ReviewZoneEvidence,

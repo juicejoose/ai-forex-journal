@@ -137,7 +137,7 @@ export function AssessmentMethod({ assessment, review, snapshot, windows, market
       {readings && <SavedReadings rows={readings} />}
     </Step>
     {perspective ? <Step number={2} title="Independent interpretation · Unscored"
-      action={market && link('structure', 'Structure & volatility')}>
+      action={market && link('structure', 'H4 structure')}>
       <p>{market
         ? 'The AI compares your strategy and zone reactions with H4 swings and higher-timeframe direction. Volatility and verified releases can explain risk. It then tests the opposite case and flags missing confirmation.'
         : 'The AI checks the premise against the saved facts. No verified structure and volatility breakdown is available for this review.'}</p>

@@ -30,6 +30,23 @@ function Family({ title, weight, parts, maximum }) {
   </section>
 }
 
+function WeightHeader() {
+  return <div className="weight-row weight-key"><span>Input</span><span>Opposes · Supports</span><span>Weight</span><span>Points</span></div>
+}
+
+export function ScoreContribution({ weighting, component }) {
+  if (!weighting || weighting.limitation) return null
+  const [title, weight, keys] = families.find(([, , keys]) => keys.includes(component))
+  const parts = weighting.components.filter(p => keys.includes(p.key))
+  return <div className="weighting">
+    <p>Contribution to the saved Overall score · Positive points support your {weighting.side}.</p>
+    <WeightHeader />
+    <Family title={title} weight={weight} parts={parts} maximum={weighting.max_points} />
+    {parts.filter(p => p.candle_count > 0).map(p =>
+      <p key={p.key}><b>{componentNames[p.key]}</b> · {reviewStamp(p.start)} – {reviewStamp(p.end)}</p>)}
+  </div>
+}
+
 export default function AssessmentWeighting({ overall }) {
   const { components, score, side, coverage, max_points: maximum, limitation } = overall.weighting
   if (limitation) return <div className="rd-insight">
@@ -46,7 +63,7 @@ export default function AssessmentWeighting({ overall }) {
     </div>
     {overall.adjusted && <p>Official verdict · <b>{overallLabels[overall.verdict]}</b>. See Conditional overrides for the rule that changed the label.</p>}
     <p>Positive points support your {side}. Negative points challenge it. This measures evidence alignment and does not predict win probability.</p>
-    <div className="weight-row weight-key"><span>Input</span><span>Opposes · Supports</span><span>Weight</span><span>Points</span></div>
+    <WeightHeader />
     {families.map(([title, weight, keys]) => <Family key={title} title={title} weight={weight}
       parts={components.filter(p => keys.includes(p.key))} maximum={maximum} />)}
     <div className="weight-total">Total alignment <b>{signedPoints(score)} / 100</b></div>

@@ -55,22 +55,25 @@ export function EvidenceSides({ supporting, conflicting, watch, invalidations, s
   </>
 }
 
-export function PriceContext({ snapshot, items, matches = [] }) {
+export function PriceContext({ snapshot, items = [], matches = [] }) {
   const { trade, trade_plan: plan, reference_price: price, entry } = snapshot
   const values = [
     ['Reference price', Number.isFinite(price?.value) ? price.value.toFixed(5) : null],
     [trade ? 'Trade entry' : 'Planned entry', trade ? trade.entry_price : plan?.entry_price],
+    ['Estimated pips at review', trade && snapshot.unrealized?.pips],
     [trade ? 'Initial stop' : 'Stop loss', trade ? trade.initial_stop_loss : plan?.stop_loss],
     [trade ? 'Initial target' : 'Take profit', trade ? trade.initial_take_profit : plan?.take_profit],
     ['Reward / risk', plan?.reward_to_risk_display != null ? plan.reward_to_risk_display + ' to 1' : null],
   ].filter(([, value]) => value != null && value !== '')
   const notes = trade ? snapshot.review_observations : entry?.observations
-  const limits = snapshot.catalog.limitations ?? []
+  const limits = snapshot.catalog?.limitations ?? []
   const basis = { quote_midpoint: 'Quote midpoint', last_completed_close: 'Last completed close' }[price?.basis]
   return <>
     {values.length > 0 && <dl className="rd-stats">{values.map(([name, value]) =>
       <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>}
     {price?.time && <p className="rd-help">{basis ?? 'Reference price'} · {reviewStamp(price.time)}</p>}
+    {trade?.entry_reason && <div className="rd-insight"><h5>Entry reasoning</h5><p>{trade.entry_reason}</p></div>}
+    {trade?.entry_observations && <div className="rd-insight"><h5>Entry observations</h5><p>{trade.entry_observations}</p></div>}
     {notes && <div className="rd-insight"><h5>{trade ? 'Your review observations' : 'Your chart observations'}</h5><p>{notes}</p></div>}
     {matches.length > 0 && <section className="rd-panel" data-tone="market">
       <h5>Price action at the latest close</h5>

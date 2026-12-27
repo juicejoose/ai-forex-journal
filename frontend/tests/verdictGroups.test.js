@@ -17,6 +17,8 @@ test('cited market direction is relative to the saved long or short', () => {
   assert.deepEqual(long.conflicts, short.supports)
   assert.equal(long.supports[0].key, 'structure')
   assert.equal(short.supports[0].key, 'daily')
+  assert.equal(short.supports[0].section, 'higher')
+  assert.equal(short.context[0].section, 'higher')
   assert.deepEqual(short.context.map(item => item.key), ['weekly'])
   assert.equal(verdictGroups(overall, undefined).context.length, 3)
 })
@@ -46,7 +48,7 @@ test('only directional market data can add support or conflict and other reading
   const groups = verdictGroups(overall, 'long')
   assert.deepEqual(groups.supports, [])
   assert.deepEqual(groups.conflicts, [])
-  assert.deepEqual(groups.context.map(item => item.section), ['structure', 'releases', 'forming', 'challenge', 'challenge'])
+  assert.deepEqual(groups.context.map(item => item.section), ['volatility', 'releases', 'forming', 'challenge', 'challenge'])
   assert.match(groups.context[2].text, /Unconfirmed/)
 })
 

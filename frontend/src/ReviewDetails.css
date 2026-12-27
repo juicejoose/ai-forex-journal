@@ -17,6 +17,10 @@
   font-size: .76rem; min-height: 0; font-weight: 500; padding: .45rem 0; line-height: 1.45;
 }
 .review-detail .coach-disclosure summary::marker { color: var(--text); font-size: .64rem; }
+.review-detail .trade-event-card { margin-top: .75rem; max-height: none; }
+.review-detail .trade-event-card h4 { display: flex; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+.review-detail .trade-event-card h4 span { color: var(--text); font-size: .72rem; font-weight: 500; }
+.review-detail .trade-event-card :is(table, p) { font-size: .78rem; }
 .review-detail .coach-disclosure summary:hover { color: var(--accent); }
 .review-detail :is(summary, a, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rd-filter, .rd-record, .rd-search, .rd-panel > h5, .rd-metric > h5, .rd-bar, .rd-swing {

@@ -7,6 +7,7 @@ import sqlite3
 from uuid import uuid4
 
 import database as db
+import assessment_inputs
 
 
 class SetupConflict(ValueError):
@@ -96,6 +97,10 @@ def init_setup_db():
                 BEFORE UPDATE OF score_context_json ON setup_evaluations
                 BEGIN SELECT RAISE(ABORT, 'Assessment score evidence is immutable'); END""")
             connection.execute("INSERT INTO setup_schema_migrations VALUES (5, ?)", (datetime.now(timezone.utc).isoformat(),))
+
+        if not connection.execute("SELECT 1 FROM setup_schema_migrations WHERE version=6").fetchone():
+            assessment_inputs.migrate(connection, "setup")
+            connection.execute("INSERT INTO setup_schema_migrations VALUES (6, ?)", (datetime.now(timezone.utc).isoformat(),))
 
 
 def _versions(connection, identifier):

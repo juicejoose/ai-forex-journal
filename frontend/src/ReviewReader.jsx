@@ -4,18 +4,19 @@ import { savedMarketContext } from './reviewMarketContext.js'
 import ReviewOverview from './ReviewOverview.jsx'
 import ReviewDecision, { AssessmentMethod } from './ReviewDecision.jsx'
 import AssessmentTimeline from './AssessmentTimeline.jsx'
-import { reviewNavigation, reviewSectionId, reviewTabIndex } from './reviewNavigation.js'
+import { reviewNavigation, reviewSectionId, reviewTabIndex, reviewTarget } from './reviewNavigation.js'
+import { reviewDataSections } from './reviewDataSections.jsx'
 import { AssessmentGuide, AssessmentRecord } from './ReviewAbout.jsx'
-import FormingObservation from './FormingObservation.jsx'
+import ReviewInputs from './ReviewInputs.jsx'
 import VerdictEvidence from './VerdictEvidence.jsx'
-import AssessmentWeighting from './AssessmentWeighting.jsx'
+import AssessmentWeighting, { ScoreContribution } from './AssessmentWeighting.jsx'
 import ConditionalOverrides from './ConditionalOverrides.jsx'
 import './ReviewDetails.css'
-import { NewsContext, TechnicalContext, Counterargument } from './ReviewMarketContext.jsx'
+import { Counterargument } from './ReviewMarketContext.jsx'
 
 function navigate(event) {
-  const tabs = Array.from(event.currentTarget.querySelectorAll('[role="tab"]'))
   const horizontal = event.currentTarget.getAttribute('aria-orientation') === 'horizontal'
+  const tabs = Array.from(event.currentTarget.querySelectorAll(horizontal ? '[role="tab"]' : 'details[open] button'))
   const next = reviewTabIndex(event.key, tabs.indexOf(event.target), tabs.length, horizontal)
   if (next === null) return
   event.preventDefault()
@@ -47,22 +48,24 @@ function SectionPicker({ groups, current, onSelect, panelId }) {
   // A shortcut can select a tab below the fold while focus stays on the reading pane.
   useLayoutEffect(() => {
     const list = menu.current
+    const selected = list.querySelector('[aria-current="page"]')
+    selected.closest('details').open = true
     if (!list.clientHeight) return
-    const tab = list.querySelector('[aria-selected="true"]').getBoundingClientRect()
+    const tab = selected.getBoundingClientRect()
     const bounds = list.getBoundingClientRect()
     if (tab.top < bounds.top) list.scrollTop += tab.top - bounds.top
     else if (tab.bottom > bounds.bottom) list.scrollTop += tab.bottom - bounds.bottom
   }, [current.id])
 
   return <>
-    <div ref={menu} className="review-tabs" role="tablist" aria-label="Review sections" aria-orientation="vertical" onKeyDown={navigate}>
-      {groups.map(({ name, items }) => <div key={name} role="presentation">
-        <div className="review-group-name" aria-hidden="true">{name}</div>
-        {items.map(({ id, label }) => <button key={id} type="button" role="tab"
-          aria-selected={current.id === id} tabIndex={current.id === id ? 0 : -1}
-          aria-controls={panelId} onClick={() => onSelect(id)}>{label}</button>)}
-      </div>)}
-    </div>
+    <nav ref={menu} className="review-tabs" aria-label="Review sections" onKeyDown={navigate}>
+      {groups.map(({ name, items }, index) => <details key={name} open={index < 2}>
+        <summary className="review-group-name">{name}</summary>
+        <div>{items.map(({ id, label }) => <button key={id} type="button"
+          aria-current={current.id === id ? 'page' : undefined}
+          aria-controls={panelId} onClick={() => onSelect(id)}>{label}</button>)}</div>
+      </details>)}
+    </nav>
     <label className="review-picker">Section
       <select aria-label="Review section" value={current.id} onChange={event => onSelect(event.target.value)}>
         {groups.map(({ name, items }) => <optgroup key={name} label={name}>
@@ -85,6 +88,8 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
   const forming = result?.overall_assessment && formingEvidence(snapshot)
   const market = independent && savedMarketContext(review, snapshot)
   const primary = result?.overall_assessment ? 'overall' : 'strategy'
+  const dataFor = reviewDataSections({ review, snapshot, sections, windows, overall, forming, market, independent })
+  const strategyPages = sections.filter(page => ['premise', 'support', 'watch'].includes(page?.id))
 
   const overview = (id, assessment) => ({
     id, label: 'Overview', view: ReviewOverview,
@@ -102,6 +107,8 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
       completed && { id: id('guide'), label: 'What the AI considers', content: <AssessmentGuide {...shared} /> },
       completed && { id: id('timeline'), label: 'Where the AI looks', timeline: true,
         content: <AssessmentTimeline {...shared} initialWindow={selected.timelineWindow} /> },
+      completed && { id: id('inputs'), label: 'Assessment inputs', view: ReviewInputs,
+        props: { review, snapshot, overall } },
       combined && overall?.weighting && { id: 'weighting', label: 'Assessment weighting',
         content: <AssessmentWeighting overall={overall} /> },
       combined && overall?.weighting?.overrides && { id: 'overrides', label: 'Conditional overrides',
@@ -115,27 +122,21 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
       overall && { id: 'verdict', label: 'What shaped this verdict',
         view: VerdictEvidence, props: { overall, snapshot } },
       outcome && { id: 'outcome', label: 'Assessment outcome', content: outcome },
+      ...(primary === 'strategy' ? strategyPages : []),
     ] },
-    { type: 'strategy', name: snapshot.trade ? 'Trade evidence' : 'Setup evidence', items: [
-      primary === 'overall' && overview('strategy', 'strategy'),
-      ...sections,
-    ] },
+    ...(primary === 'overall' ? [
+      ...dataFor('overall'), about('overall'),
+      { type: 'strategy', name: 'Review', items: [overview('strategy', 'strategy'), ...strategyPages] },
+    ] : []),
+    ...dataFor('strategy'),
+    about('strategy'),
     { type: 'market', name: 'Market perspective', items: [
       result?.independent_review && overview('market', 'market'),
       independent && { id: 'citations', label: 'Cited facts', view: VerdictEvidence, props: { independent } },
-      market && { id: 'structure', label: 'Structure & volatility', title: 'Structure, volatility & timeframes',
-        view: TechnicalContext, props: { context: market, review, snapshot } },
-      forming && { id: 'forming', label: 'Forming H4 candle', view: FormingObservation,
-        props: { saved: forming, rules: snapshot.trade ? snapshot.rule_set : snapshot.rule_evaluation?.rule_set,
-          cited: overall && result.overall_assessment.context_ids.includes('forming') } },
-      market && { id: 'releases', label: 'Official releases',
-        content: <NewsContext news={market.news} newsRead={market.newsRead} entryAt={snapshot.trade?.entry_at} /> },
       independent && { id: 'challenge', label: 'Counterargument & blind spots',
         content: <Counterargument evidence={independent} /> },
     ] },
-    ...(primary === 'overall' ? [about('overall')] : []),
-    about('strategy'),
-    ...(result?.independent_review ? [about('market')] : []),
+    ...(result?.independent_review ? [...dataFor('market'), about('market')] : []),
   ], selected.id, selected.remembered)
 
   function select(id, timelineWindow) {
@@ -145,7 +146,7 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
   }
   function openDetail(id, timelineWindow) {
     focusDetail.current = true
-    select(reviewSectionId(type, id), timelineWindow)
+    select(reviewTarget(groups, type, id), timelineWindow)
   }
 
   // Shortcuts replace the button that held focus. Normal tab navigation keeps focus on the tab.
@@ -155,7 +156,7 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
     panel.current.focus({ preventScroll: true })
   }, [active.id])
 
-  const detail = active.view ? <active.view {...active.props} onOpen={openDetail} /> : active.content
+  const detail = active.view ? <active.view {...active.props} assessment={type} onOpen={openDetail} /> : active.content
   return <div className="review-reader">
     {tabs.length > 1 && <AssessmentTabs tabs={tabs} current={type} onSelect={select}
       trade={Boolean(snapshot.trade)} panelId={panelId + '-type'} />}
@@ -163,10 +164,12 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
       aria-labelledby={tabs.length > 1 ? panelId + '-type-' + type : undefined}>
       <SectionPicker key={'menu-' + type} groups={groups} current={active} onSelect={select} panelId={panelId} />
       <section ref={panel} className="review-content coach-review-details" key={active.id} id={panelId}
-        role="tabpanel" aria-label={active.label} tabIndex={0}>
+        aria-label={active.label} tabIndex={0}>
         {active.view && !active.title ? detail : <div className={active.timeline ? undefined : 'review-overview review-detail'}>
           <h4 className="review-title">{active.title ?? active.label}</h4>
+          {type === 'overall' && active.component && <ScoreContribution weighting={overall?.weighting} component={active.component} />}
           {detail}
+          {type === 'strategy' && active.interpretation}
         </div>}
       </section>
     </div>

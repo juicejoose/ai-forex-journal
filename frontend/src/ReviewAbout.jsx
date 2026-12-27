@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { formingEvidence, guideTable } from './assessmentInputs.js'
+import { guideTable } from './assessmentInputs.js'
 import { reviewRecord, reviewStamp } from './reviewDetails.js'
 
 function FactorEvidence({ evidence }) {
@@ -43,8 +43,6 @@ export function AssessmentGuide({ review, snapshot, assessment }) {
     <p className="rd-help">{title} · {classified
       ? 'These inputs were available at the cutoff. The explanation may cite only some of them.'
       : 'This earlier review has no saved input classification. These descriptions explain its method.'}</p>
-    {assessment === 'market' && review.result.overall_assessment && formingEvidence(snapshot) &&
-      <p className="rd-help">The Forming H4 candle page shows provisional context for Overall only.</p>}
     {overall && weighting?.overrides && <p className="rd-help">
       Python checks recent H4 scores, changes of character and critical zones after weighting. Only Python can lower the official verdict.
       The AI gives a separate opinion about the same baseline in Conditional overrides.

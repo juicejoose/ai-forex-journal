@@ -161,6 +161,30 @@ class CoachTests(unittest.TestCase):
 
     def url(self,record):return '/trades/'+record['id']+'/coach-reviews'
 
+    def test_archived_inputs_match_provider_call_without_refresh_or_cross_trade_access(self):
+        record, other = self.create(), self.create()
+        body = {'request_id': str(uuid4()), 'observations': 'Watch the prior high.'}
+        result = self.review(record, body)
+        sent = self.ai.call_args.kwargs
+        suffix = '/' + result['id'] + '/inputs'
+        self.market.reset_mock()
+        self.quote.reset_mock()
+        with patch.object(ai, 'INSTRUCTIONS', 'Newer instructions'):
+            self.assertEqual(self.review(record, body), result)
+            response = self.client.get(self.url(record) + suffix)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers['cache-control'], 'no-store')
+        self.assertEqual(response.json(), {'request': sent})
+        self.assertNotIn('request', result)
+        self.assertEqual(self.client.get(self.url(other) + suffix).status_code, 404)
+        self.assertEqual(self.client.delete('/trades/' + record['id']).status_code, 204)
+        self.assertEqual(self.client.get(self.url(record) + suffix).status_code, 404)
+        with db.get_connection() as con:
+            self.assertEqual(con.execute('SELECT count(*) FROM trade_assessment_inputs').fetchone()[0], 0)
+        self.market.assert_not_called()
+        self.quote.assert_not_called()
+        self.ai.assert_called_once()
+
     def test_refresh_over_christmas_then_reopen_and_reject_missing_real_close(self):
         from tests.test_market_hours import christmas_feed, HOLIDAY, EVE, REOPEN
         source = christmas_feed()
@@ -772,6 +796,8 @@ class CoachTests(unittest.TestCase):
         failed=self.client.post(self.url(record),json=body).json()
         self.assertEqual(failed['status'],'failed');self.assertIsNotNone(failed['snapshot']);self.assertIsNone(failed['result'])
         self.assertEqual(self.client.post(self.url(record),json=body).json(),failed);self.ai.assert_called_once()
+        path = self.url(record) + '/' + failed['id'] + '/inputs'
+        self.assertEqual(self.client.get(path).json(), {'request': self.ai.call_args.kwargs})
         self.ai.side_effect=self.fake_ai;self.review(record)
         self.assertEqual(cd.listing(record['id'])['total'],2)
 
@@ -786,6 +812,7 @@ class CoachTests(unittest.TestCase):
         self.review(record)
         late=cd.finish(reserved['id'],result=assessment(ai.ai_input(snap)))
         self.assertEqual(late['status'],'failed');self.assertIn('expired',late['error_message'])
+        self.assertEqual(self.client.get(self.url(record) + '/' + late['id'] + '/inputs').json(), {'request': None})
 
     def test_closed_trade_retains_history_and_rejects_new_reviews(self):
         record=self.create();body={'request_id':str(uuid4())};review=self.review(record,body)
@@ -832,11 +859,25 @@ class CoachTests(unittest.TestCase):
 
     def test_frozen_evidence_result_and_direct_deletion_are_protected(self):
         record=self.create();result=self.review(record)
-        for sql in ("UPDATE trade_coach_reviews SET snapshot_json='{}'","UPDATE trade_coach_reviews SET result_json='{}'","DELETE FROM trade_coach_reviews"):
+        for sql in ("UPDATE trade_coach_reviews SET snapshot_json='{}'","UPDATE trade_coach_reviews SET result_json='{}'",
+                    "DELETE FROM trade_coach_reviews", "UPDATE trade_assessment_inputs SET payload=x'00'",
+                    "DELETE FROM trade_assessment_inputs"):
             with self.subTest(sql=sql),self.assertRaises(sqlite3.IntegrityError),db.get_connection(write=True) as con:con.execute(sql)
         with db.get_connection(write=True) as con:
             con.execute('DROP TRIGGER trade_coach_fixed');con.execute("UPDATE trade_coach_reviews SET result_json='{}'")
         self.assertEqual(self.client.get(self.url(record)+'/'+result['id']).status_code,409)
+
+    def test_corrupted_archive_never_substitutes_current_inputs(self):
+        record = self.create()
+        path = self.url(record) + '/' + self.review(record)['id'] + '/inputs'
+        with db.get_connection(write=True) as con:
+            con.execute('DROP TRIGGER trade_assessment_inputs_fixed')
+            con.execute("UPDATE trade_assessment_inputs SET digest='invalid'")
+        self.assertEqual(self.client.get(path).status_code, 409)
+        with db.get_connection(write=True) as con:
+            con.execute("UPDATE trade_assessment_inputs SET payload=x'00'")
+        self.assertEqual(self.client.get(path).status_code, 409)
+        self.ai.assert_called_once()
 
     def test_ai_rejects_invented_numbers_ids_roles_omissions_and_unavailable_verdict(self):
         snap=self.review(self.create())['snapshot'];good=assessment(ai.ai_input(snap))

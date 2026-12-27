@@ -33,17 +33,27 @@ Timestamped observations are retained in SQLite. A review freezes the calendar a
 
 New **Trades** and **Setup evaluator** reviews lead with Python’s weighted assessment of the recorded or proposed direction. The model explains the frozen result and cites the evidence. Its response schema excludes the overall score and verdict. The individual assessment, independent perspective and original four-factor scores remain separate. Older reviews keep their original results.
 
-Choose **Expand** to switch between three tabs. Each has its own overview and section menu.
+Choose **Expand** to switch between three tabs. Each has its own overview and expandable groups in the right-hand menu. The first two groups open by default. A shortcut opens the group containing its destination.
 
-- **Overall** shows the official verdict, the explanation, weighted contributions, any overrides and the advisory AI second opinion. Open **About this review** to inspect the method and saved inputs.
+- **Overall** shows the official verdict, explanation, any overrides and the advisory AI second opinion. Under **Score inputs**, open **Four factors**, **H4 structure**, **Zone reactions** or **Daily & weekly** to see the saved evidence alongside its contribution when weighting is available. **Supporting context** separates the forming candle, volatility, events, releases and counterargument from scored inputs.
 - **Setup assessment** or **Trade assessment** shows the strategy interpretation, four-factor scores, zone comparison, supporting and conflicting evidence, and conditions to watch. Setups include the saved range. Trades include the entry premise and changes since entry.
-- **Independent market perspective** shows the unscored interpretation, cited facts, market structure, releases and counterargument when available. Its menu also links to the forming candle for reference. Only Overall can use that provisional observation.
+- **Independent market perspective** shows the unscored interpretation, cited facts and counterargument. **Market data** separates H4 structure, daily and weekly closes, volatility and official releases. The forming candle belongs only to Overall. Scheduled events appear in Overall and the strategy assessment as timing context.
+
+**Trade data** and **Setup data** group the saved history, zone comparison and original inputs for the selected review. The latest eligible completed H4 close determines which zone reactions qualify. Open **Zone comparison** for earlier visits and the saved chart. Shared evidence opens within the active assessment. The saved strategy interpretation stays in the Trade or Setup tab.
 
 Each completed assessment has its own **About this review** menu. **How the AI decides** shows the saved readings, the method and examples of cited evidence. The AI selects a setup label from validated evidence. For current trade reviews, Python sets alignment from the latest eligible H4 close. The independent perspective checks the premise against broader market evidence without assigning a score.
 
 **What the AI considers** lists only the inputs available to the selected assessment. Switch tabs to see another assessment’s inputs. **Where the AI looks** highlights its candle windows, including zones with saved history. **Assessment record** shows the shared cutoff, model, prompt and strategy version. Overall also shows numerical weighting and conditional overrides when available. These pages use saved data and make no additional AI requests.
 
 The right-hand menu follows the selected tab. On phones, use **Overall**, **Setup** or **Trade**, and **Market** with the **Section** dropdown. Shortcuts open the matching tab and section. Switching tabs remembers your place within the open review. Earlier reviews show the sections available in their saved data.
+
+### Assessment inputs
+
+Open **About this review → Assessment inputs** in a completed trade or setup review. Each tab uses the same saved request. **Evidence** highlights the IDs explicitly cited in the selected tab. Filter by **Cited here** or search a fact or condition by ID. Expand an item to see its details and references across tabs. Some citations are required by the prompt. An uncited item may still have informed the interpretation. **Scoring & exclusions** explains the separate calculation or interpretation for the active tab.
+
+New attempts save the exact application request in the journal database before calling OpenAI. **Instructions** shows the original prompt. **Full request** shows the formatted input or the original request arguments, including the input string, response schema and model settings. This record omits credentials and HTTP headers. It contains private notes and trade information, so treat the database and any copies as private. Deleting the associated trade or setup version also removes its request records.
+
+The archive loads only when this page opens. Viewing it never runs a new assessment or fetches market data. Earlier reviews show **Saved evidence only** when the original request was never recorded.
 
 The 3, 6 and 12 H4 candle outcome reports are hidden in both reviews, on the trade card and below the setup chart. Recorded trade results and post-cutoff chart candles remain available. To restore the reports, set `SHOW_ASSESSMENT_OUTCOMES` in `frontend/src/assessmentOutcome.js` to `true` and rebuild the frontend.
 

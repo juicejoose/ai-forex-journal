@@ -1,8 +1,42 @@
 // Each assessment owns its guide, timeline and record. Evidence links can still
 // name a section in another tab. Overall keeps the original shortcut IDs.
 export function reviewSectionId(type, id) {
-  return type !== 'overall' && ['decision', 'guide', 'timeline', 'record'].includes(id)
+  return type !== 'overall' && ['decision', 'guide', 'timeline', 'inputs', 'record'].includes(id)
     ? type + '-' + id : id
+}
+
+// Keep the original page IDs for links from the cards. A page shared by
+// multiple assessments gets a separate location in each additional tab.
+export function reviewDataGroups(type, trade, pages) {
+  const history = trade ? 'changes' : 'range'
+  const details = trade ? 'Trade data' : 'Setup data'
+  const menus = {
+    overall: [
+      ['Score inputs', ['factors', 'structure', 'reactions', 'higher']],
+      [details, [history, 'zones', 'context']],
+      ['Supporting context', ['forming', 'volatility', 'calendar', 'releases', 'challenge']],
+    ],
+    strategy: [
+      [details, ['factors', history, 'reactions', 'zones', 'context', 'calendar', 'facts']],
+    ],
+    market: [
+      ['Market data', ['structure', 'higher', 'volatility', 'releases']],
+      [details, ['factors', history, 'reactions', 'zones', 'context']],
+    ],
+  }
+  return menus[type].map(([name, keys]) => ({
+    type, name,
+    items: keys.filter(key => pages[key]).map(key => {
+      const page = pages[key]
+      const id = (page.owner ?? 'strategy') === type ? key : type + '-' + key
+      return { ...page, id, sourceId: key }
+    }),
+  })).filter(group => group.items.length)
+}
+
+export function reviewTarget(groups, type, id) {
+  const local = groups.flatMap(group => group.items).find(page => page.sourceId === id)
+  return local?.id ?? reviewSectionId(type, id)
 }
 
 // Resolve a shortcut across the whole review before narrowing the section menu.

@@ -1,0 +1,49 @@
+.ri-status, .ri-meta {
+  display: flex; align-items: baseline; gap: .35rem .75rem; flex-wrap: wrap;
+  color: var(--text); font-size: .72rem;
+}
+.ri-status b, .ri-badge {
+  color: var(--accent); background: var(--accent-bg); border-radius: 5px;
+  font-weight: 600; padding: .17rem .4rem;
+}
+.ri-status span:last-child { margin-left: auto; }
+.review-inputs .ri-missing { border-left: 2px solid var(--caution); padding-left: .65rem; }
+.ri-views, .ri-filters { display: flex; flex-wrap: wrap; gap: .4rem; }
+.ri-views { margin: .9rem 0; padding-bottom: .8rem; border-bottom: 1px solid var(--border); }
+.coach-dialog .ri-views button { border-radius: 7px; padding-inline: .65rem; }
+.coach-dialog .ri-views button[aria-pressed=true] {
+  background: var(--accent-bg); border-color: var(--accent); color: var(--accent);
+}
+.coach-dialog .ri-filters :is(input, select) {
+  width: auto; min-width: 0; flex: 1 1 8rem; min-height: 2.15rem;
+  border-radius: 7px; border: 1px solid var(--border); padding: .4rem .5rem;
+  color: var(--text-h); background: var(--bg); font: inherit; font-size: .77rem;
+}
+.coach-dialog .ri-filters input { flex: 2 1 12rem; }
+.ri-item { padding: .75rem .85rem; }
+.ri-item + .ri-item { border-top: 1px solid var(--border); }
+.ri-item.ri-cited {
+  background: color-mix(in srgb, var(--accent) 4%, var(--bg));
+  box-shadow: inset 3px 0 var(--accent);
+}
+.ri-meta { font-size: .68rem; gap: .25rem .55rem; }
+.ri-meta b { color: var(--text-h); font-variant-numeric: tabular-nums; }
+.ri-item .coach-disclosure > summary { cursor: pointer; color: var(--accent); }
+.coach-dialog .review-inputs .ri-item p { margin-top: .28rem; }
+.review-inputs pre {
+  min-width: 0; max-height: 48vh; margin: .8rem 0; padding: .9rem;
+  font-size: .72rem; line-height: 1.6; border: 1px solid var(--border);
+  white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto;
+  background: var(--social-bg); border-radius: 8px; color: var(--text-h);
+}
+.review-inputs .ri-instructions { font-family: inherit; font-size: .81rem; }
+.review-inputs :is(pre, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@container overview (max-width: 35rem) {
+  .ri-status span:nth-child(3) { display: none; }
+  .coach-dialog .review-inputs .review-title { margin-bottom: .4rem; }
+  .ri-views { display: grid; grid-template-columns: 1fr 1fr; margin: .55rem 0; padding: 0; border: 0; }
+  .coach-dialog .ri-views button { min-height: 42px; padding-inline: .3rem; justify-content: center; }
+  .ri-filters { display: grid; grid-template-columns: 1fr 1fr; }
+  .coach-dialog .ri-filters input { grid-column: 1 / -1; }
+  .coach-dialog .ri-filters :is(input, select) { min-height: 44px; font-size: 1rem; }
+}
