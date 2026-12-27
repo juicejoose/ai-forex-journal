@@ -7,6 +7,7 @@ import { marketWindows } from './marketWindows.js'
 import { overrideWindows } from './overrideWindows.js'
 import { historyMarkers, reactionWindows } from './reactionWindows.js'
 import { structureWindows } from './structureWindows.js'
+import { eventBar } from './timelineEvents.js'
 import { weightedWindows } from './weightedWindows.js'
 import { zonePriceBand } from './ZoneBands.js'
 
@@ -50,7 +51,7 @@ function addSetupWindows(snapshot, scores, add) {
   }
 }
 
-export function assessmentTimeline(review, snapshot, assessment = 'overall', strategyGroup, verifiedWeighting) {
+export function assessmentTimeline(review, snapshot, assessment = 'overall', strategyGroup, verifiedWeighting, events = []) {
   const trade = snapshot.trade
   const entered = chartTime(trade?.entry_at)
   const through = chartTime(snapshot.data_through)
@@ -126,7 +127,10 @@ export function assessmentTimeline(review, snapshot, assessment = 'overall', str
   if (weighting?.overrides) windows.push(...overrideWindows(inputs))
   if (!windows.length && !weighted) return null
 
-  const offset = Math.min(weighted?.first ?? closed.length, ...windows.map(item => item.first))
+  // Older releases may be outside the strategy range. Keep the initial zoom and
+  // the scoring windows intact, but let the reader jump to a saved earlier bar.
+  const eventBars = events.map(event => eventBar(closed, event)).filter(index => index >= 0)
+  const offset = Math.min(initial, ...windows.map(item => item.first), ...eventBars)
   const candles = closed.slice(offset)
   if (weighted) {
     for (const window of [weighted, ...weighted.periods]) {

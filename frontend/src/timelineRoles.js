@@ -1,6 +1,9 @@
 import { assessmentTimeline } from './assessmentTimeline.js'
 import { chartTime } from './marketChartData.js'
 import { decisionModel } from './reviewDecision.js'
+import { timelineAnnotations } from './timelineAnnotations.js'
+import { timelineCitations } from './timelineCitations.js'
+import { timelineEvents } from './timelineEvents.js'
 import { zoneReactions } from './reviewZoneReactions.js'
 import { coachReadoutLabels } from './tradeCoach.js'
 
@@ -62,8 +65,13 @@ const marketGuide = {
 
 export function timelineView(review, snapshot, assessment = 'overall', overall) {
   const combined = assessment === 'overall' ? overallGuide(review, snapshot, overall) : null
-  const model = assessmentTimeline(review, snapshot, assessment, combined?.group, overall?.weighting)
-  if (!model) return null
+  const citations = timelineCitations(review, snapshot, assessment, overall)
+  const economic = timelineEvents(review, snapshot, assessment, citations)
+  const model = assessmentTimeline(review, snapshot, assessment, combined?.group, overall?.weighting, economic.events)
+  if (!model) {
+    if (!chartTime(snapshot.cutoff_at) || (!economic.events.length && !citations.length)) return null
+    return { annotations: timelineAnnotations({ candles: [], rows: [] }, economic, citations) }
+  }
   const guide = combined ?? (assessment === 'market' ? marketGuide : strategyGuide(review, snapshot, model.rows))
   const { candles } = model
   const rows = model.rows.map(row => {
@@ -96,5 +104,6 @@ export function timelineView(review, snapshot, assessment = 'overall', overall) 
   const visible = model.weighted ? [...rows, ...model.weighted.periods] : rows
   const legend = Object.entries(definitions).filter(([role]) => visible.some(row => row.role === role))
   const unmatched = Boolean(guide.group && !model.weighted)
-  return { ...model, rows, preferred, intro: guide.intro, legend, unmatched }
+  const annotations = timelineAnnotations(model, economic, citations)
+  return { ...model, rows, preferred, intro: guide.intro, legend, unmatched, annotations }
 }

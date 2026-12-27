@@ -42,6 +42,15 @@ test('adjacent candles can share a row again after zooming in, with no sideways 
   assert.deepEqual(positions(), [[200, 0], [200, 1], [220, 0]])
 })
 
+test('a tap follows the rendered marker row when several candles fit under the same symbol', () => {
+  const scale = { width: () => 300, timeToCoordinate: time => 270 + time }
+  const rows = chartRows([event], [{ ...zone, time: 11 }], scale)
+  assert.equal(rows.markerAt({ x: 282, y: 290 }, 300).time, 10)
+  assert.equal(rows.markerAt({ x: 280, y: 278 }, 300).time, 11)
+  assert.equal(rows.markerAt({ x: 280, y: 100 }, 300), undefined)
+  assert.equal(rows.markerAt(undefined, 300), undefined)
+})
+
 test('different types share the lowest row when separated and stack only on collision', () => {
   const scale = { width: () => 300, timeToCoordinate: time => time }
   const rows = chartRows([event, { ...event, time: 80 }], [{ ...zone, time: 19 }, { ...zone, time: 85 }], scale)

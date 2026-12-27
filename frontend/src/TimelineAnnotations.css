@@ -1,0 +1,46 @@
+.se-annotations { border-top: 1px solid var(--border); }
+.se-annotation-tools, .se-record-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .28rem .55rem;
+  color: var(--text); font-size: .7rem;
+}
+.se-annotation-tools { padding: .4rem .6rem; }
+.se-annotation-tools > span { margin-left: auto; }
+.se-map .se-annotations button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .38rem;
+  padding: .3rem .55rem; min-height: 32px; font-size: .73rem;
+  border: 1px solid var(--border); color: var(--text-h); background: var(--bg);
+}
+.se-map .se-annotations button:is(:hover, [aria-expanded=true]) {
+  border-color: var(--reference-color); background: color-mix(in srgb, var(--reference-color) 9%, var(--bg));
+}
+.se-citation-key, .se-event-key { width: .52rem; height: .52rem; background: #8772ed; }
+.se-event-key { border-radius: 50%; background: #ff4500; }
+.se-map .se-cited { color: light-dark(#5947b7, #beafff); font-weight: 600; }
+.se-map .se-uncited { color: var(--text); font-weight: 550; }
+.se-map .se-uncited::before { content: '· '; }
+.se-map .se-map-detail { overflow-wrap: anywhere; }
+.se-annotation-panel {
+  padding: .25rem .7rem .65rem; border-top: 1px solid var(--border); max-height: min(23rem, 48dvh);
+  overflow: auto; line-height: 1.45; overflow-wrap: anywhere;
+}
+.se-map .se-annotation-panel h5, .coach-dialog .se-annotation-panel p {
+  margin: .45rem 0; font-size: .74rem; line-height: 1.45;
+}
+.se-map .se-annotation-panel h5 { color: var(--text-h); }
+.se-annotation-panel .se-records { padding: 0; margin: 0; list-style: none; }
+.se-records li {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: .4rem .7rem; padding: .48rem 0; border-top: 1px solid var(--border); color: var(--text-h);
+}
+.se-records li > div { min-width: 0; }
+.se-records li button { flex: none; max-width: 38%; }
+.se-records li a { color: inherit; text-underline-offset: .15rem; }
+.se-record-meta { margin-block: .12rem; }
+@container assessment-map (max-width: 32rem) {
+  .se-annotation-tools { gap: .3rem; }
+  .se-map .se-annotations button { min-height: 40px; padding: .25rem .36rem; gap: .25rem; }
+  .se-annotation-tools > button { flex: 1 0 auto; }
+  .se-annotation-tools > span { margin-inline: auto; }
+  .se-records li { flex-direction: column; align-items: start; }
+  .se-records li button { max-width: 100%; }
+}

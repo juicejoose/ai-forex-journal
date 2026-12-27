@@ -51,6 +51,12 @@ Choose **About this review → Assessment tree** in any tab of Trades AI Coach o
 - **Trade assessment** marks the latest eligible H4 close that set alignment. Entry and the trade-to-date average are references. **Setup assessment** compares the saved four-factor windows and zone evidence without adding another numerical score.
 - **Independent market perspective** uses strategy readings as references and market history as context. It has no separate score. The timeline shows where the readings came from. A highlighted window does not mean the AI cited every candle.
 
+On **Where the AI looks** in Trades and Setup Evaluator, select a marked candle or use the **Marked candles** group in the chart menu. The two lists below the chart use the selected assessment's saved cutoff and New York time.
+
+- **AI citations** shows the evidence IDs the AI explicitly returned in that tab, including required references. Purple squares identify references tied to a single H4. **Cited here** on a window applies to the named reading as a whole. An average does not mark all of its candles. **No direct citation** leaves open whether the AI considered that input. See **Assessment inputs** for the full available evidence.
+- **Economic events** uses orange dots for the saved schedule or official publication times that match a candle. The trade and setup assessments show schedules, the independent perspective shows official results, and Overall can show both. Scheduled timing and published figures remain separate records even for the same event. **Calendar cited** and **Summary cited** refer to the group only. An individual release can be cited in the independent perspective.
+- The lists keep upcoming events, undated observations and events outside the saved H4 history off the price chart. A trade can show the same event at entry and review. The chart uses no later prices or live calendar data. These annotations do not change scores or verdicts.
+
 In **Overall → About this review → Where the AI looks**, the chart opens with the weighted four-factor periods shaded together. Select a period to isolate it, use **Focus range** to zoom, or choose **All periods** to compare them. Each card shows the saved New York times, H4 count, actual weight, market net and signed points toward Overall. Positive points support the saved direction, so a negative market net can add points to a short.
 
 | Review | Earlier candles | Latest completed H4 |

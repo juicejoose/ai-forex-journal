@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CandlestickSeries, LineStyle, createChart, createSeriesMarkers } from 'lightweight-charts'
 import { chartShadeBounds } from './chartView.js'
+import { ChartMarkerRows } from './ChartMarkerRows.js'
 import { chartStamp, chartTick, chartTime } from './marketChartData.js'
 import { rangeLabel } from './setupRange.js'
 import { entryCoordinate } from './tradeCoachTimeline.js'
 import { timelineView } from './timelineRoles.js'
+import TimelineAnnotations from './TimelineAnnotations.jsx'
 import WeightedWindows from './WeightedWindows.jsx'
 import { ZoneBands, zoneColor } from './ZoneBands.js'
 import './AssessmentTimeline.css'
 
-function EvidenceChart({ candles, active, focused, entryPosition, trade, initialFirst }) {
+function EvidenceChart({ candles, active, focused, entryPosition, trade, initialFirst, annotations, onPoint }) {
   const entryLine = useRef(null)
   const host = useRef(null)
   const highlights = useRef(null)
@@ -30,12 +32,15 @@ function EvidenceChart({ candles, active, focused, entryPosition, trade, initial
       localization: { locale: 'en-US', timeFormatter: chartStamp },
       grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(130,130,150,0.15)' } },
     })
+    const pins = new ChartMarkerRows()
     const series = chart.addSeries(CandlestickSeries, {
+      autoscaleInfoProvider: original => pins.fit(original()),
       borderVisible: false, priceLineVisible: false, lastValueVisible: false,
       priceFormat: { type: 'price', precision: 5, minMove: 0.00001 },
     })
     const zones = new ZoneBands()
     series.attachPrimitive(zones)
+    series.attachPrimitive(pins)
     const entryPrice = Number(trade?.entry_price)
     let entryPriceLine = null
     if (Number.isFinite(entryPrice) && entryPrice > 0) {
@@ -46,13 +51,25 @@ function EvidenceChart({ candles, active, focused, entryPosition, trade, initial
     const updateTheme = () => chart.applyOptions({ layout: theme() })
     preference.addEventListener('change', updateTheme)
     const markers = createSeriesMarkers(series, [])
-    api.current = { chart, series, zones, markers, entryPriceLine, margins: series.priceScale().options().scaleMargins }
+    api.current = { chart, series, zones, markers, pins, entryPriceLine, margins: series.priceScale().options().scaleMargins }
     return () => {
       preference.removeEventListener('change', updateTheme)
       chart.remove()
       api.current = null
     }
   }, [trade])
+
+  useEffect(() => {
+    const { chart, pins } = api.current
+    pins.setMarkers(annotations.markers)
+    function select({ time, point }) {
+      const marker = pins.markerAt(point, chart.panes()[0].getHeight())
+      const pin = annotations.byTime.get(marker?.time ?? time)
+      if (pin) onPoint(pin.id)
+    }
+    chart.subscribeClick(select)
+    return () => chart.unsubscribeClick(select)
+  }, [annotations, onPoint, trade])
 
   useEffect(() => {
     const { chart, series, zones, markers, entryPriceLine, margins } = api.current
@@ -112,13 +129,14 @@ function EvidenceChart({ candles, active, focused, entryPosition, trade, initial
   </div>
 }
 
-function TimelineRow({ item, candles, selected, onPick }) {
+function TimelineRow({ item, candles, selected, onPick, cited }) {
   const count = item.last - item.first + 1
   return <button type="button" className="se-map-window" data-role={item.role}
     aria-pressed={selected} onClick={onPick}>
     <span className="se-map-name">{item.label}
       {item.note && <small>{item.note}</small>}
       {item.scoredReaction && <small>Latest reaction scored</small>}
+      {cited && <small className="se-cited">Cited here</small>}
     </span>
     <span className="se-map-date">{rangeLabel(candles[item.first].open_time)}</span>
     <span className="se-map-track" aria-hidden="true">
@@ -131,17 +149,26 @@ function TimelineRow({ item, candles, selected, onPick }) {
   </button>
 }
 
-export default function AssessmentTimeline({ review, snapshot, overall, initialWindow, assessment = 'overall' }) {
+export default function AssessmentTimeline({ review, snapshot, overall, initialWindow, assessment = 'overall', onOpen }) {
   const model = useMemo(() => timelineView(review, snapshot, assessment, overall),
     [review, snapshot, assessment, overall])
   const trade = snapshot.trade
   const [selected, setSelected] = useState(initialWindow)
   const [focused, setFocused] = useState(null)
+  const [panel, setPanel] = useState(null)
   const chart = useRef(null)
-  if (!model) return <p>There are no matching saved candles for this review.</p>
-  const { rows, candles, through, cutoff, missing, weighted } = model
+  const selectPoint = useCallback(id => {
+    setSelected(id)
+    setPanel('point')
+    setFocused(true)
+  }, [])
+  if (!model?.candles) return <div className="se-map">
+    <p>There are no matching saved candles for this review.</p>
+    {model && <TimelineAnnotations annotations={model.annotations} panel={panel} setPanel={setPanel} onOpen={onOpen} />}
+  </div>
+  const { rows, candles, through, cutoff, missing, weighted, annotations } = model
   const evidence = weighted ? rows.filter(row => row.id !== 'latest') : rows
-  const options = weighted ? [weighted, ...weighted.periods, ...evidence] : evidence
+  const options = [...(weighted ? [weighted, ...weighted.periods] : []), ...evidence, ...annotations.pins]
   const groups = new Map()
   for (const row of evidence) {
     if (!groups.has(row.group)) groups.set(row.group, [])
@@ -149,13 +176,18 @@ export default function AssessmentTimeline({ review, snapshot, overall, initialW
   }
   const active = options.find(row => row.id === selected) ?? options.find(row => row.id === model.preferred) ?? options[0]
   const { band } = active
-  const forming = active.id === 'forming'
+  const forming = candles[active.last].complete === false
+  const cited = annotations.byWindow.get(active.id)
   function pick(id, event) {
-    setSelected(id)
     const item = options.find(option => option.id === id)
-    setFocused(item?.group && item.last - item.first < 30 && item.group !== 'Strategy readings' ? true : null)
-    const panel = chart.current.closest('.review-content')
-    if (event.detail && panel && chart.current.getBoundingClientRect().top < panel.getBoundingClientRect().top) {
+    if (item?.events) selectPoint(id)
+    else {
+      setSelected(id)
+      setPanel(null)
+      setFocused(item?.group && item.last - item.first < 30 && item.group !== 'Strategy readings' ? true : null)
+    }
+    const content = chart.current.closest('.review-content')
+    if (event.detail && content && chart.current.getBoundingClientRect().top < content.getBoundingClientRect().top) {
       chart.current.scrollIntoView({ block: 'start' })
     }
   }
@@ -178,6 +210,9 @@ export default function AssessmentTimeline({ review, snapshot, overall, initialW
             {Array.from(groups, ([name, items]) => <optgroup label={name} key={name}>
               {items.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}
             </optgroup>)}
+            {annotations.pins.length > 0 && <optgroup label="Marked candles">
+              {annotations.pins.map(pin => <option key={pin.id} value={pin.id}>{pin.label}</option>)}
+            </optgroup>}
           </select>
           {band && <b className="se-map-zone" style={{ '--zone-color': zoneColor(band.kind) }}>
             {band.kind === 'range' ? 'H4 range' : band.kind === 'support' ? 'Support' : 'Resistance'} · {band.lower.toFixed(5)}
@@ -190,13 +225,17 @@ export default function AssessmentTimeline({ review, snapshot, overall, initialW
         </button>
       </div>
       <EvidenceChart candles={candles} active={active} focused={focused} entryPosition={model.entryPosition}
-        trade={trade} initialFirst={model.initialFirst} />
+        trade={trade} initialFirst={model.initialFirst} annotations={annotations} onPoint={selectPoint} />
       <p className="se-map-detail" aria-live="polite"><b className="se-map-tag">{active.role}</b>{' '}
-        {active.note && <strong>{active.note} · </strong>}{active.detail}</p>
+        {active.note && <strong>{active.note} · </strong>}{active.detail}
+        {cited && <span className="se-cited"> Cited here · {[...new Set(cited.flatMap(ref => ref.uses))].join(', ')}</span>}
+        {!cited && !active.events && !active.periods && !active.part && <span className="se-uncited"> No direct citation</span>}</p>
+      <TimelineAnnotations annotations={annotations} active={active} panel={panel} setPanel={setPanel}
+        onPick={pick} onOpen={onOpen} />
     </div>
-    {weighted && <WeightedWindows weighted={weighted} active={active} onPick={pick} />}
+    {weighted && <WeightedWindows weighted={weighted} active={active} onPick={pick} citations={annotations.byWindow} />}
     <div className="se-map-key">
-      <span>Choose a window above or select a row to highlight its candles.</span>
+      <span>Only windows explicitly referenced in this assessment carry a “Cited here” label.</span>
       {candles.at(-1).complete === false && <span className="se-map-partial">Forming · unscored</span>}
       <span>After cutoff · excluded</span>
     </div>
@@ -204,13 +243,15 @@ export default function AssessmentTimeline({ review, snapshot, overall, initialW
       <summary>What the labels mean</summary>
       <dl>{model.legend.map(([role, meaning]) => <div key={role} data-role={role}>
         <dt className="se-map-tag">{role}</dt><dd>{meaning}</dd>
-      </div>)}</dl>
+      </div>)}
+        <div><dt className="se-cited">Cited here</dt><dd>The AI returned an ID for this evidence. Other rows show available context or Python calculations. A score alone does not count as a citation.</dd></div>
+      </dl>
     </details>
     <div className="se-map-rows" role="group" aria-label="Saved evidence windows, start times in New York">
       {Array.from(groups, ([name, items]) => <section className="se-map-group" key={name}>
         <h5>{name}</h5>
         {items.map(item => <TimelineRow key={item.id} item={item} candles={candles}
-          selected={item.id === active.id} onPick={event => pick(item.id, event)} />)}
+          cited={annotations.byWindow.has(item.id)} selected={item.id === active.id} onPick={event => pick(item.id, event)} />)}
       </section>)}
     </div>
     <div className="se-map-notes">

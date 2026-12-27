@@ -103,7 +103,7 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
       completed && { id: id('tree'), label: 'Assessment tree', view: ReviewTree,
         props: { review, snapshot, windows, overall, forming, market, independent } },
       completed && { id: id('timeline'), label: 'Where the AI looks', timeline: true,
-        content: <AssessmentTimeline {...shared} overall={overall} initialWindow={selected.subsection} /> },
+        content: <AssessmentTimeline {...shared} overall={overall} initialWindow={selected.subsection} onOpen={openDetail} /> },
       (completed || (assessment === 'strategy' && snapshot.catalog)) && {
         id: id('inputs'), label: 'Assessment inputs', view: ReviewInputs,
         props: { review, snapshot, overall, inputView: selected.subsection,

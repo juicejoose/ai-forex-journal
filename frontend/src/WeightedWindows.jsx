@@ -7,7 +7,7 @@ function Contribution({ points }) {
   </b>
 }
 
-export default function WeightedWindows({ weighted, active, onPick }) {
+export default function WeightedWindows({ weighted, active, onPick, citations }) {
   const { group, periods, count, empty } = weighted
   return <section className="se-periods" aria-label="Four-factor scoring periods">
     <div className="se-period-summary">
@@ -25,6 +25,7 @@ export default function WeightedWindows({ weighted, active, onPick }) {
         <span>{part.candle_count} H4 · {part.weight}% weight
           {part.points !== null && <> · {part.candle_count > 1 ? 'Avg net' : 'Net'} {part.net_score.toFixed(2)}</>}
         </span>
+        {citations.has(id) && <span className="se-cited">Cited here</span>}
       </button>)}
     </div>
     {empty.length > 0 && <p>No candles in {empty.join(' or ')}. Python redistributed the weight across the remaining periods.</p>}
