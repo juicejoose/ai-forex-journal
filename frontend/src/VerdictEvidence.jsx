@@ -29,7 +29,7 @@ export default function VerdictEvidence({ overall, snapshot, onOpen }) {
   const direction = ['long', 'short'].includes(side) ? 'your ' + side : 'the direction'
   const { supports, conflicts, context } = verdictGroups(overall, side)
   return <section className="verdict-evidence">
-    <h4 data-verdict-evidence tabIndex={-1}>What shaped this verdict</h4>
+    <h4 data-review-evidence tabIndex={-1}>What shaped this verdict</h4>
     <p>The AI cited these observations in its explanation.{overall.weighting && ' They carry no extra points.'}</p>
     <div className="verdict-sides">
       <EvidenceGroup title={pending ? 'Support at entry' : 'Supports ' + direction}

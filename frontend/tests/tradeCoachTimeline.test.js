@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { assessmentTimeline } from '../src/assessmentTimeline.js'
-import { coachScoreHistory } from '../src/tradeCoachTimeline.js'
+import { coachScoreHistory, entryCoordinate, entryPosition } from '../src/tradeCoachTimeline.js'
+import { timelineView } from '../src/timelineRoles.js'
 
 const at = hour => new Date(Date.UTC(2026, 9, 19, 1 + hour)).toISOString()
 const price = { open: 1.124, high: 1.126, low: 1.122, close: 1.125 }
@@ -20,6 +21,46 @@ const snapshot = {
   forming_candle: { ...price, open_time: at(36), as_of: at(37), scheduled_close: at(40),
     complete: false, last: 1.123, indicators: {}, if_closed_now: {}, zone_reads: [] },
 }
+
+test('the entry line stays within its H4 candle when zoomed, including edge entries', () => {
+  const position = hour => entryPosition([entry, ...closes], Date.parse(at(hour)) / 1000)
+  for (const width of [10, 80]) {
+    const scale = { logicalToCoordinate: i => {
+      assert.ok(Number.isInteger(i))
+      return 75 + i * width
+    } }
+    assert.equal(entryCoordinate(scale, position(-4)), 75 - 0.5 * width)
+    assert.equal(entryCoordinate(scale, position(0)), 75 + 0.5 * width)
+    assert.equal(entryCoordinate(scale, position(1)), 75 + 0.75 * width)
+    assert.equal(entryCoordinate(scale, position(36)), 75 + 9.5 * width)
+    assert.equal(entryCoordinate(scale, position(40)), null)
+  }
+  assert.equal(entryCoordinate({ logicalToCoordinate: () => null }, position(1)), null)
+})
+
+test('only a verified latest close sets trade alignment, even if other windows contain it', () => {
+  const attempt = { result: { assessment: 'balanced' } }
+  const readout = { hold_closes: 9, strategy_alignment: 'balanced', factor_history: [],
+    price_action: { status: 'no_match', matches: [] } }
+  const data = { ...snapshot, latest_summary: { net_score: 0 }, catalog: { readout, facts: [] } }
+  const view = timelineView(attempt, data, 'strategy')
+  assert.equal(view.preferred, 'latest')
+  assert.deepEqual(view.rows.map(row => [row.id, row.role]), [
+    ['entry', 'Reference'], ['hold', 'Reference'], ['recent', 'Context'], ['latest', 'Scored'],
+  ])
+  for (const change of [{ covers_latest_close: false }, { latest_summary: { net_score: null } },
+    { latest_summary: {} }, { latest: closes[0] }, { catalog: { readout: { ...readout, strategy_alignment: 'supported' } } },
+    { catalog: { facts: [] } }]) {
+    const stale = timelineView(attempt, { ...data, ...change }, 'strategy')
+    assert.ok(!stale.rows.some(row => row.role === 'Scored'))
+    assert.match(stale.intro, /no verified/)
+  }
+  const waiting = timelineView({ result: { assessment: 'no_new_close' } }, {
+    ...data, data_through: at(0), cutoff_at: at(2), catalog: { readout: { ...readout, hold_closes: 0 } },
+  }, 'strategy')
+  assert.equal(waiting.preferred, 'entry')
+  assert.deepEqual(waiting.rows.map(row => row.role), ['Reference'])
+})
 
 test('trade timelines use entry and in-trade closes, excluding provisional and later prices from both individual views', () => {
   const market_context = { version: 'review_context_v1', through: at(36), structure: { bars: 6, highs: [], lows: [] },

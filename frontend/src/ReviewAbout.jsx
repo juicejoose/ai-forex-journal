@@ -99,17 +99,32 @@ export function AssessmentGuide({ review, snapshot, assessment }) {
   </div>
 }
 
-export function AssessmentRecord({ review, snapshot, assessment }) {
+export function ReviewInfoButton({ dialog }) {
+  return <button type="button" className="review-info-button" title="Review info" aria-label="Review info"
+    aria-haspopup="dialog" onClick={() => dialog.current.showModal()}>
+    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none"
+      stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+      <circle cx="10" cy="10" r="8" />
+      <path d="M10 9v5M10 6h.01" />
+    </svg>
+    <span>Review info</span>
+  </button>
+}
+
+export function AssessmentRecord({ dialog, review, snapshot }) {
+  const titleId = useId()
   const { timing, versions } = reviewRecord(review, snapshot)
   const complete = review.status === 'completed'
-  const title = assessment === 'market' ? 'Independent market perspective'
-    : assessment === 'strategy' ? (snapshot.trade ? 'Trade assessment' : 'Setup assessment')
-    : (snapshot.trade ? 'Trade review' : 'Setup assessment')
-  return <>
-    <div className="rd-record">
-      <h5>{title}</h5>
-      <span className="rd-pill" data-tone={complete ? 'positive' : 'caution'}>{review.status}</span>
-    </div>
+  return <dialog ref={dialog} aria-labelledby={titleId} className="review-info review-overview review-detail"
+    onCancel={event => event.stopPropagation()}>
+    <header className="rd-record">
+      <div>
+        <h4 id={titleId}>Assessment record</h4>
+        <span>{snapshot.trade ? 'Trade review' : 'Setup assessment'}</span>
+        <span className="rd-pill" data-tone={complete ? 'positive' : 'caution'}>{review.status}</span>
+      </div>
+      <button type="button" onClick={() => dialog.current.close()} aria-label="Close review info">Done</button>
+    </header>
     {snapshot.market_closure && <p className="rd-help">Market closed at cutoff — {snapshot.market_closure.name}. Prices through {reviewStamp(snapshot.data_through)}.</p>}
     <dl className="rd-stats rd-times">{timing.map(([label, time]) => <div key={label}>
       <dt>{label}</dt><dd>{reviewStamp(time)}</dd>
@@ -119,7 +134,8 @@ export function AssessmentRecord({ review, snapshot, assessment }) {
       <dl className="rd-versions">{versions.map(([label, value]) =>
         <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     </section>
-    <p className="rd-help">Times are in New York. {complete && 'The AI used evidence saved at the cutoff. Its interpretation leaves the strategy scores unchanged.'}
-      {complete && assessment !== 'overall' && review.result?.independent_review && ' The tabs share one saved review, model and cutoff.'}</p>
-  </>
+    <p className="rd-help">Times are in New York.
+      {complete && ' The AI used evidence saved at the cutoff. Its interpretation leaves the strategy scores unchanged.'}
+      {complete && (review.result?.overall_assessment || review.result?.independent_review) && ' All tabs share this review, model and cutoff.'}</p>
+  </dialog>
 }

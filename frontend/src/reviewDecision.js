@@ -101,7 +101,7 @@ export function decisionModel(review, snapshot, overall) {
     const weighted = (trade ? snapshot : review.score_context)?.weighting
     if (review.result?.overall_assessment || weighted || /_(weighting|overrides)$/.test(review.prompt_version)) {
       return { kind: 'unavailable', title: 'Decision unavailable',
-        text: 'The saved assessment could not be verified against its evidence. Open the assessment record to check the review version and cutoff.' }
+        text: 'The saved assessment could not be verified against its evidence. Open Review info to check the review version and cutoff.' }
     }
     return { kind: 'early', title: 'Earlier review format',
       text: 'This review predates the combined verdict. It has no saved weighting or override decision.' }

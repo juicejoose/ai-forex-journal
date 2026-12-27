@@ -41,7 +41,7 @@ export function zoneReactions(review, snapshot, weighting) {
     if (!zone || (trade && (!['supports', 'opposes', 'mixed'].includes(price?.status) ||
         !price.matches?.some(m => m.zone_id === zoneId && m.event_id === event.id &&
           m.kind === event.kind && m.direction === event.direction)))) continue
-    matches.push({ id, label: zone.label, event, role, scored: ids ? ids.includes(id) : null })
+    matches.push({ id, zoneId, label: zone.label, event, role, scored: ids ? ids.includes(id) : null })
   }
   const partial = price?.partial_coverage || zones.some(zone => zone.patterns?.status !== 'covered')
   let message

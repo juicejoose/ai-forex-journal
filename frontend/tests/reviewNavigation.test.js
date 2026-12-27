@@ -4,21 +4,22 @@ import { reviewDataGroups, reviewNavigation, reviewSectionId, reviewTabIndex, re
 
 const overview = { id: 'overview', label: 'Overview' }
 const premise = { id: 'premise', label: 'Your trade premise' }
-const record = { id: 'record', label: 'Assessment record' }
+const inputs = { id: 'strategy-inputs', label: 'Assessment inputs' }
 
 const assessments = [
   { type: 'overall', name: 'Review', items: [overview] },
   { type: 'strategy', name: 'Trade evidence', items: [{ id: 'strategy' }, premise, null, { id: 'zones' }] },
-  { type: 'market', name: 'Market perspective', items: [{ id: 'market' }, { id: 'citations' }] },
+  { type: 'market', name: 'Review', items: [{ id: 'market' }, { id: 'challenge' }] },
   { type: 'overall', name: 'Supporting context', items: [{ id: 'forming' }] },
-  { type: 'overall', name: 'About this review', items: [{ id: 'timeline' }, record] },
+  { type: 'overall', name: 'About this review', items: [{ id: 'tree' }, { id: 'timeline' }, { id: 'inputs' }] },
 ]
 
 test('each assessment gets its own menu, including direct links from the trade card', () => {
   for (const [id, owner, menu] of [
-    ['overview', 'overall', ['overview', 'forming', 'timeline', 'record']],
+    ['overview', 'overall', ['overview', 'forming', 'tree', 'timeline', 'inputs']],
     ['premise', 'strategy', ['strategy', 'premise', 'zones']],
-    ['forming', 'overall', ['overview', 'forming', 'timeline', 'record']],
+    ['forming', 'overall', ['overview', 'forming', 'tree', 'timeline', 'inputs']],
+    ['market', 'market', ['market', 'challenge']],
   ]) {
     const { tabs, active, type, groups } = reviewNavigation(assessments, id)
     assert.equal(type, owner)
@@ -29,13 +30,28 @@ test('each assessment gets its own menu, including direct links from the trade c
   }
 })
 
-test('old verdict shortcuts return to Overall overview and keep Market citations separate', () => {
+test('former record locations resolve to the correct overview without leaving a record page in any tab', () => {
+  const saved = { overall: { id: 'record' }, strategy: { id: 'strategy-record' }, market: { id: 'market-record' } }
+  for (const [type, { id }] of Object.entries(saved)) {
+    const state = reviewNavigation(assessments, id, saved)
+    assert.equal(state.type, type)
+    assert.equal(state.active.id, type === 'overall' ? 'overview' : type)
+    assert.deepEqual(state.tabs.map(tab => tab.target.id), ['overview', 'strategy', 'market'])
+    assert.ok(!state.groups.some(group => group.items.some(page => page.id.endsWith('record'))))
+  }
+})
+
+test('old verdict and citation shortcuts return to their own assessment overviews', () => {
   const saved = { overall: { id: 'verdict' }, market: { id: 'citations' } }
   const { groups, active, tabs } = reviewNavigation(assessments, 'verdict', saved)
   assert.equal(active, overview)
   assert.equal(reviewTarget(groups, 'overall', 'verdict'), 'overview')
-  assert.deepEqual(tabs.map(tab => tab.target.id), ['overview', 'strategy', 'citations'])
-  assert.equal(reviewNavigation(assessments, 'citations').type, 'market')
+  assert.deepEqual(tabs.map(tab => tab.target.id), ['overview', 'strategy', 'market'])
+  const market = reviewNavigation(assessments, 'citations')
+  assert.equal(market.type, 'market')
+  assert.equal(market.active.id, 'market')
+  assert.equal(reviewTarget(market.groups, 'market', 'citations'), 'market')
+  assert.equal(reviewNavigation(assessments.filter(group => group.type !== 'market'), 'citations').active, overview)
 })
 
 test('saved data follows the assessment that uses it and keeps unique shortcuts', () => {
@@ -51,6 +67,11 @@ test('saved data follows the assessment that uses it and keeps unique shortcuts'
     const groups = type => sections.filter(group => group.type === type)
     const topics = type => groups(type).flatMap(group => group.items.map(item => item.sourceId))
     const history = trade ? 'changes' : 'range'
+    assert.deepEqual(groups('overall').map(group => group.name), ['Score inputs', 'Supporting context'])
+    assert.deepEqual(groups('strategy').map(group => group.name), ['Strategy data'])
+    assert.deepEqual(groups('market').map(group => group.name), ['Market data', 'Strategy cross-check'])
+    assert.deepEqual(groups('overall')[1].items.map(item => item.sourceId),
+      ['forming', 'volatility', 'calendar', 'releases', history, 'zones', 'context', 'challenge'])
     assert.deepEqual(groups('overall')[0].items.map(item => item.sourceId), ['factors', 'structure', 'reactions', 'higher'])
     assert.deepEqual(topics('strategy'), ['factors', history, 'reactions', 'zones', 'context', 'calendar'])
     assert.deepEqual(topics('market'), ['structure', 'higher', 'volatility', 'releases', 'factors', history, 'reactions', 'zones', 'context'])
@@ -70,12 +91,12 @@ test('saved data follows the assessment that uses it and keeps unique shortcuts'
 test('reviews with partial evidence omit unavailable items and empty submenus', () => {
   assert.deepEqual(reviewDataGroups('market', false, { forming: {}, calendar: {} }), [])
   const groups = reviewDataGroups('overall', true, { structure: null, changes: {}, zones: false })
-  assert.deepEqual(groups.map(g => g.name), ['Trade data'])
+  assert.deepEqual(groups.map(g => g.name), ['Supporting context'])
   assert.deepEqual(groups[0].items.map(page => page.id), ['overall-changes'])
 })
 
 test('About shortcuts stay within each tab and preserve separate saved candle windows', () => {
-  const pages = ['tree', 'timeline', 'inputs', 'record']
+  const pages = ['tree', 'timeline', 'inputs']
   const types = ['overall', 'strategy', 'market']
   const groups = types.map(type => ({ type, name: 'About this review',
     items: pages.map(id => ({ id: reviewSectionId(type, id) })) }))
@@ -108,7 +129,7 @@ test('an unavailable outcome shortcut or remembered section falls back to the ov
 test('former evidence and guide links resolve to Assessment inputs in the correct tab', () => {
   const types = ['overall', 'strategy', 'market']
   const groups = types.map(type => ({ type, name: 'About this review',
-    items: [{ id: reviewSectionId(type, 'inputs') }, { id: reviewSectionId(type, 'record') }] }))
+    items: [{ id: reviewSectionId(type, 'inputs') }, { id: reviewSectionId(type, 'tree') }] }))
   for (const type of types) {
     const prefix = type === 'overall' ? '' : type + '-'
     const state = reviewNavigation(groups, prefix + 'guide')
@@ -119,7 +140,7 @@ test('former evidence and guide links resolve to Assessment inputs in the correc
   assert.equal(reviewNavigation(groups, 'facts').active.id, 'strategy-inputs')
   assert.equal(reviewNavigation([groups[1]], 'facts').active.id, 'strategy-inputs')
   const saved = { id: 'market-inputs', subsection: 'scoring' }
-  assert.deepEqual(reviewNavigation(groups, 'record', { market: saved }).tabs[2].target, saved)
+  assert.deepEqual(reviewNavigation(groups, 'tree', { market: saved }).tabs[2].target, saved)
 })
 
 test('the two earlier scoring locations lead to the same Overall breakdown and restore in the correct tab', () => {
@@ -127,7 +148,7 @@ test('the two earlier scoring locations lead to the same Overall breakdown and r
   const sections = [
     { type: 'overall', name: 'Review', items: [overview, scoring] },
     { type: 'strategy', name: 'Review', items: [{ id: 'strategy' }] },
-    { type: 'market', name: 'Market perspective', items: [{ id: 'market' }] },
+    { type: 'market', name: 'Review', items: [{ id: 'market' }] },
   ]
   for (const previous of ['weighting', 'overrides']) {
     const state = reviewNavigation(sections, previous)
@@ -145,10 +166,10 @@ test('the two earlier scoring locations lead to the same Overall breakdown and r
 
 test('returning to a tab restores only a section owned by that tab, including a chart shortcut', () => {
   const saved = { overall: { id: 'timeline', subsection: 'structure' },
-    strategy: { id: 'zones' }, market: { id: 'citations' } }
+    strategy: { id: 'zones' }, market: { id: 'challenge' } }
   const { tabs } = reviewNavigation(assessments, 'premise', saved)
   assert.deepEqual(tabs.map(tab => tab.target), [saved.overall, saved.strategy, saved.market])
-  const stale = reviewNavigation(assessments, 'record', { strategy: saved.market, market: { id: 'missing' } })
+  const stale = reviewNavigation(assessments, 'tree', { strategy: saved.market, market: { id: 'missing' } })
   assert.deepEqual(stale.tabs.map(tab => tab.target.id), ['overview', 'strategy', 'market'])
 })
 
@@ -156,8 +177,8 @@ test('an earlier setup keeps its available details and skips empty tabs', () => 
   const { tabs, active, groups } = reviewNavigation([
     { type: 'strategy', name: 'Review', items: [overview] },
     { type: 'strategy', name: 'Setup evidence', items: [{ id: 'range' }, false] },
-    { type: 'market', name: 'Market perspective', items: [false, null] },
-    { type: 'strategy', name: 'About this review', items: [record] },
+    { type: 'market', name: 'Review', items: [false, null] },
+    { type: 'strategy', name: 'About this review', items: [inputs] },
   ], 'range')
   assert.equal(active.id, 'range')
   assert.deepEqual(tabs, [{ type: 'strategy', target: { id: 'overview' } }])
@@ -168,11 +189,11 @@ test('a trade premise shortcut selects the requested panel and hides missing sec
   const { groups, active } = reviewNavigation([
     { name: 'Review', items: [overview, null] },
     { name: 'Trade evidence', items: [premise, false] },
-    { name: 'Market perspective', items: [false, undefined] },
-    { name: 'About this review', items: [record] },
+    { name: 'Review', items: [false, undefined] },
+    { name: 'About this review', items: [inputs] },
   ], 'premise')
   assert.equal(active, premise)
-  assert.deepEqual(groups.map(group => group.items), [[overview], [premise], [record]])
+  assert.deepEqual(groups.map(group => group.items), [[overview], [premise], [inputs]])
 })
 
 test('a saved review missing the selected section opens its own overview', () => {

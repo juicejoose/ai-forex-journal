@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { assessmentTimeline } from '../src/assessmentTimeline.js'
+import { timelineView } from '../src/timelineRoles.js'
 
 const price = { open: 1.121, high: 1.125, low: 1.119, close: 1.122 }
 const at = hours => new Date(Date.UTC(2026, 9, 16, 17 + hours)).toISOString()
@@ -137,11 +138,13 @@ test('setup timelines keep strategy windows and zones, reserve structure for mar
   const attempt = { result: { overall_assessment: {}, independent_review: { market_read: 'Saved read' } },
     score_context: { ...scores, zone_reviews: { Z1: zone }, market_context: market } }
   for (const type of ['strategy', 'market', 'overall']) {
-    const model = assessmentTimeline(attempt, snapshot, type)
+    const model = timelineView(attempt, snapshot, type, null)
     const ids = model.rows.map(row => row.id)
     assert.ok(ids.includes('custom') && ids.includes('zone-Z1'))
     assert.equal(ids.includes('structure'), type !== 'strategy')
     assert.equal(ids.includes('forming'), type === 'overall')
+    assert.equal(model.rows.find(row => row.id === 'forming')?.role, type === 'overall' ? 'Provisional' : undefined)
+    assert.ok(!model.rows.some(row => row.role === 'Scored'))
     assert.equal(model.candles.at(-1).close_time, type === 'overall' ? at(65) : at(64))
   }
 })

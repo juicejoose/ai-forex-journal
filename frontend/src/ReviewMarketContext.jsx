@@ -106,12 +106,18 @@ export function NewsContext({ news, newsRead, entryAt }) {
   </>
 }
 
+export function CitedFacts({ facts }) {
+  return <ul className="rd-lines">{facts.map(fact =>
+    <li key={fact.id}><span className="rd-id">{fact.id}</span> {displayFact(fact.text)}</li>
+  )}</ul>
+}
+
 function Observation({ item, label, tone }) {
   return <section className="rd-panel" data-tone={tone}>
     <h5>{label}</h5>
     <p>{item.explanation}</p>
     <EvidenceDisclosure summary={'Cited facts (' + item.cited.length + ')'}>
-      <ul className="rd-lines">{item.cited.map(fact => <li key={fact.id}><span className="rd-id">{fact.id}</span> {displayFact(fact.text)}</li>)}</ul>
+      <CitedFacts facts={item.cited} />
     </EvidenceDisclosure>
   </section>
 }

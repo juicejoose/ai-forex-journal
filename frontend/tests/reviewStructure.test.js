@@ -80,3 +80,24 @@ test('markers disappear for mismatched chart candles and old reviews keep their 
   assert.equal(assessmentTimeline(review, snapshot).rows[0].markers.length, 0)
   assert.equal(assessmentInputs(review, snapshot).some(row => row[0] === 'Structure details'), false)
 })
+
+test('break windows include the two left neighbors and mark pivot, confirmation and break on the saved candles', () => {
+  for (const trade of [true, false]) {
+    const { review, snapshot } = sample(trade)
+    for (const tab of ['overall', 'market']) {
+      const model = assessmentTimeline(review, snapshot, tab)
+      const event = model.rows.find(row => row.id.startsWith('break-'))
+      assert.deepEqual([event.first, event.last], [12, 20])
+      assert.deepEqual(event.markers.map(m => m.time), [14, 16, 20].map(i => Date.parse(time(i))/1000))
+      const timing = model.rows.find(row => row.id === 'persistence')
+      assert.deepEqual([timing.first, timing.last], [15, 20])
+      assert.equal(timing.markers[0].time, Date.parse(time(16))/1000)
+      const range = model.rows.find(row => row.id === 'consolidation')
+      assert.deepEqual([range.band.start, range.band.end, range.band.kind], [15,20,'range'])
+    }
+    assert.equal(assessmentTimeline(review, snapshot, 'strategy'), null)
+    snapshot.source_candles[14].low = 1.086
+    const { rows } = assessmentTimeline(review, snapshot)
+    assert.ok(!rows.some(row => row.id.startsWith('break-') || row.id === 'persistence'))
+  }
+})

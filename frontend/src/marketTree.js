@@ -75,7 +75,8 @@ function interpretation(independent, market) {
   const { perspective, counterargument, blindSpots, check } = independent
   const citations = item => item.cited.map(fact => [fact.id, displayFact(fact.text)])
   const nodes = [{
-    id: 'perspective', title: 'Independent view', target: 'citations', summary: 'Signal overlap and confirmation',
+    id: 'perspective', title: 'Independent view', target: 'market', subsection: 'evidence',
+    summary: 'Signal overlap and confirmation',
     rows: [
       ['Interpretation', perspective.explanation], ...citations(perspective),
       ['Boundary', 'The AI can use general principles to explain indicator lag and shared price inputs. Every market observation must come from the saved review. Later candles and live news are excluded.'],

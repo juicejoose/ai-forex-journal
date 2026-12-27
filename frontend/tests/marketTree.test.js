@@ -50,6 +50,31 @@ test('both perspectives show saved cross-checks, market evidence, validated expl
   }
 })
 
+test('both independent trees open cited facts on the Market overview and keep challenges separate', () => {
+  for (const trade of [true, false]) {
+    const { interpretation } = sample(trade).tree()
+    const perspective = interpretation.find(node => node.id === 'perspective')
+    assert.equal(perspective.target, 'market')
+    assert.equal(perspective.subsection, 'evidence')
+    assert.equal(interpretation.find(node => node.id === 'challenge').target, 'challenge')
+  }
+})
+
+test('the independent view uses only its own citations from the selected setup range', () => {
+  const { review, snapshot, tree } = sample(false)
+  review.result.independent_review.perspective = { explanation: 'The range matters.', fact_ids: ['score_custom'] }
+  for (const text of ['First saved range', 'Second saved range']) {
+    review.score_context.facts = [{ id: 'score_custom', text }]
+    const independent = independentEvidence(review, snapshot)
+    assert.deepEqual(independent.perspective.cited, [{ id: 'score_custom', text }])
+    assert.deepEqual(independent.counterargument.cited, snapshot.catalog.facts)
+    assert.deepEqual(tree().interpretation[0].rows[1], ['score_custom', text])
+  }
+  review.score_context.facts = []
+  assert.equal(independentEvidence(review, snapshot), null)
+  assert.equal(tree().interpretation[0].target, 'record')
+})
+
 test('legacy, late and unverified records never supply a fresh market reading', () => {
   const { review, snapshot, context, tree } = sample(true)
   context.version = 'review_context_v1'

@@ -76,7 +76,7 @@ function HoldSummary({ alignment, hold }) {
   </>
 }
 
-export default function TradeCoachReview({ review, record, labels, alignment, initialSection, onSectionChange }) {
+export default function TradeCoachReview({ review, record, labels, alignment, initialSection, onSectionChange, infoDialog }) {
   const [zoneId, setZoneId] = useState(null)
   const { snapshot, result, hold_alignment: hold } = review
   const { catalog } = snapshot
@@ -123,7 +123,7 @@ export default function TradeCoachReview({ review, record, labels, alignment, in
   const title = result?.overall_assessment ? 'Trade assessment' : labels ? 'Coach interpretation'
     : coachLabels[result?.assessment] + ' · earlier review method'
   return <ReviewReader review={review} snapshot={snapshot} sections={sections} initialSection={initialSection} windows={windows}
-    onSectionChange={onSectionChange}
+    onSectionChange={onSectionChange} infoDialog={infoDialog}
     outcome={SHOW_ASSESSMENT_OUTCOMES && review.status === 'completed' && <TradeCoachOutcome review={review} record={record} />}>
     {result && <ReviewAnalysis title={title} noteTitle="Main concern" note={result.main_concern}>
       <p>{result.summary}</p>

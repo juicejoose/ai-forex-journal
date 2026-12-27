@@ -39,13 +39,41 @@ Choose **Expand** to switch between three tabs. Each has its own overview and ex
 - **Setup assessment** or **Trade assessment** shows the strategy interpretation, four-factor scores, zone comparison, supporting and conflicting evidence, and conditions to watch. Setups include the saved range. Trades include the entry premise and changes since entry.
 - **Independent market perspective** shows the unscored interpretation, cited facts and counterargument. **Market data** separates H4 structure, daily and weekly closes, volatility and official releases. The forming candle belongs only to Overall. Scheduled events appear in Overall and the strategy assessment as timing context.
 
-**Trade data** and **Setup data** group the saved history, zone comparison and original inputs for the selected review. The latest eligible completed H4 close determines which zone reactions qualify. Open **Zone comparison** for earlier visits and the saved chart. Shared evidence opens within the active assessment. The saved strategy interpretation stays in the Trade or Setup tab.
+Find saved history, zone comparisons and review notes under **Supporting context** in Overall, **Strategy data** in the Trade or Setup assessment, and **Strategy cross-check** in Market. The latest eligible completed H4 close determines which zone reactions qualify. Open **Zone comparison** for earlier visits and the saved chart. Shared evidence opens within the active assessment. The saved strategy interpretation stays in the Trade or Setup tab.
 
-Each completed assessment has its own **About this review** menu. **Assessment tree** explains how that result was reached using its saved readings and cited evidence. The AI selects a setup label from validated evidence. For current trade reviews, Python sets alignment from the latest eligible H4 close. The independent perspective checks the premise against broader market evidence without assigning a score.
+Each completed assessment has three items under **About this review** — **Assessment tree**, **Where the AI looks** and **Assessment inputs**. **Assessment tree** explains how that result was reached using its saved readings and cited evidence. The AI selects a setup label from validated evidence. For current trade reviews, Python sets alignment from the latest eligible H4 close. The independent perspective checks the premise against broader market evidence without assigning a score.
 
-Choose **About this review → Assessment tree** in any tab of Trades AI Coach or Setup Evaluator. Expand the result to see the saved cutoff and versions. Follow the Python and AI branches to inspect individual calculations, rules and cited evidence. Each branch links to the relevant detail when available. The tree reads the selected review without fetching live prices, generating a new assessment or applying newer rules to an earlier review.
+Choose **About this review → Assessment tree** in any tab of Trades AI Coach or Setup Evaluator. Expand the result to see the saved cutoff and a shortcut to **Review info**. Follow the Python and AI branches to inspect individual calculations, rules and cited evidence. Each branch links to the relevant detail when available. The tree reads the selected review without fetching live prices, generating a new assessment or applying newer rules to an earlier review.
 
-**Assessment inputs** brings the evidence, input guide and original request together for each tab. **Where the AI looks** highlights its candle windows, including zones with saved history. **Assessment record** shows the shared cutoff, model, prompt and strategy version. Overall also shows numerical weighting and conditional overrides when available. These pages use saved data and make no additional AI requests.
+**Assessment inputs** brings the evidence, input guide and original request together for each tab. **Where the AI looks** highlights the saved H4 windows behind each assessment. Select a row to see the candles and open **What the labels mean** for that tab’s legend. These pages use saved data and make no additional AI requests.
+
+- **Overall** marks verified scoring inputs as **Scored**, including a measured zero. Overlapping averages are **Reference** readings. Zone history is **Context**, with a separate note when a verified reaction at the latest close counted. Only Overall can show a **Provisional** forming candle. See **Scoring breakdown** for the full weighting and override checks.
+- **Trade assessment** marks the latest eligible H4 close that set alignment. Entry and the trade-to-date average are references. **Setup assessment** compares the saved four-factor windows and zone evidence without adding another numerical score.
+- **Independent market perspective** uses strategy readings as references and market history as context. It has no separate score. The timeline shows where the readings came from. A highlighted window does not mean the AI cited every candle.
+
+In **Overall → About this review → Where the AI looks**, the chart opens with the weighted four-factor periods shaded together. Select a period to isolate it, use **Focus range** to zoom, or choose **All periods** to compare them. Each card shows the saved New York times, H4 count, actual weight, market net and signed points toward Overall. Positive points support the saved direction, so a negative market net can add points to a short.
+
+| Review | Earlier candles | Latest completed H4 |
+| --- | --- | --- |
+| Trades | 25% for earlier closes after entry | 30% |
+| Setup Evaluator | 10% before the saved custom start and 25% from that start until the latest candle opens | 20% |
+
+The three or two periods together account for 55% of Overall. An empty period shares its weight across the remaining periods. A period with missing scores keeps its weight and shows **Unavailable**. The chart matches each period to saved candles by opening time, closing time and count. If the full set cannot be matched, the combined shading is withheld. Forming candles and later chart prices are always outside the weighted periods.
+
+Use the **Chart window** selector or the grouped rows below the chart to explore the evidence saved with a review. Short windows open zoomed in. **Show all** restores the available chart history. Only the highlighted candles belong to the selected window. Outside candles give context.
+
+| Window | What to look for |
+| --- | --- |
+| Market structure | Dots show confirmed swings within up to 60 H4 candles. Select a saved break to see the swing, its confirmation two closes later and the closing breach. Persistence timing shows the six-close freshness check. |
+| Higher timeframes | Each shaded section covers a completed day or week. Dots mark the closing candles used to compare the last three periods. Saved boundaries account for weekends and shortened trading weeks. |
+| Volatility | ATR14 inputs show the history used for Wilder smoothing, up to 300 H4 candles. The separate comparison highlights the prior 20 ATR readings and ends before the latest reading. |
+| Consolidation | The blue box spans the high and low of the last six closes. The dot just before the box marks the ATR14 baseline used for the range limit. |
+| Zone reactions | Select a saved rejection, breakout or held retest to see its approach and confirmation. A held retest links back to the original breakout. A zone’s history shows earlier events as context. |
+| Conditional overrides | The saved tail of up to three eligible closes shows which rules matched. Critical zones use their own eligible span with separate break and reclaim markers. These checks can lower an eligible verdict without changing its points. |
+
+Overall shows verified scoring inputs and override checks. The independent market perspective uses the market windows as context. The individual trade and setup assessments include the applicable zone evidence alongside strategy readings. The chart omits windows that lack matching saved prices and never backfills them with later data.
+
+Select **ⓘ Review info** in the popup header for the shared assessment record. On small screens, look for the ⓘ button. It shows the selected review’s status, last completed H4 candle, evidence cutoff, assessment or request time, model and saved prompt and strategy versions. Select **Done** or press Escape to return to the same section.
 
 The right-hand menu follows the selected tab. On phones, use **Overall**, **Setup** or **Trade**, and **Market** with the **Section** dropdown. Shortcuts open the matching tab and section. Switching tabs remembers your place within the open review. Earlier reviews show the sections available in their saved data.
 
@@ -91,9 +119,9 @@ A persistent sequence earns 5 extra points in the swing direction, an establishe
 
 The total is the sum of the displayed contributions rounded to hundredths. At +25 the baseline is **Supported** and at +60 **Strongly supported**. At −25 it is **Contradicted** and at −60 **Strongly contradicted**. Inside the open interval from −25 to +25, opposing contributions or tied opposing zone reactions yield **Mixed evidence**. Otherwise the reading is **Neutral**. For example, +2/5 across all long strategy periods earns +22. The remaining 45 points can outweigh that. At +5/5 the maximum opposing evidence leaves +10 and a mixed verdict. Python then applies the conditional rules below.
 
-In both Trades AI Coach and Setup Evaluator, **Overall → Overview** shows the verdict, its explanation and the saved scoring summary. Select **Cited evidence** to jump to **What shaped this verdict** on the same page. It groups the observations the AI cited into support, conflicts and additional context. The independent market perspective keeps its own **Cited facts** page.
+In both Trades AI Coach and Setup Evaluator, **Overall → Overview** shows the verdict, its explanation and the saved scoring summary. Select **Cited evidence** to jump to **What shaped this verdict** on the same page. It groups the observations the AI cited into support, conflicts and additional context. The independent market perspective shows its own citations in its Overview.
 
-Under **About this review → Assessment inputs**, **Input guide** lists the signals, context and timing inputs available to the overall assessment. **Assessment record** shows the cutoff, model and strategy version. Earlier reviews keep their saved results.
+Under **About this review → Assessment inputs**, **Input guide** lists the signals, context and timing inputs available to the overall assessment. The **Review info** button in the header shows the cutoff, model and strategy version. Earlier reviews keep their saved results.
 
 #### Conditional overrides
 
@@ -129,13 +157,15 @@ New **Trade Coach** reviews and **live setup previews** with the practice quote 
 
 When the previous close and current open are inside or above support, a forming price strictly below the lower edge triggers **Possible break below support**. Resistance uses the opposite rule. An exact touch, a wick back across the edge, a gap open beyond the zone and an existing break under retest have separate labels. The app samples a moment in time. It does not monitor continuously or infer the order of highs and lows.
 
-Open **Expand → Independent market perspective → Forming H4 candle** to see the captured candle, distance beyond the edge, body and wicks, provisional indicators and the hypothetical four-factor bias if the bar closed there. The overall assessment must cite any possible break as unconfirmed context. Official strategy scores, zone events and entry evidence still require completed candles. Refreshing a chart leaves the review unchanged.
+Open **Expand → Overall → Forming H4 candle** to see the captured candle, distance beyond the edge, body and wicks, provisional indicators and the hypothetical four-factor bias if the bar closed there. The overall assessment must cite any possible break as unconfirmed context. Official strategy scores, zone events and entry evidence still require completed candles. Refreshing a chart leaves the review unchanged.
 
 ## Independent market perspective
 
 In **Trades** or **Setup evaluator**, generate a new AI review and choose **Expand**. The independent perspective applies general trading principles to the evidence saved at the review cutoff. For example, matching averages can reflect overlapping candles. In a setup the AI questions the proposed direction before any assumed entry. In an open trade it compares the entry premise with what changed during the hold. Before the first new H4 close, confirmation remains pending.
 
-Open **Counterargument & blind spots** for the strongest challenge to the proposed direction, one or two gaps in the evidence, and a relevant condition to monitor when available. **Cited facts** shows the saved evidence behind each interpretation, including the selected setup range when cited. Python checks the references and supplies the exact condition text. The AI’s interpretation can still be wrong. Economic events remain timing context only.
+Open **Independent market perspective → Overview** to read the interpretation and any condition to monitor. **Cited facts** lists the saved facts and IDs the AI referenced for this perspective, including the selected setup range when cited. The **Independent view** branch in the assessment tree links directly to this list.
+
+Choose **View evidence and blind spots** to inspect the counterargument and the gaps in the evidence. Each has its own citations. Python checks the references and supplies the exact condition text. The AI’s interpretation can still be wrong. Economic events remain timing context only.
 
 This adds no strategy points, trade instructions or additional model requests. The existing request uses more tokens. Older assessments retain their original format. Opening a saved review makes no AI request.
 

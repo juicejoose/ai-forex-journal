@@ -77,7 +77,7 @@ function calculation(model, weight) {
 }
 
 function interpretation(model, overall, forming, side) {
-  if (!overall) return [{ id: 'unverified', title: 'Explanation unavailable', summary: 'Check the review record',
+  if (!overall) return [{ id: 'unverified', title: 'Explanation unavailable', summary: 'Check Review info',
     rows: [['Verification', model.text]], target: 'record' }]
   const { readings, advisory } = overall
   const { supports, conflicts, context } = verdictGroups(overall, side)

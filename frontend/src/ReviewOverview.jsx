@@ -3,6 +3,7 @@ import { netScoreDisplay } from './reviewScores.js'
 import { signedPoints } from './assessmentWeighting.js'
 import { decisionModel } from './reviewDecision.js'
 import { ContributionGroups } from './ReviewDecision.jsx'
+import { CitedFacts } from './ReviewMarketContext.jsx'
 import VerdictEvidence from './VerdictEvidence.jsx'
 import './ReviewOverview.css'
 
@@ -121,22 +122,6 @@ function OverallSummary({ review, snapshot, overall }) {
   </div>
 }
 
-export function MarketCitations({ independent }) {
-  const { perspective } = independent
-  return <div className="review-overview market-citations">
-    <h4 className="review-title">Cited facts</h4>
-    <div className="review-analyses">
-      <ReviewAnalysis independent title="Independent market perspective" badge={<small>Unscored</small>}>
-        <p>{perspective.explanation}</p>
-        <details open>
-          <summary>Facts cited for this perspective ({perspective.cited.length})</summary>
-          <ul>{perspective.cited.map(fact => <li key={fact.id}>{fact.text}</li>)}</ul>
-        </details>
-      </ReviewAnalysis>
-    </div>
-  </div>
-}
-
 function MarketSummary({ independent, onOpen }) {
   if (!independent) return <p>Independent perspective unavailable because some saved evidence is missing.</p>
   const { perspective, check, counterargument } = independent
@@ -145,19 +130,22 @@ function MarketSummary({ independent, onOpen }) {
       <ReviewAnalysis independent title="Independent market perspective" badge={<small>Unscored</small>}
         noteTitle={check?.kind === 'invalidation' ? 'Possible invalidation' : 'What to monitor'} note={check?.text}>
         <p>{perspective.explanation}</p>
-        <button className="review-weight-link" type="button" onClick={() => onOpen('citations')}>
-          Cited facts ({perspective.cited.length}) <Icon name="arrow" />
-        </button>
       </ReviewAnalysis>
     </div>
     <div className="review-detail">
-      <section className="rd-panel" data-tone="caution">
-        <h5>Counterargument</h5>
-        <p>{counterargument.explanation}</p>
-        <button className="review-weight-link" type="button" onClick={() => onOpen('challenge')}>
-          View evidence and blind spots <Icon name="arrow" />
-        </button>
-      </section>
+      <div className="rd-grid">
+        <section className="rd-panel" data-tone="market">
+          <h5 data-review-evidence tabIndex={-1}>Cited facts <span>{perspective.cited.length}</span></h5>
+          <CitedFacts facts={perspective.cited} />
+        </section>
+        <section className="rd-panel" data-tone="caution">
+          <h5>Counterargument</h5>
+          <p>{counterargument.explanation}</p>
+          <button className="review-weight-link" type="button" onClick={() => onOpen('challenge')}>
+            View evidence and blind spots <Icon name="arrow" />
+          </button>
+        </section>
+      </div>
     </div>
   </>
 }

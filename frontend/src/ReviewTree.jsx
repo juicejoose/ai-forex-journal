@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { overallTree } from './overallTree.js'
 import { strategyTree } from './strategyTree.js'
 import { marketTree } from './marketTree.js'
-import { reviewRecord, reviewStamp } from './reviewDetails.js'
+import { reviewStamp } from './reviewDetails.js'
 import { reviewTarget } from './reviewNavigation.js'
 import { BaselineScale } from './ReviewDecision.jsx'
 import './ReviewTree.css'
@@ -10,7 +10,6 @@ import './ReviewTree.css'
 const builders = { overall: overallTree, strategy: strategyTree, market: marketTree }
 
 function savedResult({ title, summary }, review, snapshot) {
-  const { timing, versions } = reviewRecord(review, snapshot)
   const { trade, entry } = snapshot
   const side = (trade ?? entry)?.direction
   const direction = side === 'short' ? 'Short' : side === 'long' ? 'Long' : 'Saved'
@@ -23,8 +22,6 @@ function savedResult({ title, summary }, review, snapshot) {
       ...(trade?.entry_at ? [['Entry', reviewStamp(trade.entry_at)]] : []),
       ...(!trade && review.score_context?.custom?.start
         ? [['Custom range start', reviewStamp(review.score_context.custom.start)]] : []),
-      ...timing.slice(2).map(([label, time]) => [label, reviewStamp(time)]),
-      ...versions,
     ],
   }
 }
@@ -53,8 +50,9 @@ function TreeNode({ node, open, toggle, links, onOpen }) {
           <div key={i}><dt>{label}</dt><dd>{text}</dd></div>
         )}</dl>
         {links.length > 0 && <div className="tree-links">
-          {links.map(page => <button key={page.id} type="button" className="tree-link" onClick={() => onOpen(page.id, node.subsection)}>
-            View {page.label}<span aria-hidden="true">→</span>
+          {links.map(page => <button key={page.id} type="button" className="tree-link" aria-haspopup={page.popup}
+            onClick={() => onOpen(page.id, node.subsection)}>
+            {page.popup ? page.label : 'View ' + page.label}<span aria-hidden="true">{page.popup ? '↗' : '→'}</span>
           </button>)}
         </div>}
       </>}
@@ -83,6 +81,7 @@ export default function ReviewTree({ assessment, groups, onOpen, ...data }) {
 
   function renderNode(node, key) {
     const links = (node.targets ?? [node.target]).map(target => {
+      if (target === 'record') return { id: 'record', label: 'Review info', popup: 'dialog' }
       const id = reviewTarget(groups, assessment, target)
       return pages.find(item => item.id === id)
     }).filter(Boolean)

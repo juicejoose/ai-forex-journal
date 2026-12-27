@@ -1,6 +1,10 @@
 // Resolve saved locations and shortcuts from before the review pages were combined.
 function currentSection(id) {
+  if (id === 'record') return 'overview'
+  if (id === 'strategy-record') return 'strategy'
+  if (id === 'market-record') return 'market'
   if (id === 'verdict') return 'overview'
+  if (id === 'citations') return 'market'
   if (id === 'weighting' || id === 'overrides') return 'scoring'
   if (id === 'facts') return 'strategy-inputs'
   return id?.replace(/^(strategy-|market-)?decision$/, '$1tree')
@@ -9,7 +13,7 @@ function currentSection(id) {
 
 export function reviewSectionId(type, id) {
   id = currentSection(id)
-  return type !== 'overall' && ['tree', 'timeline', 'inputs', 'record'].includes(id)
+  return type !== 'overall' && ['tree', 'timeline', 'inputs'].includes(id)
     ? type + '-' + id : id
 }
 
@@ -17,19 +21,17 @@ export function reviewSectionId(type, id) {
 // multiple assessments gets a separate location in each additional tab.
 export function reviewDataGroups(type, trade, pages) {
   const history = trade ? 'changes' : 'range'
-  const details = trade ? 'Trade data' : 'Setup data'
   const menus = {
     overall: [
       ['Score inputs', ['factors', 'structure', 'reactions', 'higher']],
-      [details, [history, 'zones', 'context']],
-      ['Supporting context', ['forming', 'volatility', 'calendar', 'releases', 'challenge']],
+      ['Supporting context', ['forming', 'volatility', 'calendar', 'releases', history, 'zones', 'context', 'challenge']],
     ],
     strategy: [
-      [details, ['factors', history, 'reactions', 'zones', 'context', 'calendar']],
+      ['Strategy data', ['factors', history, 'reactions', 'zones', 'context', 'calendar']],
     ],
     market: [
       ['Market data', ['structure', 'higher', 'volatility', 'releases']],
-      [details, ['factors', history, 'reactions', 'zones', 'context']],
+      ['Strategy cross-check', ['factors', history, 'reactions', 'zones', 'context']],
     ],
   }
   return menus[type].map(([name, keys]) => ({

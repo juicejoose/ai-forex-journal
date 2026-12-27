@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { formingEvidence, independentEvidence, overallEvidence } from './assessmentInputs.js'
 import { savedMarketContext } from './reviewMarketContext.js'
-import ReviewOverview, { MarketCitations } from './ReviewOverview.jsx'
+import ReviewOverview from './ReviewOverview.jsx'
 import AssessmentTimeline from './AssessmentTimeline.jsx'
 import { reviewNavigation, reviewSectionId, reviewTabIndex, reviewTarget } from './reviewNavigation.js'
 import { reviewDataSections } from './reviewDataSections.jsx'
@@ -75,7 +75,7 @@ function SectionPicker({ groups, current, onSelect, panelId }) {
   </>
 }
 
-export default function ReviewReader({ review, snapshot, sections, windows, children, initialSection = 'overview', outcome, onSectionChange }) {
+export default function ReviewReader({ review, snapshot, sections, windows, children, initialSection = 'overview', outcome, onSectionChange, infoDialog }) {
   const panelId = useId()
   const panel = useRef(null)
   const focusDetail = useRef(false)
@@ -103,13 +103,12 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
       completed && { id: id('tree'), label: 'Assessment tree', view: ReviewTree,
         props: { review, snapshot, windows, overall, forming, market, independent } },
       completed && { id: id('timeline'), label: 'Where the AI looks', timeline: true,
-        content: <AssessmentTimeline {...shared} initialWindow={selected.subsection} /> },
+        content: <AssessmentTimeline {...shared} overall={overall} initialWindow={selected.subsection} /> },
       (completed || (assessment === 'strategy' && snapshot.catalog)) && {
         id: id('inputs'), label: 'Assessment inputs', view: ReviewInputs,
         props: { review, snapshot, overall, inputView: selected.subsection,
           onView: subsection => setSelected(current => ({ ...current, subsection })) },
       },
-      { id: id('record'), label: 'Assessment record', content: <AssessmentRecord {...shared} /> },
     ] }
   }
   const { groups, active, type, tabs } = reviewNavigation([
@@ -126,9 +125,8 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
     ] : []),
     ...dataFor('strategy'),
     about('strategy'),
-    { type: 'market', name: 'Market perspective', items: [
+    { type: 'market', name: 'Review', items: [
       result?.independent_review && overview('market', 'market'),
-      independent && { id: 'citations', label: 'Cited facts', view: MarketCitations, props: { independent } },
       independent && { id: 'challenge', label: 'Counterargument & blind spots',
         content: <Counterargument evidence={independent} /> },
     ] },
@@ -141,6 +139,10 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
     onSectionChange?.(id)
   }
   function openDetail(id, subsection) {
+    if (id === 'record') {
+      infoDialog.current.showModal()
+      return
+    }
     focusDetail.current = true
     select(reviewTarget(groups, type, id), subsection)
   }
@@ -150,7 +152,7 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
   useLayoutEffect(() => {
     if (!focusDetail.current) return
     focusDetail.current = false
-    const heading = selected.subsection === 'evidence' && panel.current.querySelector('[data-verdict-evidence]')
+    const heading = selected.subsection === 'evidence' && panel.current.querySelector('[data-review-evidence]')
     const target = heading || panel.current
     target.focus({ preventScroll: true })
     if (heading) heading.scrollIntoView({ block: 'start' })
@@ -173,5 +175,6 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
         </div>}
       </section>
     </div>
+    <AssessmentRecord dialog={infoDialog} review={review} snapshot={snapshot} />
   </div>
 }

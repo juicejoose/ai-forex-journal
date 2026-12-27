@@ -4,6 +4,7 @@ import { overallEvidence, strategyCitations } from '../src/assessmentInputs.js'
 import { componentReading, savedWeighting, signedPoints } from '../src/assessmentWeighting.js'
 import { overallTree } from '../src/overallTree.js'
 import { decisionModel, strategyMethod } from '../src/reviewDecision.js'
+import { timelineView } from '../src/timelineRoles.js'
 
 const close = '2026-10-20T21:00:00Z'
 const open = '2026-10-20T17:00:00Z'
@@ -31,6 +32,98 @@ function example(trade = false) {
   }
   return { review, snapshot, weighting }
 }
+
+function savedTimeline(trade) {
+  const { review, snapshot, weighting } = example(trade)
+  const bar = { open_time: open, close_time: close, open: 1, high: 2, low: 1, close: 1.5 }
+  snapshot.source_candles = [bar]
+  review.result.independent_review.market_read = 'Saved market evidence'
+  const context = trade ? snapshot : review.score_context
+  context.market_context = { version: 'review_context_v1', through: close,
+    structure: { bars: 1, highs: [], lows: [], direction: 'rising' }, daily: { periods: [] }, weekly: { periods: [] } }
+  if (trade) {
+    snapshot.trade.entry_at = open
+    snapshot.latest = bar
+    snapshot.covers_latest_close = true
+    snapshot.full_trade = { candles: [bar], summary: { complete: true, candle_count: 1 } }
+  } else {
+    const period = { start: open, end: close, candle_count: 1, complete: true }
+    Object.assign(context, { full: period, custom: period, session: period, latest: period })
+  }
+  const view = (type = 'overall') => timelineView(review, snapshot, type, overallEvidence(review, snapshot))
+  return { review, snapshot, weighting, context, view }
+}
+
+test('each timeline uses only its own scoring roles across identical saved H4 windows', () => {
+  for (const trade of [true, false]) {
+    const { view } = savedTimeline(trade)
+    const roles = type => Object.fromEntries(view(type).rows.map(row => [row.id, row.role]))
+    const averages = trade ? { hold: 'Reference' } : { full: 'Reference', custom: 'Reference', session: 'Reference' }
+    assert.deepEqual(roles('overall'), { ...averages, latest: 'Scored', structure: 'Scored' })
+    assert.deepEqual(roles('market'), { ...averages, latest: 'Reference', structure: 'Context' })
+    assert.deepEqual(roles('strategy'), { ...averages, latest: 'Reference' })
+    const { weighted } = view('overall')
+    assert.deepEqual(weighted.periods.map(p => [p.id, p.part.weight]), [['latest', 55]])
+    assert.equal(weighted.empty.length, trade ? 1 : 2)
+    assert.equal(view('market').preferred, 'structure')
+    assert.ok(!view('market').legend.some(([role]) => role === 'Scored'))
+    if (!trade) assert.equal(view('strategy').preferred, 'custom')
+  }
+})
+
+test('zero-point structure still counts, while missing, mismatched and unverified evidence stays unscored', () => {
+  for (const trade of [true, false]) {
+    const { view, weighting, context, review } = savedTimeline(trade)
+    const scored = () => view().rows.filter(row => row.role === 'Scored').map(row => row.id)
+    const part = key => weighting.components.find(item => item.key === key)
+    part('structure').points = 0
+    weighting.score = 55
+    weighting.verdict = review.result.overall_assessment.verdict = 'supported'
+    assert.deepEqual(scored(), ['latest', 'structure'])
+    part('structure').points = part('persistence').points = null
+    weighting.coverage = 55
+    assert.deepEqual(scored(), ['latest'])
+    part('latest').start = '2026-10-20T16:00:00Z'
+    assert.deepEqual(scored(), [])
+    part('latest').start = open
+    weighting.side = 'short'
+    assert.deepEqual(scored(), [])
+    assert.equal(view().weighted, null)
+    delete context.weighting
+    review.prompt_version = 'review_v15_classification'
+    assert.deepEqual(scored(), [])
+    assert.match(view().intro, /no numerical weighting/)
+    assert.equal(view().weighted, null)
+  }
+})
+
+test('a verified latest reaction is flagged separately from its zone history and only in Overall', () => {
+  for (const trade of [true, false]) {
+    const { snapshot, weighting, view, context } = savedTimeline(trade)
+    const zone = { id: 'Z1', kind: 'support', label: 'Floor', history: { coverage_start: open, coverage_end: close },
+      patterns: { status: 'covered', windows: {} } }
+    const event = { id: 'E1', kind: 'rejection', direction: 'bullish', close_time: close }
+    snapshot.zones = [zone]
+    snapshot.catalog.facts.push({ id: 'Z', role: 'supports',
+      evidence: { [trade ? 'zone_id' : 'pattern_zone_id']: zone.id, pattern_event: event } })
+    if (trade) {
+      snapshot.catalog.facts.push({ id: 'H', evidence: { zone } })
+      snapshot.catalog.readout = { hold_closes: 1, price_action: { status: 'supports', matches: [
+        { zone_id: zone.id, event_id: event.id, kind: event.kind, direction: event.direction },
+      ] } }
+    } else context.zone_reviews = { Z1: zone }
+    const part = weighting.components.find(item => item.key === 'zones')
+    Object.assign(part, { points: 12, event: 'rejection', fact_ids: ['Z'] })
+    weighting.score += 12
+    weighting.coverage += 15
+    const history = type => view(type).rows.find(row => row.id === 'zone-Z1')
+    assert.equal(history().role, 'Context')
+    assert.equal(history().scoredReaction, true)
+    assert.ok(!history('market').scoredReaction && !history('strategy').scoredReaction)
+    part.fact_ids.push('unverified')
+    assert.ok(!history().scoredReaction)
+  }
+})
 
 test('the setup method and examples use its own label and its selected range, independently of Overall', () => {
   const { review, snapshot } = example()

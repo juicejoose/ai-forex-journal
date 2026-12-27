@@ -17,6 +17,7 @@ import { ReviewAnalysis } from './ReviewOverview.jsx'
 import { OverallPreview } from './CoachEvidence.jsx'
 import { EvidenceSides, PriceContext } from './ReviewEvidence.jsx'
 import ReviewReader from './ReviewReader.jsx'
+import { ReviewInfoButton } from './ReviewAbout.jsx'
 import SavedSetupRange from './SavedSetupRange.jsx'
 import ReviewZoneEvidence from './ReviewZoneEvidence.jsx'
 import { MarketCandleDetails } from './MarketEvidence.jsx'
@@ -28,7 +29,7 @@ import { scoreDirection, scoreNumber, signedScore } from './tradeScores.js'
 const labels = { supported: 'Supported', contradicted: 'Contradicted', mixed: 'Mixed evidence', insufficient_evidence: 'Insufficient evidence' }
 const displayPrice = value => Number.isFinite(value) ? value.toFixed(5) : '—'
 
-function Assessment({ attempt, snapshot, outcome }) {
+function Assessment({ attempt, snapshot, outcome, infoDialog }) {
   const { result, score_context: scores } = attempt
   const [zoneId, setZoneId] = useState(null)
   const zones = Object.values(scores?.zone_reviews ?? {})
@@ -48,7 +49,7 @@ function Assessment({ attempt, snapshot, outcome }) {
     context.length > 0 && { id: 'context', label: 'Price & setup context', content: <PriceContext snapshot={snapshot} items={context} /> },
   ]
   const scoresForOverview = windows.map(([name, score]) => [name, score?.complete ? score : null])
-  return <ReviewReader review={attempt} snapshot={snapshot} sections={sections} windows={scoresForOverview}
+  return <ReviewReader review={attempt} snapshot={snapshot} sections={sections} windows={scoresForOverview} infoDialog={infoDialog}
     outcome={SHOW_ASSESSMENT_OUTCOMES && <AssessmentOutcome {...outcome} snapshot={snapshot} attempt={attempt} />}>
     <ReviewAnalysis title="Setup assessment" badge={result.overall_assessment && <Verdict result={result} />}
       noteTitle="Score comparison" note={result.score_comparison}>
@@ -62,7 +63,7 @@ function Verdict({ result }) {
   return <strong className={`se-verdict se-${result.assessment}`}>{labels[result.assessment]}</strong>
 }
 
-function SavedAssessments({ completed, snapshot, renderRangeNotice, outcome }) {
+function SavedAssessments({ completed, snapshot, renderRangeNotice, outcome, infoDialog }) {
   const [selectedId, setSelectedId] = useState(completed[0].id)
   const attempt = completed.find(item => item.id === selectedId) ?? completed[0]
   return <section className="se-ai-reviews se-assessment" aria-label="Saved AI assessments">
@@ -77,12 +78,13 @@ function SavedAssessments({ completed, snapshot, renderRangeNotice, outcome }) {
         <span className="se-help">Assessed {setupTime(attempt.completed_at)}</span>}
     </div>
     {renderRangeNotice(attempt)}
-    <Assessment key={attempt.id} attempt={attempt} snapshot={snapshot} outcome={outcome} />
+    <Assessment key={attempt.id} attempt={attempt} snapshot={snapshot} outcome={outcome} infoDialog={infoDialog} />
   </section>
 }
 
 function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, help, renderRangeNotice, children, outcome }) {
   const dialog = useRef(null)
+  const infoDialog = useRef(null)
   const trigger = useRef(null)
   const [expanded, setExpanded] = useState(false)
   const latest = completed[0]
@@ -122,6 +124,7 @@ function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, 
           <h3 title={snapshot.entry.title}>AI setup assessment · {snapshot.entry.title || 'EUR/USD setup'}</h3>
           <span>{snapshot.entry.direction === 'long' ? 'Long' : 'Short'} · Cutoff {setupTime(snapshot.cutoff_at)}</span>
         </div>
+        {expanded && latest && <ReviewInfoButton dialog={infoDialog} />}
         <button type="button" onClick={() => dialog.current.close()}>Close</button>
       </header>
       {expanded && <div className="se-ai-body" key={latest?.id}>
@@ -129,7 +132,7 @@ function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, 
         {error && <p className="se-error" role="alert">{error}</p>}
         {children}
         {(!latest || !action) && help}
-        {latest && <SavedAssessments completed={completed} snapshot={snapshot} renderRangeNotice={renderRangeNotice} outcome={outcome} />}
+        {latest && <SavedAssessments completed={completed} snapshot={snapshot} renderRangeNotice={renderRangeNotice} outcome={outcome} infoDialog={infoDialog} />}
         {action && <footer className="se-row">
           {rangeStart && <span className="se-help">Selected start for next assessment · {rangeLabel(rangeStart)} ET</span>}
           {action}

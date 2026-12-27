@@ -1,6 +1,5 @@
 .verdict-evidence { margin-top: 1rem; border-top: 1px solid var(--border); padding-top: .9rem; }
-.coach-dialog .review-overview .verdict-evidence > h4 { margin: 0; font-size: .9rem; font-weight: 600; scroll-margin-top: 1rem; }
-.verdict-evidence > h4:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.coach-dialog .review-overview .verdict-evidence > h4 { margin: 0; font-size: .9rem; font-weight: 600; }
 .coach-dialog .verdict-evidence > p { margin: .2rem 0 0; color: var(--text); font-size: .75rem; }
 .verdict-sides {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));

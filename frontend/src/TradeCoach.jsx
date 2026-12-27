@@ -5,6 +5,7 @@ import { API } from './api.js'
 import { setupTime } from './setupEvaluation.js'
 import { coachLabels,coachReadoutLabels,holdAlignmentText,coachZones,coachRequest,newerCoachEvidence,runningReview,validCoachReview } from './tradeCoach.js'
 import TradeCoachReview, { CoachSignals } from './TradeCoachReview.jsx'
+import { ReviewInfoButton } from './ReviewAbout.jsx'
 import { OverallPreview } from './CoachEvidence.jsx'
 import { SHOW_ASSESSMENT_OUTCOMES } from './assessmentOutcome.js'
 import './TradeCoach.css'
@@ -24,6 +25,7 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
   const [editing,setEditing]=useState(false)
   const [opened, setOpened] = useState(null)
   const dialog=useRef(null),returnFocus=useRef(null),controller=useRef(null),request=useRef(null)
+  const infoDialog = useRef(null)
   const selectSequence=useRef(0),alive=useRef(true)
   const id=record.id,isOpen=record.status==='open',running=runningReview(review)
   useEffect(()=>{onBusyChange?.(generating)},[generating,onBusyChange])
@@ -145,6 +147,7 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
           <h3 title={record.entry.title}>AI Coach · {record.entry.title || 'EUR/USD trade'}</h3>
           <span>{snapshot?.trade.direction ?? record.entry.direction}{snapshot && ` · As of ${setupTime(snapshot.cutoff_at)}`}</span>
         </div>
+        {snapshot && opened && !editing && <ReviewInfoButton dialog={infoDialog} />}
         {isOpen && <button type="button" aria-expanded={editing} onClick={()=>{setEditing(!editing);dialog.current.scrollTop=0}}>
           {editing ? 'Hide inputs' : 'Review inputs'}{dirty && ' · Unsaved'}
         </button>}
@@ -174,7 +177,7 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
         {stale && <p className="coach-stale">Newer completed candles are available. This review does not cover them.</p>}
         {dirty && <p className="coach-stale">Draft inputs differ from the saved review.</p>}
         {afterExit && <p className="coach-stale">This review was captured after the recorded exit. Its evidence includes post-exit context.</p>}
-        <TradeCoachReview key={review.id} review={review} record={record} labels={labels} alignment={alignment}
+        <TradeCoachReview key={review.id} review={review} record={record} labels={labels} alignment={alignment} infoDialog={infoDialog}
           onSectionChange={section=>setOpened({section,reviewId:review.id})}
           initialSection={opened.reviewId === review.id ? opened.section : undefined} />
       </>}
