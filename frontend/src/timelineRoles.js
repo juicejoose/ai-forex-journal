@@ -30,7 +30,6 @@ function overallGuide(review, snapshot, overall) {
     scoredLabel: 'A verified input to the weighted score, including a reading worth zero points.',
     latest: (first, last) => latest && chartTime(latest.start) === chartTime(first.open_time) &&
       chartTime(latest.end) === chartTime(last.close_time),
-    structure: Boolean(scored('structure') || scored('persistence')),
     zones, opposed: reactions?.opposed,
   }
 }
@@ -81,9 +80,6 @@ export function timelineView(review, snapshot, assessment = 'overall', overall) 
     if (id === 'latest' && !row.context && first === last && guide.latest?.(candles[first], candles[last])) {
       return { ...row, role: 'Scored', detail: assessment === 'strategy'
         ? guide.scoredLabel : 'Python scored this close separately from earlier four-factor readings.' }
-    }
-    if (id === 'structure' && guide.structure) {
-      return { ...row, role: 'Scored', detail: 'Python scored the swing pattern across this window. ' + row.detail }
     }
     if (guide.zones?.has(id) && chartTime(candles[last].close_time) === model.through) {
       const note = guide.opposed ? 'Equally strong reactions at the latest close canceled out.'

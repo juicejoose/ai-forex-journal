@@ -64,7 +64,7 @@ function BranchTitle({ kind, assessment, description }) {
   const python = kind === 'calculation'
   const topic = python
     ? { overall: 'Scoring rules', strategy: 'Strategy evidence', market: 'Market readings' }
-    : { overall: 'Verdict interpretation', strategy: 'Strategy review', market: 'Independent review' }
+    : { overall: 'Verdict interpretation', strategy: 'Strategy review', market: 'Market cross-check' }
   return <div className="tree-guide">
     <h5><span className="tree-step">{python ? 2 : 3}</span>{python ? 'Python' : 'AI'} · {topic[assessment]}</h5>
     <p>{description}</p>

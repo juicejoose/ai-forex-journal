@@ -1,10 +1,11 @@
 import { verdictGroups } from './verdictGroups.js'
+import { CitedFact } from './ReviewMarketContext.jsx'
 import './VerdictEvidence.css'
 
 function Citation({ item, onOpen }) {
   const content = <>
     <span className="citation-label">{item.label}{item.category && <span className="evidence-class">{item.category}</span>}</span>
-    <span>{item.text}</span>
+    {item.fact ? <CitedFact fact={item.fact} /> : <span>{item.text}</span>}
   </>
   return item.section ? <button type="button" className="citation-row" data-section={item.section} onClick={() => onOpen(item.section)}>
     {content}<span aria-hidden="true">→</span>
@@ -16,8 +17,8 @@ function EvidenceGroup({ title, items, role, onOpen }) {
   return <section className="verdict-group" data-role={role} aria-label={title}>
     <h5>{title}</h5>
     <ul>{items.map(item => <li key={item.key}>
-      {role !== 'context' && !item.section
-        ? <>{item.category && <span className="evidence-class">{item.category}</span>}{item.text}</>
+      {role !== 'context' && item.fact
+        ? <>{item.category && <span className="evidence-class">{item.category}</span>}<CitedFact fact={item.fact} /></>
         : <Citation item={item} onOpen={onOpen} />}
     </li>)}</ul>
   </section>

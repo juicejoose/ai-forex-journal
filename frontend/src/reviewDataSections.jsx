@@ -2,6 +2,7 @@ import { reviewDataGroups } from './reviewNavigation.js'
 import { reviewCalendars } from './tradeEvents.js'
 import { hasFactorData } from './reviewFactorData.js'
 import { hasZoneReactions } from './reviewZoneReactions.js'
+import { reviewPrices } from './reviewPrices.js'
 import ReviewFactorData from './ReviewFactorData.jsx'
 import ReviewZoneReactions from './ReviewZoneReactions.jsx'
 import { PriceContext } from './ReviewEvidence.jsx'
@@ -14,9 +15,9 @@ export function reviewDataSections({ review, snapshot, sections, windows, overal
   const byId = Object.fromEntries(sections.filter(Boolean).map(page => [page.id, page]))
   const calendars = reviewCalendars(review, snapshot)
   const { entry, trade } = snapshot
-  const hasPlan = snapshot.reference_price?.value || (trade
-    ? trade.entry_price || trade.entry_reason || trade.entry_observations || snapshot.review_observations
-    : snapshot.trade_plan || entry?.observations)
+  const hasPlan = reviewPrices(snapshot).length > 0 || (trade
+    ? trade.entry_at || trade.entry_reason || trade.entry_observations || snapshot.review_observations
+    : entry?.observations)
   const plan = hasPlan && { label: trade ? 'Trade details & notes' : 'Setup details & notes',
     content: <PriceContext snapshot={snapshot} /> }
   const savedFactors = hasFactorData(review, snapshot)
@@ -55,6 +56,6 @@ export function reviewDataSections({ review, snapshot, sections, windows, overal
         props: { saved: forming, rules: trade ? snapshot.rule_set : snapshot.rule_evaluation?.rule_set,
           cited: overall && review.result.overall_assessment.context_ids.includes('forming') } },
     }
-    return reviewDataGroups(type, Boolean(trade), pages)
+    return reviewDataGroups(type, Boolean(trade), pages, weighting)
   }
 }

@@ -1,7 +1,7 @@
 import { chartTime } from './marketChartData.js'
 import { assessmentTimeline } from './assessmentTimeline.js'
-import { displayFact, reviewStamp } from './reviewDetails.js'
-import { EvidenceDisclosure } from './CoachEvidence.jsx'
+import { displayFact, marketAssessmentName, reviewStamp } from './reviewDetails.js'
+import { EvidenceDisclosure, FactDetails } from './CoachEvidence.jsx'
 import { RangeCheck, StructureBreaks, StructureRules, SwingPairs } from './ReviewStructure.jsx'
 
 function Direction({ value }) {
@@ -62,7 +62,7 @@ export function TechnicalContext({ context, review, snapshot, onOpen, topic, ass
   const canShow = review.status === 'completed' && assessmentTimeline(review, snapshot, assessment)?.rows.some(row => row.id === 'structure')
   const pairs = [['Highs', structure.highs], ['Lows', structure.lows]]
   return <>
-    {assessment === 'market' && <div className="rd-insight"><h5>Independent market perspective</h5><p>{marketRead}</p></div>}
+    {assessment === 'market' && <div className="rd-insight"><h5>{marketAssessmentName}</h5><p>{marketRead}</p></div>}
     <div className="rd-grid">
       <section className="rd-metric">
         <h5>H4 swings <Direction value={structure.direction} /></h5>
@@ -106,9 +106,22 @@ export function NewsContext({ news, newsRead, entryAt }) {
   </>
 }
 
+// Only expand the fact already verified for this assessment. A text-only
+// citation in an earlier review has no saved fields to inspect.
+export function CitedFact({ fact }) {
+  const { id, text, evidence } = fact
+  const detailed = evidence && typeof evidence === 'object' && !Array.isArray(evidence) && Object.keys(evidence).length > 0
+  return <div className="review-cited-fact">
+    <span className="rd-id">{id}</span> {displayFact(text)}
+    {detailed && <EvidenceDisclosure summary={'Saved evidence · ' + id}>
+      <FactDetails evidence={evidence} />
+    </EvidenceDisclosure>}
+  </div>
+}
+
 export function CitedFacts({ facts }) {
   return <ul className="rd-lines">{facts.map(fact =>
-    <li key={fact.id}><span className="rd-id">{fact.id}</span> {displayFact(fact.text)}</li>
+    <li key={fact.id}><CitedFact fact={fact} /></li>
   )}</ul>
 }
 
@@ -130,7 +143,7 @@ export function Counterargument({ evidence }) {
       label={blindSpots.length === 1 ? 'Blind spot' : 'Blind spot ' + (i + 1)} />)}</div>
     {check && <div className="rd-insight">
       <h5>{check.kind === 'invalidation' ? 'Possible invalidation' : 'What to monitor'}</h5>
-      <p>{check.text}</p>
+      <p>{displayFact(check.text)}</p>
     </div>}
   </>
 }

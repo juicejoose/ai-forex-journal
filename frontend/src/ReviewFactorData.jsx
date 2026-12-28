@@ -31,7 +31,7 @@ export default function ReviewFactorData({ review, snapshot, windows, assessment
     <ScoreStrip windows={scores} maximum={rules?.max_points} onOpen={review.status === 'completed' ? onOpen : null} />
     <h5>{label} · {reviewStamp(row.close_time)}</h5>
     <p className="rd-help">{baseline ? 'No H4 candle had closed since entry at the time of this review.'
-      : assessment === 'market' ? 'The market perspective can compare these saved strategy readings with price action.'
+      : assessment === 'market' ? 'The AI compares these saved strategy readings with price action.'
       : 'These points show how each factor contributed to this single H4 close.'} Expand a reading to see the candles used.</p>
     <div className="rd-grid">
       {row.factors.map(factor => <Factor key={factor.factor_id ?? factor.name} factor={factor} />)}

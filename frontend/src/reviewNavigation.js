@@ -19,11 +19,12 @@ export function reviewSectionId(type, id) {
 
 // Keep the original page IDs for links from the cards. A page shared by
 // multiple assessments gets a separate location in each additional tab.
-export function reviewDataGroups(type, trade, pages) {
+export function reviewDataGroups(type, trade, pages, weighting) {
   const history = trade ? 'changes' : 'range'
+  const scored = Number.isFinite(weighting?.score) && !weighting.limitation
   const menus = {
     overall: [
-      ['Score inputs', ['factors', 'structure', 'reactions', 'higher']],
+      [scored ? 'Score inputs' : 'Strategy & market data', ['factors', 'structure', 'reactions', 'higher']],
       ['Supporting context', ['forming', 'volatility', 'calendar', 'releases', history, 'zones', 'context', 'challenge']],
     ],
     strategy: [

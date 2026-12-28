@@ -25,6 +25,16 @@ test('saved times use New York daylight and standard time and missing times stay
   assert.equal(displayFact(undefined), 'Evidence unavailable')
 })
 
+test('the same New York clock reading on both sides of fall-back retains its offset label', () => {
+  const first = '2026-11-01T05:30:00.000000+00:00'
+  const second = '2026-11-01T06:30:00Z'
+  assert.match(reviewStamp(first), /Nov 1, 2026.*1:30 AM EDT/)
+  assert.match(reviewStamp(second), /Nov 1, 2026.*1:30 AM EST/)
+  assert.equal(displayFact('From ' + first + ' to ' + second), 'From ' + reviewStamp(first) + ' to ' + reviewStamp(second))
+  assert.equal(reviewStamp('2026-11-01T01:30:00-04:00'), reviewStamp(first))
+  assert.equal(reviewStamp('2026-11-01T01:30:00-05:00'), reviewStamp(second))
+})
+
 test('assessment filters exclude unused inputs and preserve the original matrix', () => {
   const rows = [
     ['Score', 'First', ['Signal', 'Signal', 'Signal']],

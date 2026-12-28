@@ -1,6 +1,7 @@
 import { componentNames, signedPoints } from './assessmentWeighting.js'
 import { groupGuide } from './reviewDecision.js'
 import { reviewInputGuide } from './reviewInputGuide.js'
+import { marketAssessmentName } from './reviewDetails.js'
 
 function scoreContributions(weighting, decision, trade) {
   const { components, score, coverage } = weighting
@@ -55,7 +56,7 @@ function strategySection(section, method, trade, hasOverall) {
     const rows = [['What earns points', 'Only the four indicator rules earn strategy points. Momentum is already included.']]
     if (!trade) rows.push(['Score windows', method.detail])
     if (hasOverall) rows.push(['Excluded here',
-      'H4 swing structure, higher timeframes and release data belong to the independent and Overall assessments. Only Overall can consider a forming candle.'])
+      'H4 swing structure, higher timeframes and release data belong to ' + marketAssessmentName + ' and Overall. Only Overall can consider a forming candle.'])
     return { tag: 'Four factors', rows }
   }
   if (role === 'Changes since entry') {
@@ -103,6 +104,9 @@ function marketSection(section, independent) {
   } else if (role === 'Premise & risks') {
     tag = 'Counterargument'
     rows.push(['Limits of the evidence', 'The AI tests the premise against contrary facts. A hypothetical risk or missing confirmation alone cannot establish opposition.'])
+    for (const item of items) {
+      if (item.topic === 'Initial levels' || item.topic === 'Trade plan') rows.push([item.topic, item.usage.text])
+    }
     if (independent?.check_id) rows.push(['Future check · ' + independent.check_id,
       'The AI selected this condition to monitor. It supplies no confirmation at this cutoff.'])
   }
@@ -123,7 +127,7 @@ export function inputScoring(review, snapshot, assessment, overall) {
     title = decision.kind === 'weighted' ? 'Official verdict · ' + decision.official : decision.title
     detail = decision.kind === 'weighted' ? [...decision.triggers, decision.ruleText].join(' · ') : decision.text
   } else if (assessment === 'market') {
-    title = 'Independent interpretation · Unscored'
+    title = method.title + ' · Unscored'
     detail = 'This perspective has no fixed weights. The forming candle and scheduled events are excluded. Published results can inform the risk assessment.'
   } else {
     title = method.source + ' · ' + (method.kind === 'missing' ? 'Insufficient evidence' : method.label)

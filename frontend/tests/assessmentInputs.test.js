@@ -127,7 +127,7 @@ test('two assessments of the same setup resolve their own custom range', () => {
 test('older, failed and incomplete reviews cannot display a new opinion without its evidence', () => {
   for (const result of [null, {}]) {
     assert.equal(independentEvidence({ result }, snapshot), null)
-    assert.doesNotMatch(describe({ result }, snapshot), /Independent perspective/)
+    assert.doesNotMatch(describe({ result }, snapshot), /AI Second Eye/)
   }
   for (const change of [{ check_id: 'F1' }, { blind_spots: [] }, { counterargument: null },
     { perspective: { explanation: 'Unverified', fact_ids: ['F1', 'F2'] } }]) {

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { EvidenceDisclosure } from './CoachEvidence.jsx'
 import { EvidenceSides, FactGroup, PriceContext } from './ReviewEvidence.jsx'
-import { citedItems, reviewStamp } from './reviewDetails.js'
+import { citedItems, displayFact, reviewStamp } from './reviewDetails.js'
 import ReviewZoneEvidence from './ReviewZoneEvidence.jsx'
 import { ReviewAnalysis } from './ReviewOverview.jsx'
 import { tradeReviewWindows } from './reviewScores.js'
@@ -57,7 +57,7 @@ function TradePremise({ checks, evidence }) {
       <p>{check.explanation}</p>
       {check.evidence_ids.length > 0 && <EvidenceDisclosure summary={'Market evidence (' + check.evidence_ids.length + ')'}>
         <ul className="rd-lines">{citedItems(check.evidence_ids, evidence).map(fact =>
-          <li key={fact.id}>{fact.through && <small>{reviewStamp(fact.through)}</small>}{fact.text}</li>)}</ul>
+          <li key={fact.id}>{fact.through && <small>{reviewStamp(fact.through)}</small>}{displayFact(fact.text)}</li>)}</ul>
       </EvidenceDisclosure>}
     </section>)}
   </>
@@ -94,7 +94,7 @@ export default function TradeCoachReview({ review, record, labels, alignment, in
     (hasChanges || result?.change_facts?.length > 0) && {
       id: 'changes', label: 'Changes since entry', title: 'What changed since entry', content: hasChanges && <>
         {alignment && <HoldSummary alignment={alignment} hold={hold} />}
-        {alignment && <ScoreHistory history={coachScoreHistory(snapshot)} />}
+        {alignment && <ScoreHistory history={coachScoreHistory(snapshot)} rules={snapshot.rule_set} />}
         {change && <div className="rd-insight"><h5>Alignment since entry</h5><p>{change}</p></div>}
         {factors?.length > 0 && <FactorChanges history={factors} />}
       </>,
@@ -115,7 +115,7 @@ export default function TradeCoachReview({ review, record, labels, alignment, in
         invalidations={citedItems(result.invalidation_conditions, catalog.conditions)} />,
     },
     (price?.matches.length > 0 || result?.context_facts?.length > 0 || catalog.limitations?.length > 0) && {
-      id: 'context', label: 'Market context & limits', title: 'Market context and limitations',
+      id: 'context', label: 'Trade details & notes',
       content: <PriceContext snapshot={snapshot} matches={price?.matches} items={citedItems(result?.context_facts, catalog.facts)} />,
     },
   ]

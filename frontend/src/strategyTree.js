@@ -3,7 +3,7 @@ import { strategyCitations } from './assessmentInputs.js'
 import { factorBadge, factorData } from './reviewFactorData.js'
 import { netScoreDisplay, tradeReviewWindows } from './reviewScores.js'
 import { hasZoneReactions, zoneReactions } from './reviewZoneReactions.js'
-import { citedItems, displayFact, reviewStamp } from './reviewDetails.js'
+import { citedItems, displayFact, reviewStamp, savedReviewFacts } from './reviewDetails.js'
 import { alignmentChange, premiseStatus } from './tradeCoach.js'
 import { reviewCalendars } from './tradeEvents.js'
 import { signedScore } from './tradeScores.js'
@@ -129,10 +129,10 @@ function planContext(review, snapshot) {
 }
 
 function interpretation(review, snapshot, method) {
-  const { result, score_context: scores } = review
+  const { result } = review
   const trade = Boolean(snapshot.trade)
   const checks = result.premise_checks ?? []
-  const facts = [...(snapshot.catalog?.facts ?? []), ...(scores?.facts ?? [])]
+  const facts = savedReviewFacts(review, snapshot)
   const cited = (ids, label, source = facts) => citedItems(ids, source).map(f => [label + ' · ' + f.id, displayFact(f.text)])
   const { supporting, conflicting } = snapshot.catalog?.facts
     ? strategyCitations(review, snapshot) : { supporting: [], conflicting: [] }

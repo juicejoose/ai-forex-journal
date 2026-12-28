@@ -87,6 +87,18 @@ test('saved score windows share a close, skip weekends and use the selected asse
   assert.equal(candles.length, 4)
 })
 
+test('each assessment can target the exact custom range even when another window opens by default', () => {
+  for (const type of ['overall', 'strategy', 'market']) {
+    const model = timelineView(review, snapshot, type)
+    const custom = model.rows.find(row => row.id === 'custom')
+    assert.equal(model.candles[custom.first].open_time, scores.custom.start)
+    assert.equal(model.candles[custom.last].close_time, scores.custom.end)
+    assert.equal(custom.last - custom.first + 1, scores.custom.candle_count)
+    const mismatch = { ...review, score_context: { ...scores, custom: { ...scores.custom, complete: false } } }
+    assert.equal(timelineView(mismatch, snapshot, type).rows.some(row => row.id === 'custom'), false)
+  }
+})
+
 test('later prices, mismatched live observations and historical forming candles stay out', () => {
   const future = { ...price, open_time: at(64), close_time: at(68) }
   const data = { ...snapshot, source_candles: [...candles, future], market_data: { chart_followup: { candles: [future] } } }

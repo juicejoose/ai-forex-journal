@@ -1,4 +1,4 @@
-import { displayFact, reviewStamp } from './reviewDetails.js'
+import { displayFact, marketAssessmentName, reviewStamp } from './reviewDetails.js'
 import { ageLabel, breakName } from './reviewMarketContext.js'
 import { netScoreDisplay } from './reviewScores.js'
 import { signedScore } from './tradeScores.js'
@@ -69,13 +69,13 @@ function marketEvidence({ structure, daily, weekly, volatility, news, version })
 
 function interpretation(independent, market) {
   if (!independent) return [{
-    id: 'missing-review', title: 'Independent review', summary: 'Saved citations unavailable',
+    id: 'missing-review', title: marketAssessmentName, summary: 'Saved citations unavailable',
     rows: [['Evidence', 'The saved interpretation could not be verified.']], target: 'record',
   }]
   const { perspective, counterargument, blindSpots, check } = independent
   const citations = item => item.cited.map(fact => [fact.id, displayFact(fact.text)])
   const nodes = [{
-    id: 'perspective', title: 'Independent view', target: 'market', subsection: 'evidence',
+    id: 'perspective', title: marketAssessmentName, target: 'market', subsection: 'evidence',
     summary: 'Signal overlap and confirmation',
     rows: [
       ['Interpretation', perspective.explanation], ...citations(perspective),
@@ -93,7 +93,7 @@ function interpretation(independent, market) {
     rows: [
       ['Challenge', counterargument.explanation], ...citations(counterargument),
       ...blindSpots.map((spot, index) => ['Blind spot ' + (index + 1), spot.explanation + ' · ' + spot.cited.map(f => f.id).join(', ')]),
-      ...(check ? [['Future check', check.text]] : []),
+      ...(check ? [['Future check', displayFact(check.text)]] : []),
       ['Influence', 'This perspective can inform the Overall explanation without casting a separate vote.'],
     ],
   })
@@ -113,7 +113,7 @@ export function marketTree({ snapshot, market, independent, windows = [] }) {
   if (market) calculation.push(...marketEvidence(market))
   else calculation.push({ id: 'missing-market', title: 'Market evidence', target: 'record',
     summary: 'No verified market snapshot', rows: [['Coverage', 'The saved review has no verifiable market context at its cutoff.']] })
-  return { title: 'Independent market perspective', summary: 'Unscored second opinion',
+  return { title: marketAssessmentName, summary: 'Unscored second opinion',
     guide: {
       calculation: market
         ? 'Python measures H4 swings, daily and weekly direction, and volatility through the last completed close.'

@@ -40,6 +40,11 @@ export function evidenceSections(rows, review, snapshot, assessment, overall) {
   const index = new Map()
   const sections = guide.sections.map(({ role, tone, empty, items }) => {
     const section = { role, tone, empty, items: [] }
+    // The check record covers all rules. Only matches receive separate rule IDs.
+    if (guide.grouped && role === 'Conditional overrides' && overall.weighting.overrides) {
+      section.empty = overall.weighting.overrides.triggers.length
+        ? 'Matched rule details are unavailable.' : 'No override rule triggered in this review.'
+    }
     for (const item of items) index.set(item.topic, section)
     return section
   })
@@ -54,6 +59,7 @@ export function evidenceSections(rows, review, snapshot, assessment, overall) {
 
   function topicFor(row) {
     switch (row.group) {
+      case 'calculations': return row.topic
       case 'facts': return saved ? facts.get(row.id) : legacyFact(row, snapshot)
       case 'contexts':
       case 'related': return saved ? contexts.get(row.id) : contextTopics[row.id]
@@ -78,9 +84,32 @@ export function evidenceSections(rows, review, snapshot, assessment, overall) {
     // Momentum is nested under the four factors. The shared structure detail
     // record is a single citation even if it also describes breaks and range.
     if (topic === 'Momentum') topic = 'Four factors'
+    // Missing levels are entry references, but never describe a candle score.
+    if (snapshot.trade && row.group === 'facts' && topic === 'Entry baseline' && e?.initial_levels) {
+      topic = index.has('Initial levels') ? 'Initial levels' : 'Trade premise'
+    }
+    // An incomplete swing pair has no directional AI role. Its unavailable
+    // direction still belongs beside the reserved weight in the Overall guide.
+    if (guide.grouped && row.group === 'contexts' && row.id === 'structure' && row.impact) topic = 'H4 structure'
     if (guide.grouped && topic === 'Structure details') topic = 'Swing context'
     let section = index.get(topic)
-    if (row.group === 'conditions' && row.detail?.zone_id) {
+    if (row.group === 'calculations') {
+      if (row.calc === 'weighting' || row.calc === 'checks') {
+        if (!guide.grouped) {
+          section = null
+          topic = 'Overall only'
+        } else if (row.calc === 'checks') topic = 'Override checks'
+      } else if (guide.grouped && row.calc !== 'ruleset') {
+        section = context
+      } else if (row.calc === 'windows') {
+        section ??= index.get('Score history') ?? index.get('Four factors')
+      } else if (row.calc === 'price') {
+        section ??= index.get('Zone reactions') ?? index.get('Zone history') ??
+          sections.find(s => s.role === (assessment === 'market' ? 'Strategy & zones' : 'Price action'))
+      } else if (row.calc === 'history' && snapshot.trade) {
+        section ??= sections.find(s => s.role === (assessment === 'market' ? 'Strategy & zones' : 'Changes since entry'))
+      }
+    } else if (row.group === 'conditions' && row.detail?.zone_id) {
       section ??= assessment !== 'overall' && index.get('Zone reactions')
       topic = 'Future zone check'
     } else if (row.group === 'conditions' && section) {
@@ -101,7 +130,7 @@ export function evidenceSections(rows, review, snapshot, assessment, overall) {
       }
     }
     const destination = section || extra
-    destination.items.push({ ...row, section: destination.role, topic: section ? topic : undefined })
+    destination.items.push({ ...row, section: destination.role, topic: section || row.calc ? topic : undefined })
   }
   if (extra.items.length) sections.push(extra)
   return sections

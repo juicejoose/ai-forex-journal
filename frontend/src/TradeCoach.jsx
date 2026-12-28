@@ -2,7 +2,7 @@ import { CriticalZoneInput } from './ZoneCard.jsx'
 import { useEffect,useRef,useState } from 'react'
 import { savedTradeZones } from './tradeZones.js'
 import { API } from './api.js'
-import { setupTime } from './setupEvaluation.js'
+import { reviewStamp } from './reviewDetails.js'
 import { coachLabels,coachReadoutLabels,holdAlignmentText,coachZones,coachRequest,newerCoachEvidence,runningReview,validCoachReview } from './tradeCoach.js'
 import TradeCoachReview, { CoachSignals } from './TradeCoachReview.jsx'
 import { ReviewInfoButton } from './ReviewAbout.jsx'
@@ -123,7 +123,7 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
             <strong>{coachLabels[result.assessment]}</strong>}
           {!result.overall_assessment && <p className="coach-excerpt">{result.summary}</p>}
           <div className="coach-card-meta">
-            {review.cutoff_at && <small>As of {setupTime(review.cutoff_at)}</small>}
+            {review.cutoff_at && <small>Cutoff {reviewStamp(review.cutoff_at)}</small>}
             {SHOW_ASSESSMENT_OUTCOMES && <button type="button" className="trade-score-evidence-link" aria-haspopup="dialog"
               onClick={event=>show(event,false,'outcome')}>Outcome ↗</button>}
             {result.premise_checks?.length > 0 && <button type="button" className="trade-score-evidence-link" aria-haspopup="dialog"
@@ -145,11 +145,11 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
       <header>
         <div>
           <h3 title={record.entry.title}>AI Coach · {record.entry.title || 'EUR/USD trade'}</h3>
-          <span>{snapshot?.trade.direction ?? record.entry.direction}{snapshot && ` · As of ${setupTime(snapshot.cutoff_at)}`}</span>
+          <span>{snapshot?.trade.direction ?? record.entry.direction}{snapshot && ` · Cutoff ${reviewStamp(snapshot.cutoff_at)}`}</span>
         </div>
         {snapshot && opened && !editing && <ReviewInfoButton dialog={infoDialog} />}
         {isOpen && <button type="button" aria-expanded={editing} onClick={()=>{setEditing(!editing);dialog.current.scrollTop=0}}>
-          {editing ? 'Hide inputs' : 'Review inputs'}{dirty && ' · Unsaved'}
+          {editing ? 'Hide draft' : 'New review inputs'}{dirty && ' · Unsaved'}
         </button>}
         <button type="button" onClick={closeDialog}>Close</button>
       </header>
@@ -185,12 +185,12 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
         <div className="trade-row">
           <h4>Saved reviews ({history.total})</h4>
           {history.items.length>0 && <select aria-label="Choose review" value={review?.id ?? ''} disabled={generating || loading} onChange={e=>select(e.target.value)}>
-            {history.items.map(item=><option key={item.id} value={item.id}>{setupTime(item.created_at)} · {item.status}</option>)}
+            {history.items.map(item=><option key={item.id} value={item.id}>{reviewStamp(item.created_at)} · {item.status}</option>)}
           </select>}
           <button type="button" disabled={generating || loading} onClick={()=>setReload(n=>n+1)}>Reload history</button>
         </div>
         {running && <p className="trade-help">An interrupted review expires after five minutes. You can start a new review then; it captures fresh evidence.</p>}
-        {running && isOpen && <button type="button" disabled={generating} onClick={()=>{request.current=null;setReview(null);setNotice('Start a new review in Review inputs. The server will reject it if the previous request has not expired.');setEditing(true);dialog.current.scrollTop=0}}>New request after interruption</button>}
+        {running && isOpen && <button type="button" disabled={generating} onClick={()=>{request.current=null;setReview(null);setNotice('Start a new review using the form above. The server will reject it if the previous request has not expired.');setEditing(true);dialog.current.scrollTop=0}}>New request after interruption</button>}
         {history.total>10 && <div className="trade-row"><button type="button" disabled={!offset || generating || loading} onClick={()=>setOffset(n=>Math.max(0,n-10))}>Newer</button><span>{offset+1}–{Math.min(offset+10,history.total)}</span><button type="button" disabled={offset+10>=history.total || generating || loading} onClick={()=>setOffset(n=>n+10)}>Older</button></div>}
       </section>
     </dialog>

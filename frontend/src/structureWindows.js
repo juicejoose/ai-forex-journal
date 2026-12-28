@@ -7,6 +7,31 @@ const marker = (bar, above, shape, color) => ({
   time: chartTime(bar.open_time), position: above ? 'aboveBar' : 'belowBar', shape, color,
 })
 
+const directions = { rising: 'Rising', falling: 'Falling', mixed: 'Mixed' }
+const pointNote = points => points === null ? '' : ' · ' + signedPoints(points) + ' pts'
+
+// Match each saved component independently. A verified zero is still a scored reading.
+export function swingDirectionPoints(structure, weighting) {
+  const part = weighting?.components?.find(p => p.key === 'structure')
+  return part?.weight > 0 && Number.isFinite(part.points) && Object.hasOwn(directions, part.direction) &&
+    part.direction === structure?.direction ? part.points : null
+}
+
+export function persistencePoints(structure, weighting) {
+  const part = weighting?.components?.find(p => p.key === 'persistence')
+  if (!(part?.weight > 0) || !Number.isFinite(part.points) || !structure) return null
+  const { direction, persistence, highs, lows } = structure
+  if (direction === 'mixed') {
+    return persistence === null && part.strength === null && part.confirmed_bars_ago === null && part.points === 0 ? 0 : null
+  }
+  if (!['rising', 'falling'].includes(direction) || !persistence || part.strength !== persistence.strength ||
+      ![highs, lows].every(pair => Array.isArray(pair) && pair.length === 2 &&
+        Number.isInteger(pair[1]?.confirmed_bars_ago) && pair[1].confirmed_bars_ago >= 0)) return null
+  // The more recent of the two confirmations has the smaller age.
+  const age = Math.min(highs.at(-1).confirmed_bars_ago, lows.at(-1).confirmed_bars_ago)
+  return part.confirmed_bars_ago === age ? part.points : null
+}
+
 // A swing is usable only after two more closes. Saved pivots and breaks refer
 // to close times, while the chart places markers at the candle's open time.
 export function structureWindows({ closed, market, missing, weighting, snapshot }) {
@@ -22,6 +47,9 @@ export function structureWindows({ closed, market, missing, weighting, snapshot 
   }
   const summary = { group, id: 'structure', label: 'H4 structure', first, last, context: true,
     detail: 'Python checked for confirmed swing highs and lows in this window.', markers: [] }
+  const points = swingDirectionPoints(structure, weighting)
+  if (points !== null) summary.role = 'Scored'
+  if (Object.hasOwn(directions, direction)) summary.note = directions[direction] + pointNote(points)
   if (market.version !== 'review_context_v2') return [summary]
   const rows = [summary]
   const at = new Map(closed.slice(first).map((bar, i) => [chartTime(bar.close_time), i + first]))
@@ -40,16 +68,15 @@ export function structureWindows({ closed, market, missing, weighting, snapshot 
     }
   }
   if (summary.markers.length) summary.detail = 'Blue dots mark saved swings. Each needed two more completed candles for confirmation.'
-  const trend = { rising: 'Rising', falling: 'Falling', mixed: 'Mixed' }[direction]
-  if (trend) summary.note = trend + (persistence ? ' · ' + persistence.strength : '')
+  if (points !== null) summary.detail = 'Python scored swing direction across this window. ' + summary.detail
 
   if (persistence && confirmations.length === 2 && summary.markers.length === 4) {
     const confirmed = Math.max(...confirmations)
     const age = last - confirmed
-    const part = weighting?.components.find(p => p.key === 'persistence')
-    const counted = part?.confirmed_bars_ago === age && part.strength === persistence.strength && Number.isFinite(part.points)
+    const contribution = persistencePoints(structure, weighting)
     rows.push({ group, id: 'persistence', label: 'Persistence timing', first: Math.max(first, last - 5), last,
-      context: true, note: persistence.strength + (counted ? ' · ' + signedPoints(part.points) + ' pts' : ''),
+      context: true, role: contribution === null ? 'Context' : 'Scored',
+      note: persistence.strength + pointNote(contribution),
       markers: age < 6 ? [marker(closed[confirmed], true, 'square', '#a274df')] : [],
       detail: 'The latest swing pair was confirmed ' + ageLabel(age) + '. ' +
         (age < 6 ? 'The square marks that confirmation inside the six-close window.'

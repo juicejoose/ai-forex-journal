@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { chartStamp, chartTime } from './marketChartData.js'
 import { netScoreChange, scoreDirection, scoreDirectionColor, scoreNumber, signedScore } from './tradeScores.js'
 
@@ -27,20 +28,33 @@ function NetChangeCell({ score, previous }) {
   return <td className={tone}>{signedScore(change)}</td>
 }
 
-export default function TradeCandleScoreTable({ label, caption, candles, average, averageLabel = 'Session average', entryScore }) {
+function ScoreRow({ row, previous, change, renderDetails }) {
+  const [open, setOpen] = useState(false)
+  const stamp = chartStamp(chartTime(row.close_time))
+  return <>
+    <tr>
+      <th scope="row">{renderDetails && row.factors?.length > 0
+        ? <button type="button" className="rh-close" aria-expanded={open} aria-label={'Factors for ' + stamp}
+            onClick={() => setOpen(!open)}><span aria-hidden="true">{open ? '▾' : '▸'}</span>{stamp}</button>
+        : stamp}</th>
+      <PointCells score={row} />
+      {change && <NetChangeCell score={row} previous={previous} />}
+    </tr>
+    {open && renderDetails && <tr><td colSpan={change ? 6 : 5}>{renderDetails(row)}</td></tr>}
+  </>
+}
+
+export default function TradeCandleScoreTable({ label, caption, candles, average, averageLabel = 'Session average', entryScore, renderDetails }) {
   const baseline = entryScore?.covers_latest_scheduled_close ? entryScore.candle : null
-  return <div className="trade-score-table" tabIndex={0} role="region" aria-label={label}>
+  return <div className={'trade-score-table' + (renderDetails ? ' rh-scores' : '')} tabIndex={0} role="region" aria-label={label}>
     <table>
       <caption>{caption}</caption>
       <thead><tr>
         <th scope="col">H4 close · New York</th><th scope="col" className="trade-positive">Bull</th><th scope="col" className="trade-negative">Bear</th><th scope="col">Net</th><th scope="col">Direction</th>
         {entryScore && <th scope="col">Net change</th>}
       </tr></thead>
-      <tbody>{candles.map((row, index) => <tr key={row.open_time}>
-        <th scope="row">{chartStamp(chartTime(row.close_time))}</th>
-        <PointCells score={row} />
-        {entryScore && <NetChangeCell score={row} previous={index === 0 ? baseline : candles[index - 1]} />}
-      </tr>)}</tbody>
+      <tbody>{candles.map((row, index) => <ScoreRow key={row.open_time} row={row} renderDetails={renderDetails}
+        change={entryScore} previous={index === 0 ? baseline : candles[index - 1]} />)}</tbody>
       {average && <tfoot><tr><th scope="row">{averageLabel}</th><PointCells score={average} /></tr></tfoot>}
     </table>
   </div>

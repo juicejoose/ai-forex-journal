@@ -1,4 +1,5 @@
 import { guideTable } from './assessmentInputs.js'
+import { marketAssessmentName } from './reviewDetails.js'
 import { decisionModel, strategyMethod } from './reviewDecision.js'
 import { interpretationHelp, overrideHelp, scoreHelp } from './reviewImpactHelp.js'
 import { individualGroups } from './individualInputGuide.js'
@@ -35,7 +36,7 @@ const definitions = {
 
 function methodFor(review, snapshot, assessment, overall, decision) {
   if (assessment === 'market') return {
-    title: 'Independent market perspective', source: 'AI interpretation',
+    title: marketAssessmentName, source: 'AI interpretation',
     text: 'The AI checks the idea against the saved readings and looks for counterarguments and missing confirmation. This assessment has no separate points or fixed weights.',
   }
   if (assessment === 'strategy') {
@@ -138,7 +139,7 @@ function overallImpact(row, weighting, trade, grouped) {
       description += ' The rule requires an opposing change of character in the last two closes and an opposing latest H4 net.'
     }
   }
-  if (!keys && !tips.override) tips.ai = interpretationHelp(topic, trade)
+  if (!keys && !tips.override) tips.ai = interpretationHelp(topic, trade, row.category)
   return { ...row, description, impact: Object.keys(tips), tips }
 }
 

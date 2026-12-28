@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { overallEvidence } from '../src/assessmentInputs.js'
+import { independentEvidence, overallEvidence } from '../src/assessmentInputs.js'
 import { verdictGroups } from '../src/verdictGroups.js'
 
 const readings = [
@@ -67,4 +67,38 @@ test('the overall verdict excludes facts cited only by the independent opinion',
   assert.equal(groups.supports[0].text, 'Saved range.')
   assert.deepEqual(groups.conflicts, [])
   assert.equal(groups.context[0].section, 'challenge')
+})
+
+test('Overall and AI Second Eye retain only their verified fact details for each saved review', () => {
+  for (const trade of [true, false]) {
+    const facts = [
+      { id: 'F1', role: 'supports', text: 'Latest factor.', evidence: { result: { net_score: 0 } } },
+      { id: 'F2', role: 'conflicts', text: 'Older text-only fact.' },
+      { id: 'F3', role: 'context', text: 'Saved zone.', evidence: { zone: { id: 'Z1', label: 'At capture' } } },
+    ]
+    const snapshot = { catalog: { facts }, ...(trade && { trade: { direction: 'long' } }) }
+    const observation = id => ({ explanation: 'Explanation.', fact_ids: [id] })
+    const review = { result: {
+      independent_review: { perspective: observation('F1'), counterargument: observation('F2'),
+        blind_spots: [observation('F3')], check_id: null },
+      overall_assessment: { verdict: 'mixed', explanation: 'Mixed evidence.', fact_ids: ['F1', 'F2', 'F3'],
+        context_ids: ['counterargument'] },
+    } }
+    const before = structuredClone(snapshot)
+    for (const label of ['First range', 'Second range']) {
+      const zone = { id: 'Z1', label }
+      if (!trade) review.score_context = { zone_reviews: { Z1: zone } }
+      const market = independentEvidence(review, snapshot)
+      const { supports, conflicts, context } = verdictGroups(overallEvidence(review, snapshot), 'long')
+      assert.equal(supports[0].fact, market.perspective.cited[0])
+      assert.equal(supports[0].fact.evidence.result.net_score, 0)
+      assert.equal(conflicts[0].fact, market.counterargument.cited[0])
+      assert.equal(conflicts[0].fact.evidence, undefined)
+      assert.deepEqual(context[0].fact, market.blindSpots[0].cited[0])
+      assert.equal(context[0].fact.evidence.zone, trade ? facts[2].evidence.zone : zone)
+      assert.equal(context[1].fact, undefined)
+      assert.equal(context[1].section, 'challenge')
+    }
+    assert.deepEqual(snapshot, before)
+  }
 })

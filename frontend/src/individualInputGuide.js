@@ -75,6 +75,7 @@ const uses = {
 
 function useHere(row, market, trade, method) {
   const { topic, role } = row
+  if (topic === 'Initial levels' && row.category === 'Reference') return ['Not recorded', row.description]
   if (topic === 'Four factors' || topic === 'Trade alignment') {
     if (market) return ['Cross-check', 'The AI compares the strategy reading with the market evidence. Indicators built from the same prices can agree without independent confirmation.']
     if (!trade) return [role === 'Signal' ? 'Direction' : 'Comparison',

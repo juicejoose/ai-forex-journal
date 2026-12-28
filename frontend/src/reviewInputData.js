@@ -1,6 +1,8 @@
 import { inputReferences } from './reviewInputReferences.js'
-import { overrideNames } from './assessmentWeighting.js'
-import { displayFact, reviewStamp } from './reviewDetails.js'
+import { calculationRows, matchingCalculations, savedWindows } from './reviewCalculations.js'
+import { overrideNames, signedPoints } from './assessmentWeighting.js'
+import { persistencePoints, swingDirectionPoints } from './structureWindows.js'
+import { displayFact, marketAssessmentName, reviewStamp, savedReviewFacts } from './reviewDetails.js'
 
 const views = [
   ['guide', 'Input guide'], ['evidence', 'Evidence'], ['scoring', 'Scoring & exclusions'],
@@ -24,19 +26,19 @@ export function inputPath(review) {
 // Use only the chosen assessment's saved records. Never synthesize an earlier
 // prompt from today's rules, the current trade, chart data or a different range.
 export function earlierEvidence(review, snapshot) {
-  const context = review.score_context
+  const context = snapshot.trade ? snapshot : review.score_context
   const catalog = snapshot.catalog ?? {}
-  const base = (catalog.facts ?? []).map(fact => {
-    const zoneId = fact.evidence?.zone?.id
-    const zone = zoneId && context?.zone_reviews?.[zoneId]
-    return zone ? { ...fact, evidence: { ...fact.evidence, zone } } : fact
-  })
   return {
-    ...catalog, facts: [...base, ...(context?.facts ?? [])],
+    ...catalog, facts: savedReviewFacts(review, snapshot),
+    ...(snapshot.trade ? { trade: snapshot.trade, rule_set: snapshot.rule_set } : {
+      score_windows: savedWindows(context), strategy: snapshot.rule_evaluation?.rule_set,
+      prior_session_context: snapshot.prior_session_context,
+    }),
     premise_evidence: snapshot.premise_evidence,
-    market_context: snapshot.trade ? snapshot.market_context : context?.market_context,
+    market_context: context?.market_context,
+    evidence_classification: context?.evidence_classification,
     forming_candle: snapshot.forming_candle,
-    weighting: snapshot.trade ? snapshot.weighting : context?.weighting,
+    weighting: context?.weighting,
   }
 }
 
@@ -47,7 +49,8 @@ export function readInputArchive(body, review, snapshot) {
   if (typeof request.instructions !== 'string' || !request.instructions ||
       request.model !== review.requested_model || !data || !Array.isArray(data.facts) ||
       !Array.isArray(data.conditions) || data.cutoff_at !== snapshot.cutoff_at ||
-      data.data_through !== snapshot.data_through || Boolean(data.trade) !== Boolean(snapshot.trade)) {
+      data.data_through !== snapshot.data_through || Boolean(data.trade) !== Boolean(snapshot.trade) ||
+      !matchingCalculations(data, review, snapshot)) {
     throw new Error('Assessment inputs do not match this review.')
   }
   return { request, data }
@@ -60,19 +63,50 @@ const contextNames = {
 }
 
 export const inputGroups = {
+  calculations: 'Calculations',
   facts: 'Facts', conditions: 'Conditions', premise: 'Premise evidence', proximity: 'Entry distance to saved zones',
   contexts: 'Supporting context',
   reports: 'Official reports', rules: 'Override rules', limitations: 'Limitations',
-  related: 'References to the independent response',
+  related: 'References to ' + marketAssessmentName,
 }
 
-export function inputRows(data, result, assessment) {
+// Preserve the request and both citation IDs. Older reviews with just one
+// structure record keep all their saved fields together.
+function structureRecords(data, roles, references, weighting) {
+  const market = data.market_context
+  const structure = market?.structure
+  if (!structure) return {}
+  const classification = data.evidence_classification
+  const ids = classification?.groups?.swing_detail?.context_ids
+  const classified = classification?.version === 1 && Array.isArray(ids) && ids.includes('structure_detail')
+  if (!roles.structure_detail && !references.contexts.has('structure_detail') && !classified) return {}
+  const { persistence, break_count, breaks, range_check, ...direction } = structure
+  const checks = { persistence, break_count, breaks, range_check }
+  const records = { structure: { detail: direction }, structure_detail: { detail: checks } }
+  if (Number.isFinite(weighting?.score) && Date.parse(market.through) === Date.parse(weighting.through)) {
+    const score = (label, value) => label + (value === null ? ' unavailable' : ' ' + signedPoints(value) + ' pts')
+    records.structure.impact = score('Direction', swingDirectionPoints(structure, weighting))
+    records.structure_detail.impact = score('Persistence', persistencePoints(structure, weighting))
+    records.structure_detail.overrides = weighting.overrides
+  }
+  return records
+}
+
+export function breakImpact(event, overrides) {
+  if (event.kind === 'bos') return 'Break of structure · Context only'
+  if (event.kind !== 'choch') return 'Swing break'
+  const matched = overrides?.triggers.includes('opposing_choch') &&
+    Date.parse(overrides.opposing_choch_at) === Date.parse(event.break_close)
+  return 'Change of character · ' + (matched ? 'Override rule matched' : 'Context only')
+}
+
+export function inputRows(data, result, assessment, overall) {
   const references = inputReferences(result)
-  const rows = []
-  function add(group, id, text, detail, role, source = group) {
+  const rows = result ? calculationRows(data, assessment, overall) : []
+  function add(group, id, text, detail, role, source = group, extra) {
     const citations = references[source]?.get(id) ?? []
     const here = citations.some(c => c.assessment === assessment)
-    rows.push({ group, id, text, detail, role, citations, here })
+    rows.push({ group, id, text, detail, role, citations, here, ...extra })
   }
   for (const [group, entries] of [['facts', data.facts], ['conditions', data.conditions], ['premise', data.premise_evidence]]) {
     for (const entry of entries ?? []) {
@@ -82,6 +116,7 @@ export function inputRows(data, result, assessment) {
   }
   const market = data.market_context
   const roles = data.overall_basis?.context_roles ?? {}
+  const records = structureRecords(data, roles, references, assessment === 'overall' ? overall?.weighting : null)
   for (const [id, name] of Object.entries(contextNames)) {
     // Counterargument and blind spots are generated in the same review. The
     // request includes their permitted roles, never their future wording.
@@ -90,18 +125,16 @@ export function inputRows(data, result, assessment) {
       if (references.contexts.has(id)) add('related', id, name, result?.independent_review?.[id], undefined, 'contexts')
       continue
     }
-    const detail = id === 'forming' ? data.forming_candle
-      : id === 'structure_detail' ? market?.structure : market?.[id]
+    const { detail = id === 'forming' ? data.forming_candle : market?.[id], ...extra } = records[id] ?? {}
     if (!Object.hasOwn(roles, id) && !references.contexts.has(id) && !detail) continue
-    if (id === 'structure_detail' && !roles[id] && !references.contexts.has(id)) continue
-    add('contexts', id, name, detail, roles[id])
+    add('contexts', id, name, detail, roles[id], 'contexts', extra)
   }
   for (const report of market?.news?.reports ?? []) {
     add('reports', report.id, report.title, report, report.currency)
   }
   const rules = data.weighting?.overrides
   for (const id of rules?.triggers ?? []) add('rules', id, overrideNames[id] ?? id, rules)
-  for (const text of data.limitations ?? []) add('limitations', null, text)
+  for (const text of data.limitations ?? []) add('limitations', null, displayFact(text), null, undefined, 'limitations', { terms: text })
   return rows.sort((a, b) => Number(b.here) - Number(a.here))
 }
 
@@ -112,7 +145,11 @@ export function filterInputs(rows, query, group, scope) {
     if (scope === 'here' && !row.here) return false
     if (scope === 'uncited' && row.citations.length) return false
     const { text: original, kind, through } = row.detail ?? {}
-    const text = [row.id, row.text, original, row.role, kind, through, through && reviewStamp(through),
+    const checks = row.group === 'contexts' && row.id === 'structure_detail' && row.detail
+    const text = [row.id, row.text, original, row.role, row.impact, row.terms, kind, through, through && reviewStamp(through),
+      checks?.persistence && 'swing persistence', checks?.range_check && 'consolidation check',
+      checks?.breaks?.some(e => e.kind === 'bos') ? 'break of structure BOS' : '',
+      checks?.breaks?.some(e => e.kind === 'choch') ? 'change of character CHoCH' : '',
       row.section, row.topic, inputGroups[row.group], ...row.citations.map(c => c.label)]
       .join(' ').toLowerCase().replaceAll('_', ' ')
     return terms.every(term => text.includes(term))

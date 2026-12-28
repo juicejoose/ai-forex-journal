@@ -198,9 +198,8 @@ export function ReviewInfoButton({ dialog }) {
   return <button type="button" className="review-info-button" title="Review info" aria-label="Review info"
     aria-haspopup="dialog" onClick={() => dialog.current.showModal()}>
     <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none"
-      stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-      <circle cx="10" cy="10" r="8" />
-      <path d="M10 9v5M10 6h.01" />
+      stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 2h8l4 4v12H4zM12 2v5h4M7 10h6M7 14h4" />
     </svg>
     <span>Review info</span>
   </button>

@@ -1,0 +1,18 @@
+.ri-weights {
+  width: 100%; border-collapse: collapse; text-align: left; font-size: .76rem;
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.ri-weights caption {
+  padding-block: .3rem .6rem; text-align: left; font-size: .71rem; color: var(--text);
+}
+.ri-weights :is(th, td) { padding: .46rem .22rem; border-bottom: 1px solid var(--border); }
+.ri-weights th { font-weight: 550; }
+.ri-weights thead { background: var(--social-bg); }
+.ri-weights :is(th, td):not(:first-child) { text-align: right; padding-left: .45rem; white-space: nowrap; }
+.ri-weights td span { color: var(--text); }
+.ri-weights td:last-child { font-weight: 650; color: var(--tone); }
+.coach-dialog .ri-weights small { margin-top: .08rem; font-weight: 400; }
+@container overview (max-width: 26rem) {
+  .ri-weights td span { display: block; }
+  .ri-weights time { display: inline-block; }
+}

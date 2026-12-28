@@ -103,7 +103,10 @@ const context = {
   'Other observations': 'The AI can mention additional observations saved at the cutoff as background without assigning them directional points.',
 }
 
-export function interpretationHelp(topic, trade) {
+export function interpretationHelp(topic, trade, category) {
+  if (topic === 'Initial levels' && category === 'Reference') {
+    return { text: 'Neither initial level was recorded. The AI cannot judge their placement. Missing levels earn no points and carry no penalty.' }
+  }
   if (topic === 'Score history') return { text: trade
     ? 'The AI can explain how alignment changed since entry. Streaks and factor changes earn no extra points beyond the H4 scores.'
     : 'The AI can compare streaks in the full setup and custom range. The summaries add no points beyond the H4 scores.' }

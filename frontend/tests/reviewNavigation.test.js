@@ -61,7 +61,7 @@ test('saved data follows the assessment that uses it and keeps unique shortcuts'
     releases: { owner: 'market' }, forming: { owner: 'overall' }, challenge: { owner: 'market' },
   }
   for (const trade of [false, true]) {
-    const sections = ['overall', 'strategy', 'market'].flatMap(type => reviewDataGroups(type, trade, pages))
+    const sections = ['overall', 'strategy', 'market'].flatMap(type => reviewDataGroups(type, trade, pages, { score: 23 }))
     const ids = sections.flatMap(group => group.items.map(page => page.id))
     assert.equal(new Set(ids).size, ids.length)
     const groups = type => sections.filter(group => group.type === type)
@@ -85,6 +85,21 @@ test('saved data follows the assessment that uses it and keeps unique shortcuts'
     assert.equal(reviewTarget(groups('overall'), 'overall', 'structure'), 'overall-structure')
     assert.equal(reviewTarget(groups('market'), 'market', 'structure'), 'structure')
     assert.equal(reviewTarget(groups('strategy'), 'strategy', 'timeline'), 'strategy-timeline')
+  }
+})
+
+test('Overall names its inputs for the saved method and treats a score of zero as measured', () => {
+  const pages = { factors: {}, structure: { owner: 'market' }, context: {} }
+  for (const trade of [false, true]) {
+    const groups = value => reviewDataGroups('overall', trade, pages, value)
+    const ready = groups({ score: 0 })
+    assert.equal(ready[0].name, 'Score inputs')
+    for (const value of [undefined, null, { score: null }, { score: null, limitation: 'no_new_close' }]) {
+      const unscored = groups(value)
+      assert.equal(unscored[0].name, 'Strategy & market data')
+      assert.deepEqual(unscored[0].items, ready[0].items)
+      assert.deepEqual(unscored[1], ready[1])
+    }
   }
 })
 

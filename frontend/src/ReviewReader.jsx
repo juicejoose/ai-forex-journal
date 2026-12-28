@@ -1,11 +1,13 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { formingEvidence, independentEvidence, overallEvidence } from './assessmentInputs.js'
 import { savedMarketContext } from './reviewMarketContext.js'
+import { marketAssessmentName } from './reviewDetails.js'
 import ReviewOverview from './ReviewOverview.jsx'
 import AssessmentTimeline from './AssessmentTimeline.jsx'
 import { reviewNavigation, reviewSectionId, reviewTabIndex, reviewTarget } from './reviewNavigation.js'
 import { reviewDataSections } from './reviewDataSections.jsx'
 import { AssessmentRecord } from './ReviewAbout.jsx'
+import AssessmentInfo from './AssessmentInfo.jsx'
 import ReviewInputs from './ReviewInputs.jsx'
 import ReviewTree from './ReviewTree.jsx'
 import { ScoreContribution } from './AssessmentWeighting.jsx'
@@ -27,17 +29,26 @@ function AssessmentTabs({ tabs, current, onSelect, trade, panelId }) {
   const labels = {
     overall: ['Overall', 'Overall'],
     strategy: trade ? ['Trade assessment', 'Trade'] : ['Setup assessment', 'Setup'],
-    market: ['Independent market perspective', 'Market'],
+    market: [marketAssessmentName, marketAssessmentName],
+    info: ['About the assessments'],
   }
   return <div className="assessment-tabs" role="tablist" aria-label="Assessment type"
     aria-orientation="horizontal" onKeyDown={navigate}>
     {tabs.map(({ type, target }) => <button key={type} type="button" role="tab"
       id={panelId + '-' + type}
+      className={type === 'info' ? 'assessment-info-tab' : undefined}
+      title={type === 'info' ? labels.info[0] : undefined}
       aria-selected={type === current} tabIndex={type === current ? 0 : -1}
       aria-controls={panelId} aria-label={labels[type][0]} onClick={() => {
         if (type !== current) onSelect(target.id, target.subsection)
       }}>
-      <span>{labels[type][0]}</span><span>{labels[type][1]}</span>
+      {type === 'info' ? <svg aria-hidden="true" width="21" height="21" viewBox="0 0 20 20" fill="none"
+        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+        <circle cx="10" cy="10" r="8" />
+        <path d="M10 9v5M10 6h.01" />
+      </svg> : <>
+        <span>{labels[type][0]}</span><span>{labels[type][1]}</span>
+      </>}
     </button>)}
   </div>
 }
@@ -82,10 +93,14 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
   const [selected, setSelected] = useState({
     id: initialSection, subsection: initialSection === 'facts' ? 'evidence' : undefined, remembered: {},
   })
+  // Keep the last chart window or inputs view with its own assessment tab.
+  const setSubsection = useCallback(subsection => {
+    setSelected(current => ({ ...current, subsection }))
+  }, [])
   const { result } = review
   const completed = review.status === 'completed' && Boolean(result)
   const independent = independentEvidence(review, snapshot)
-  const overall = overallEvidence(review, snapshot)
+  const overall = useMemo(() => overallEvidence(review, snapshot), [review, snapshot])
   const forming = result?.overall_assessment && formingEvidence(snapshot)
   const market = independent && savedMarketContext(review, snapshot)
   const primary = result?.overall_assessment ? 'overall' : 'strategy'
@@ -103,11 +118,11 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
       completed && { id: id('tree'), label: 'Assessment tree', view: ReviewTree,
         props: { review, snapshot, windows, overall, forming, market, independent } },
       completed && { id: id('timeline'), label: 'Where the AI looks', timeline: true,
-        content: <AssessmentTimeline {...shared} overall={overall} initialWindow={selected.subsection} onOpen={openDetail} /> },
+        content: <AssessmentTimeline {...shared} overall={overall} selected={selected.subsection}
+          onSelect={setSubsection} onOpen={openDetail} /> },
       (completed || (assessment === 'strategy' && snapshot.catalog)) && {
         id: id('inputs'), label: 'Assessment inputs', view: ReviewInputs,
-        props: { review, snapshot, overall, inputView: selected.subsection,
-          onView: subsection => setSelected(current => ({ ...current, subsection })) },
+        props: { review, snapshot, overall, inputView: selected.subsection, onView: setSubsection },
       },
     ] }
   }
@@ -131,6 +146,9 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
         content: <Counterargument evidence={independent} /> },
     ] },
     ...(result?.independent_review ? [...dataFor('market'), about('market')] : []),
+    { type: 'info', items: [result?.independent_review && {
+      id: 'assessment-info', label: 'About the assessments', view: AssessmentInfo, props: { review, snapshot, overall },
+    }] },
   ], selected.id, selected.remembered)
 
   function select(id, subsection) {
@@ -162,9 +180,9 @@ export default function ReviewReader({ review, snapshot, sections, windows, chil
   return <div className="review-reader">
     {tabs.length > 1 && <AssessmentTabs tabs={tabs} current={type} onSelect={select}
       trade={Boolean(snapshot.trade)} panelId={panelId + '-type'} />}
-    <div className="review-workspace" id={panelId + '-type'} role={tabs.length > 1 ? 'tabpanel' : undefined}
+    <div className={'review-workspace' + (type === 'info' ? ' is-info' : '')} id={panelId + '-type'} role={tabs.length > 1 ? 'tabpanel' : undefined}
       aria-labelledby={tabs.length > 1 ? panelId + '-type-' + type : undefined}>
-      <SectionPicker key={'menu-' + type} groups={groups} current={active} onSelect={select} panelId={panelId} />
+      {type !== 'info' && <SectionPicker key={'menu-' + type} groups={groups} current={active} onSelect={select} panelId={panelId} />}
       <section ref={panel} className="review-content coach-review-details" key={active.id} id={panelId}
         aria-label={active.label} tabIndex={0}>
         {active.view && !active.title ? detail : <div className={active.timeline ? undefined : 'review-overview review-detail'}>

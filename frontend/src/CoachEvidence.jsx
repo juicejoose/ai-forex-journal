@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { formingEvidence, overallEvidence } from './assessmentInputs.js'
-import { reviewStamp } from './reviewDetails.js'
+import { displayFact, reviewStamp } from './reviewDetails.js'
 import { patternLabel } from './setupPatterns.js'
 
 const names = { ema20: 'EMA20', sma190: 'SMA190', rsi14: 'RSI14', rsi14_sma14: 'RSI14 SMA14', entry_reason: 'Reason for entry',
@@ -9,6 +9,8 @@ const names = { ema20: 'EMA20', sma190: 'SMA190', rsi14: 'RSI14', rsi14_sma14: '
 const enums = new Set(['scope', 'role', 'outcome', 'direction', 'kind', 'method', 'relation', 'status',
   'source', 'basis', 'pace', 'strategy_alignment', 'price_position', 'window', 'zone_source'])
 const isoStamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
+const literalFields = new Set(['entry_reason', 'entry_observations', 'review_observations', 'chart_observations',
+  'observations', 'label', 'name', 'title', 'notes', 'excerpt'])
 const decimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 5 })
 const label = key => names[key] ?? key.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase())
 const nested = value => value !== null && typeof value === 'object'
@@ -24,6 +26,8 @@ function SavedValue({field, value}) {
       : field === 'net_score' && value !== 0 ? (value > 0 ? 'trade-positive' : 'trade-negative') : undefined
     return <span className={tone} title={String(value)}>{text}</span>
   }
+  if (literalFields.has(field)) return value
+  if (field === 'text') return displayFact(value)
   if (isoStamp.test(value)) return <time dateTime={value} title={value}>{reviewStamp(value)}</time>
   return enums.has(field) ? label(value) : value
 }

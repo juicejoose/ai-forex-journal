@@ -14,7 +14,7 @@ const text = (tab, snapshot, overall) => inputScoringRows(review, snapshot, tab,
 test('the unscored perspective and strategy use separate rules even when the review has an overall score', () => {
   const overall = { weighting: { score: 80 } }
   const market = text('market', {}, overall)
-  assert.match(market, /Unscored.*Future check · W3/)
+  assert.match(market, /AI Second Eye · Unscored.*Future check · W3/)
   assert.doesNotMatch(market, /80|Mixed evidence/)
   const setup = text('strategy', {}, overall)
   assert.match(setup, /Mixed evidence/)

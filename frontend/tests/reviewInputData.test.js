@@ -96,6 +96,15 @@ test('the merged search accepts captured IDs, roles, kinds, raw timestamps and N
   assert.equal(fact.text, 'Momentum decreased at 2026-10-23T09:00:00+00:00.')
 })
 
+test('saved limitations show New York time and remain searchable by their original UTC timestamp', () => {
+  const text = 'Coverage began at 2026-12-23T02:00:00+00:00.'
+  const rows = inputRows({ limitations: [text] }, {}, 'strategy')
+  assert.match(rows[0].text, /Dec 22, 2026.*9:00 PM EST/)
+  for (const term of ['2026-12-23T02:00', 'Dec 22']) {
+    assert.equal(filterInputs(rows, term, 'limitations', 'all').length, 1)
+  }
+})
+
 test('entry proximity has one searchable record and retains premise citations and review timestamps', () => {
   const zone = { id: 'P1', kind: 'entry_zone_proximity', text: 'Support was nearby.', through: snapshot.data_through }
   const evidence = { premise_evidence: [zone], facts: [facts[0]], conditions: data.conditions, limitations: ['Quote unavailable'] }

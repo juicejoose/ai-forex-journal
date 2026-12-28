@@ -70,11 +70,11 @@ export function classifiedInputs(groups, review, snapshot, rsi, momentum) {
   const windows = [scores?.full && 'full setup', scores?.custom && 'custom range',
     snapshot.prior_session_context ? 'prior session' : 'session', 'latest completed H4'].filter(Boolean)
   const topics = classificationTopics(trade)
-  function add(key, detail) {
+  function add(key, detail, topic = topics[key]) {
     const group = groups[key]
     if (!group) return
     const roles = scopes[group.scope].map(included => included ? uses[group.use] : '—')
-    rows.push([topics[key], detail, roles, labels[group.category]])
+    rows.push([topic, detail, roles, labels[group.category]])
   }
   const alignment = pending ? 'Until a new H4 candle closes, only the entry baseline is available.'
     : trade ? 'The latest eligible H4 close is the reference for trade alignment.'
@@ -108,6 +108,12 @@ export function classifiedInputs(groups, review, snapshot, rsi, momentum) {
   add('plan', trade
     ? 'Recorded initial stop or target levels provide placement context. Current management levels are unverified.'
     : 'The proposed entry, stop, target and reward-to-risk ratio describe placement. There is no required minimum ratio.')
+  // A missing stop and target share the entry reference category with the
+  // baseline score. Give that saved fact its own topic without changing its role.
+  if (trade && !groups.plan && snapshot.catalog?.facts?.some(f =>
+    groups.entry?.fact_ids?.includes(f.id) && f.evidence?.initial_levels)) {
+    add('entry', 'No initial stop loss or take profit was recorded. The review cannot check their placement.', topics.plan)
+  }
   add('entry', 'The last H4 close available at entry provides a fixed reference for later comparisons.')
   add('zone_history', 'Manual zones, proximity and earlier visits give context. Proximity alone cannot confirm a reaction.')
   add('price', trade

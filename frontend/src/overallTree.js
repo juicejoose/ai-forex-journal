@@ -1,6 +1,6 @@
 import { componentNames, componentReading, overrideChecks, overrideNames, signedPoints } from './assessmentWeighting.js'
 import { decisionModel, groupGuide } from './reviewDecision.js'
-import { displayFact, reviewStamp } from './reviewDetails.js'
+import { displayFact, marketAssessmentName, reviewStamp } from './reviewDetails.js'
 import { verdictGroups } from './verdictGroups.js'
 
 const targets = { strategy: 'factors', structure: 'structure', zones: 'reactions', higher: 'higher' }
@@ -90,7 +90,7 @@ function interpretation(model, overall, forming, side) {
       readings.map(([name]) => name).join(' · '),
     rows: [['Saved explanation', overall.explanation],
       ...(model.kind === 'weighted' ? [
-        ['Interpretation', 'The AI explanation and independent market perspective add no points. A forming candle and scheduled events provide context only.'],
+        ['Interpretation', 'The AI explanation and ' + marketAssessmentName + ' add no points. A forming candle and scheduled events provide context only.'],
       ] : [])],
   }, {
     id: 'citations', title: 'Support & conflict', target: 'overview', subsection: 'evidence',

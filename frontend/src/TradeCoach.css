@@ -144,6 +144,15 @@ header + .review-reader, .se-row + .review-reader { border-top: 0; }
 .coach-dialog .assessment-tabs button:hover { color: var(--accent); }
 .coach-dialog .assessment-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 .assessment-tabs button span:last-child { display: none; }
+.coach-dialog .assessment-tabs .assessment-info-tab {
+  flex: 0 0 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.coach-dialog .assessment-info-tab[aria-selected=true] svg { color: var(--accent); }
+.review-workspace.is-info { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.review-workspace.is-info .review-content { grid-area: 1 / 1; }
 .review-workspace {
   display: grid; flex: 1; min-height: 0;
   grid-template-columns: minmax(0, 1fr) clamp(15rem, 24vw, 17.5rem);
@@ -152,7 +161,6 @@ header + .review-reader, .se-row + .review-reader { border-top: 0; }
 .review-tabs, .review-content { min-width: 0; overflow: auto; }
 .review-tabs {
   grid-area: 1 / 2;
-  container: review-menu / size;
   border-left: 1px solid var(--border);
   background: var(--social-bg);
   padding: .5rem .6rem .75rem;
@@ -167,6 +175,8 @@ header + .review-reader, .se-row + .review-reader { border-top: 0; }
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 44px;
+  line-height: 1.35;
   padding: .6rem .55rem;
   color: var(--text-h);
   font-size: .69rem;
@@ -206,16 +216,6 @@ details[open] > .review-group-name::after { transform: rotate(45deg); }
   box-shadow: inset 3px 0 var(--accent);
   font-weight: 600;
 }
-@container review-menu (max-height: 37rem) {
-  .review-tabs > details + details { margin-top: .22rem; }
-  .coach-dialog .review-tabs .review-group-name { padding-block: .4rem; }
-  .coach-dialog .review-tabs button { min-height: max(24px, 1.44rem); padding-block: .17rem; }
-}
-@container review-menu (max-height: 33rem) {
-  .review-tabs > details + details { margin-top: .12rem; }
-  .coach-dialog .review-tabs .review-group-name { padding-block: .28rem; }
-  .coach-dialog .review-tabs button { min-height: 24px; padding-block: .12rem; }
-}
 .review-content { grid-area: 1 / 1; padding: var(--inset); color: var(--text-h); overflow-wrap: anywhere; }
 .coach-dialog .review-content:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 .coach-dialog .review-content .review-title { font-size: 1.05rem; margin: 0 0 .9rem; line-height: 1.3; }
@@ -228,6 +228,10 @@ details[open] > .review-group-name::after { transform: rotate(45deg); }
   .coach-dialog .assessment-tabs button { flex: 1; font-size: .86rem; }
   .assessment-tabs button span:first-child { display: none; }
   .assessment-tabs button span:last-child { display: inline; }
+  @media (max-width: 360px) {
+    .assessment-tabs { gap: 0; padding-inline: .2rem; }
+    .coach-dialog .assessment-tabs button { font-size: .8rem; }
+  }
   .review-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .review-content { grid-area: 2 / 1; }
   .review-picker {

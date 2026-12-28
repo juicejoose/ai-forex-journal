@@ -1,7 +1,7 @@
 import { savedMarketContext, structureSummary } from './reviewMarketContext.js'
 import { classifiedInputs, savedClassification } from './evidenceClassification.js'
 import { savedWeighting, signedPoints } from './assessmentWeighting.js'
-import { guideLegend, guideRows } from './reviewDetails.js'
+import { guideLegend, guideRows, savedReviewFacts } from './reviewDetails.js'
 
 const factorNames = {
   two_closes_ema: 'Two closes vs EMA20',
@@ -143,7 +143,7 @@ export function formingEvidence(snapshot) {
 }
 
 function reviewFacts(review, snapshot) {
-  return new Map([...snapshot.catalog.facts, ...(review.score_context?.facts ?? [])].map(fact => [fact.id, fact]))
+  return new Map(savedReviewFacts(review, snapshot).map(fact => [fact.id, fact]))
 }
 
 // Keep examples local to this assessment, even when two saved ranges reuse a fact ID.

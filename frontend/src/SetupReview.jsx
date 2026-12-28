@@ -22,7 +22,8 @@ import SavedSetupRange from './SavedSetupRange.jsx'
 import ReviewZoneEvidence from './ReviewZoneEvidence.jsx'
 import { MarketCandleDetails } from './MarketEvidence.jsx'
 import SavedTradePlan from './SetupTradePlan.jsx'
-import { savedAssessmentEvidence, setupTime } from './setupEvaluation.js'
+import { savedAssessmentEvidence } from './setupEvaluation.js'
+import { displayFact, reviewStamp } from './reviewDetails.js'
 import { setupChartSnapshot } from './setupHistory.js'
 import { scoreDirection, scoreNumber, signedScore } from './tradeScores.js'
 
@@ -46,7 +47,7 @@ function Assessment({ attempt, snapshot, outcome, infoDialog }) {
       id: 'watch', label: 'Watch & invalidation', title: 'What to watch and possible invalidation',
       content: <EvidenceSides watch={watch} invalidations={invalidations} />,
     },
-    context.length > 0 && { id: 'context', label: 'Price & setup context', content: <PriceContext snapshot={snapshot} items={context} /> },
+    context.length > 0 && { id: 'context', label: 'Setup details & notes', content: <PriceContext snapshot={snapshot} items={context} /> },
   ]
   const scoresForOverview = windows.map(([name, score]) => [name, score?.complete ? score : null])
   return <ReviewReader review={attempt} snapshot={snapshot} sections={sections} windows={scoresForOverview} infoDialog={infoDialog}
@@ -72,10 +73,10 @@ function SavedAssessments({ completed, snapshot, renderRangeNotice, outcome, inf
       {completed.length > 1 ?
         <select aria-label="Saved assessments" value={attempt.id} onChange={event => setSelectedId(event.target.value)}>
           {completed.map((item, index) => <option key={item.id} value={item.id}>
-            {index === 0 ? 'Latest' : `#${completed.length - index}`} · {setupTime(item.completed_at)}
+            {index === 0 ? 'Latest' : `#${completed.length - index}`} · {reviewStamp(item.completed_at)}
           </option>)}
         </select> :
-        <span className="se-help">Assessed {setupTime(attempt.completed_at)}</span>}
+        <span className="se-help">Assessed {reviewStamp(attempt.completed_at)}</span>}
     </div>
     {renderRangeNotice(attempt)}
     <Assessment key={attempt.id} attempt={attempt} snapshot={snapshot} outcome={outcome} infoDialog={infoDialog} />
@@ -106,11 +107,11 @@ function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, 
     {latest ? <div className="se-ai-preview">
       {latest.result.overall_assessment ?
         <OverallPreview review={latest} snapshot={snapshot}>
-          <span className="se-help">{setupTime(latest.completed_at)}</span>
+          <span className="se-help">Assessed {reviewStamp(latest.completed_at)}</span>
         </OverallPreview> : <>
           <div className="se-row">
             <Verdict result={latest.result} />
-            <span className="se-help">{setupTime(latest.completed_at)}</span>
+            <span className="se-help">Assessed {reviewStamp(latest.completed_at)}</span>
           </div>
           <p>{latest.result.explanation}</p>
         </>}
@@ -122,7 +123,7 @@ function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, 
       <header className="se-row">
         <div>
           <h3 title={snapshot.entry.title}>AI setup assessment · {snapshot.entry.title || 'EUR/USD setup'}</h3>
-          <span>{snapshot.entry.direction === 'long' ? 'Long' : 'Short'} · Cutoff {setupTime(snapshot.cutoff_at)}</span>
+          <span>{snapshot.entry.direction === 'long' ? 'Long' : 'Short'} · Cutoff {reviewStamp(snapshot.cutoff_at)}</span>
         </div>
         {expanded && latest && <ReviewInfoButton dialog={infoDialog} />}
         <button type="button" onClick={() => dialog.current.close()}>Close</button>
@@ -160,7 +161,7 @@ function SetupOverview({ record, disabled, onRecordTrade, onDelete, onEdit, onOp
       {record.versions && <select className="se-version" aria-label="Setup version" value={record.id} disabled={disabled}
         onChange={event => onOpenVersion(event.target.value)}>
         {record.versions.map((item, index) => <option key={item.id} value={item.id}>
-          Version {item.version} · {index === 0 ? 'Latest' : setupTime(item.created_at)}
+          Version {item.version} · {index === 0 ? 'Latest' : reviewStamp(item.created_at)}
         </option>)}
       </select>}
       {archived ? <span className="se-help">Earlier version · Read only</span> : <>
@@ -171,10 +172,10 @@ function SetupOverview({ record, disabled, onRecordTrade, onDelete, onEdit, onOp
       </>}
     </div>
     <dl className="se-metrics">
-      <div><dt>Evidence cutoff</dt><dd>{setupTime(cutoff_at)}</dd></div>
-      <div><dt>Last completed H4</dt><dd>{setupTime(snapshot.data_through)}</dd></div>
+      <div><dt>Evidence cutoff</dt><dd>{reviewStamp(cutoff_at)}</dd></div>
+      <div><dt>Last completed H4</dt><dd>{reviewStamp(snapshot.data_through)}</dd></div>
       <div><dt>{reference.basis === 'quote_midpoint' ? 'Practice quote midpoint' : 'Reference · last H4 close'}</dt>
-        <dd>{displayPrice(reference.value)}{reference.basis === 'quote_midpoint' && <small>{setupTime(reference.time)}</small>}</dd></div>
+        <dd>{displayPrice(reference.value)}{reference.basis === 'quote_midpoint' && <small>{reviewStamp(reference.time)}</small>}</dd></div>
       {plan && <>
         <div><dt>Planned entry</dt><dd>{plan.entry_price}</dd></div>
         <div><dt>Stop loss</dt><dd>{plan.stop_loss}</dd></div>
@@ -186,8 +187,8 @@ function SetupOverview({ record, disabled, onRecordTrade, onDelete, onEdit, onOp
     {snapshot.market_closure ? <p className="se-notice">Market closed at cutoff — {snapshot.market_closure.name}. Using the last completed H4 close.</p>
       : quote.reason && <p className="se-help">{quote.reason} Using the last completed close.</p>}
     {snapshot.prior_session_context && <p className="se-notice">No H4 candle had closed in this session. Scores reflect the previous completed session.</p>}
-    {snapshot.edited_at && <p className="se-help">Inputs edited {setupTime(snapshot.edited_at)}. Market evidence and strategy scores are fixed at the original cutoff.</p>}
-    {snapshot.preview_id && !snapshot.edited_at && <p className="se-help">Fixed chart preview at the evidence cutoff. You finalized your inputs at {setupTime(snapshot.finalized_at)}.</p>}
+    {snapshot.edited_at && <p className="se-help">Inputs edited {reviewStamp(snapshot.edited_at)}. Market evidence and strategy scores are fixed at the original cutoff.</p>}
+    {snapshot.preview_id && !snapshot.edited_at && <p className="se-help">Fixed chart preview at the evidence cutoff. You finalized your inputs at {reviewStamp(snapshot.finalized_at)}.</p>}
     {mode === 'historical' && <p className="se-notice">Historical reconstruction. Market data stops at the cutoff. You entered any zones, notes and trade plan afterward.</p>}
   </section>
 }
@@ -250,10 +251,10 @@ function SetupDetails({ snapshot, full, fullRef, range, rangeRef, zoneDetails, o
     {zoneDetails}
     {market.candles.length > 0 && <MarketCandleDetails snapshot={market} setup />}
     <details><summary>Missing confirmation &amp; limits ({catalog.limitations.length})</summary>
-      <ul>{catalog.limitations.map(text => <li key={text}>{text}</li>)}</ul>
+      <ul>{catalog.limitations.map(text => <li key={text}>{displayFact(text)}</li>)}</ul>
     </details>
     <details><summary>All calculated evidence</summary>
-      <ul>{catalog.facts.map(item => <li key={item.id}>{item.text}</li>)}</ul>
+      <ul>{catalog.facts.map(item => <li key={item.id}>{displayFact(item.text)}</li>)}</ul>
     </details>
   </div>
 }

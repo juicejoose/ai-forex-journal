@@ -149,19 +149,20 @@ function TimelineRow({ item, candles, selected, onPick, cited }) {
   </button>
 }
 
-export default function AssessmentTimeline({ review, snapshot, overall, initialWindow, assessment = 'overall', onOpen }) {
+export default function AssessmentTimeline({ review, snapshot, overall, selected, onSelect, assessment = 'overall', onOpen }) {
   const model = useMemo(() => timelineView(review, snapshot, assessment, overall),
     [review, snapshot, assessment, overall])
   const trade = snapshot.trade
-  const [selected, setSelected] = useState(initialWindow)
-  const [focused, setFocused] = useState(null)
-  const [panel, setPanel] = useState(null)
+  const marked = model?.annotations.pins.some(pin => pin.id === selected)
+  const custom = selected === 'custom' && model?.rows?.some(row => row.id === selected)
+  const [focused, setFocused] = useState(marked || custom ? true : null)
+  const [panel, setPanel] = useState(marked ? 'point' : null)
   const chart = useRef(null)
   const selectPoint = useCallback(id => {
-    setSelected(id)
+    onSelect(id)
     setPanel('point')
     setFocused(true)
-  }, [])
+  }, [onSelect])
   if (!model?.candles) return <div className="se-map">
     <p>There are no matching saved candles for this review.</p>
     {model && <TimelineAnnotations annotations={model.annotations} panel={panel} setPanel={setPanel} onOpen={onOpen} />}
@@ -182,7 +183,7 @@ export default function AssessmentTimeline({ review, snapshot, overall, initialW
     const item = options.find(option => option.id === id)
     if (item?.events) selectPoint(id)
     else {
-      setSelected(id)
+      onSelect(id)
       setPanel(null)
       setFocused(item?.group && item.last - item.first < 30 && item.group !== 'Strategy readings' ? true : null)
     }

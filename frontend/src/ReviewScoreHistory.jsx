@@ -1,7 +1,10 @@
-import { EvidenceDisclosure } from './CoachEvidence.jsx'
+import { EvidenceDisclosure, EvidenceFields } from './CoachEvidence.jsx'
 import { holdDistribution, reviewStamp } from './reviewDetails.js'
+import { historyFactors } from './reviewScoreHistory.js'
+import { factorBadge } from './reviewFactorData.js'
 import TradeCandleScoreTable from './TradeCandleScoreTable.jsx'
 import { scoreDirection, scoreDirectionColor, signedScore } from './tradeScores.js'
+import './ReviewScoreHistory.css'
 
 export function AlignmentDistribution({ hold, alignment }) {
   const parts = holdDistribution(hold)
@@ -15,13 +18,35 @@ export function AlignmentDistribution({ hold, alignment }) {
   </>
 }
 
-export function ScoreHistory({ history }) {
+function CandleFactors({ row, facts, rules }) {
+  const factors = historyFactors(row, facts)
+  return <div className="rh-factors">
+    <small>{row.candle_id} · {reviewStamp(row.open_time)} – {reviewStamp(row.close_time)}</small>
+    {factors.map(factor => {
+      const { factor_id: id, name, reason, evidence, ema_sma_distance, rsi_signal, momentum_change } = factor
+      const label = name ?? rules?.factors?.find(rule => rule.id === id)?.name ?? id.replaceAll('_', ' ')
+      const summary = <span className="rh-factor">
+        <b>{label}</b><span className={scoreDirectionColor(factor.outcome)}>{factorBadge(factor)}</span>
+      </span>
+      if (!evidence) return <div key={id}>{summary}</div>
+      return <EvidenceDisclosure key={id} summary={summary}>
+        {reason && <p>{reason}</p>}
+        {(ema_sma_distance || rsi_signal || momentum_change) &&
+          <EvidenceFields value={ema_sma_distance ?? rsi_signal ?? momentum_change} />}
+        <EvidenceFields value={evidence} />
+      </EvidenceDisclosure>
+    })}
+    {factors.some(f => !f.evidence) && <small>Only factors with saved indicator readings can be expanded.</small>}
+  </div>
+}
+
+export function ScoreHistory({ history, facts, rules, inline = false }) {
   if (!history) return null
   const { recent, blocks, earlierCount } = history
   const groups = blocks.map(block => holdDistribution({ total: block.count, counts: block.counts }))
   const showCounts = groups.every(parts => parts.length)
   const summary = 'Score history · ' + recent.length + ' individual' + (earlierCount ? ' · ' + earlierCount + ' summarized' : '')
-  return <EvidenceDisclosure summary={summary}>
+  const tables = <>
     {blocks.length > 0 && <div className="trade-score-table" tabIndex={0} role="region" aria-label="Earlier H4 score summaries">
       <table>
         <caption>Earlier groups · New York time</caption>
@@ -40,8 +65,10 @@ export function ScoreHistory({ history }) {
       </table>
     </div>}
     <TradeCandleScoreTable label="Individual H4 scores in this review" candles={recent}
-      caption="Individual scores · Each close includes four-factor points. Up to the latest six include detailed indicators." />
-  </EvidenceDisclosure>
+      renderDetails={row => <CandleFactors row={row} facts={facts} rules={rules} />}
+      caption="Select an H4 close for factor points. Up to the latest six also include indicator readings." />
+  </>
+  return inline ? tables : <EvidenceDisclosure summary={summary}>{tables}</EvidenceDisclosure>
 }
 
 function FactorValue({ state }) {

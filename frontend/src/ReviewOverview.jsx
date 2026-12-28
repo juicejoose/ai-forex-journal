@@ -2,6 +2,7 @@ import { scoreDirection, signedScore } from './tradeScores.js'
 import { netScoreDisplay } from './reviewScores.js'
 import { signedPoints } from './assessmentWeighting.js'
 import { decisionModel } from './reviewDecision.js'
+import { displayFact, marketAssessmentName } from './reviewDetails.js'
 import { ContributionGroups } from './ReviewDecision.jsx'
 import { CitedFacts } from './ReviewMarketContext.jsx'
 import VerdictEvidence from './VerdictEvidence.jsx'
@@ -123,12 +124,12 @@ function OverallSummary({ review, snapshot, overall }) {
 }
 
 function MarketSummary({ independent, onOpen }) {
-  if (!independent) return <p>Independent perspective unavailable because some saved evidence is missing.</p>
+  if (!independent) return <p>{marketAssessmentName} is unavailable because some saved evidence is missing.</p>
   const { perspective, check, counterargument } = independent
   return <>
     <div className="review-analyses">
-      <ReviewAnalysis independent title="Independent market perspective" badge={<small>Unscored</small>}
-        noteTitle={check?.kind === 'invalidation' ? 'Possible invalidation' : 'What to monitor'} note={check?.text}>
+      <ReviewAnalysis independent title={marketAssessmentName} badge={<small>Unscored</small>}
+        noteTitle={check?.kind === 'invalidation' ? 'Possible invalidation' : 'What to monitor'} note={check && displayFact(check.text)}>
         <p>{perspective.explanation}</p>
       </ReviewAnalysis>
     </div>

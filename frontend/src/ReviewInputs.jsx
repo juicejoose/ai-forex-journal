@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { API } from './api.js'
 import { EvidenceDisclosure, EvidenceFields, FactDetails } from './CoachEvidence.jsx'
 import { AssessmentGuide } from './ReviewAbout.jsx'
-import { reviewStamp } from './reviewDetails.js'
-import { earlierEvidence, inputPath, inputRows, inputGroups, inputViews, filterInputs, readInputArchive } from './reviewInputData.js'
+import { marketAssessmentName, reviewStamp } from './reviewDetails.js'
+import { breakImpact, earlierEvidence, inputPath, inputRows, inputGroups, inputViews, filterInputs, readInputArchive } from './reviewInputData.js'
 import { evidenceSections } from './reviewEvidenceSections.js'
 import { useInputSections } from './useInputSections.js'
 import ReviewInputScoring from './ReviewInputScoring.jsx'
+import ReviewCalculation from './ReviewCalculations.jsx'
 import './ReviewInputs.css'
 
 const zoneSources = {
@@ -15,27 +16,57 @@ const zoneSources = {
   review_annotations: 'Supplied at this review',
 }
 
-function SavedContext({ snapshot, review }) {
-  const { trade, entry, catalog = {}, zone_source: source } = snapshot
-  const custom = review.score_context?.custom
+function SavedContext({ snapshot, data, completed }) {
+  const { entry, catalog = {} } = snapshot
+  const trade = data.trade ?? snapshot.trade
+  const source = data.zone_source ?? snapshot.zone_source
+  const custom = data.score_windows?.custom
   const fields = trade ? {
+    direction: trade.direction, entry_at: trade.entry_at, entry_price: trade.entry_price,
     entry_reason: trade.entry_reason, entry_observations: trade.entry_observations,
-    review_observations: snapshot.review_observations, zone_source: zoneSources[source] ?? source,
+    review_observations: data.review_observations ?? snapshot.review_observations,
+    zone_source: zoneSources[source] ?? source,
+    trade_revision: data.trade_revision ?? snapshot.trade_revision,
+    trade_edited_at: data.trade_edited_at ?? snapshot.trade_edited_at,
+    annotation_provenance: data.annotation_provenance ?? snapshot.annotation_provenance,
   } : {
-    direction: entry?.direction, chart_observations: entry?.observations,
+    direction: data.direction ?? entry?.direction, chart_observations: data.observations ?? entry?.observations,
+    mode: data.mode ?? snapshot.mode, assessment_mode: data.assessment_mode,
     ...(custom && { custom_range_start: custom.start, custom_range_end: custom.end }),
+    price_action_version: data.price_action_version ?? snapshot.price_action_version,
+    zone_pattern_version: data.zone_pattern_version ?? snapshot.zone_pattern_version,
   }
   const extras = Object.fromEntries(Object.entries(catalog)
-    .filter(([key]) => !['facts', 'conditions', 'limitations'].includes(key)))
+    .filter(([key]) => !['facts', 'conditions', 'limitations'].includes(key) && !(key === 'readout' && completed && data.readout && data.trade)))
+  const closure = data.market_closure ?? snapshot.market_closure
   return <div className="ri-context">
     <EvidenceDisclosure summary={trade ? 'Trade notes & zone sources' : 'Setup notes & saved range'}>
-      <EvidenceFields value={fields} />
+      <EvidenceFields value={{ ...fields, data_through: snapshot.data_through, ...(closure && { market_closure: closure }) }} />
       {snapshot.entry_zones_corrected && <p className="rd-help">Entry checks use the original zones. Checks since entry use the corrected levels.</p>}
       {Object.keys(extras).length > 0 && <EvidenceDisclosure summary="Additional review data">
         <EvidenceFields value={extras} />
       </EvidenceDisclosure>}
     </EvidenceDisclosure>
   </div>
+}
+
+function StructureChecks({ detail, overrides, cited }) {
+  const { persistence, breaks, break_count: count, range_check: range } = detail
+  return <>
+    {cited && <p className="rd-help">The AI cited these checks as a group. The citation does not identify an individual check.</p>}
+    {persistence ? <EvidenceDisclosure summary={'Swing persistence · ' + persistence.strength}>
+      <EvidenceFields value={persistence} />
+    </EvidenceDisclosure> : <p>No directional swing sequence recorded.</p>}
+    {Array.isArray(breaks) && <p className="rd-help">{count === 0 ? 'No swing breaks in this window.'
+      : 'Swing breaks · ' + breaks.length + ' of ' + count + ' saved'}</p>}
+    {breaks?.map(event => <EvidenceDisclosure key={event.break_close}
+      summary={breakImpact(event, overrides) + ' · ' + reviewStamp(event.break_close)}>
+      <EvidenceFields value={event} />
+    </EvidenceDisclosure>)}
+    {range ? <EvidenceDisclosure summary="Consolidation check · Context only">
+      <EvidenceFields value={range} />
+    </EvidenceDisclosure> : <p>Consolidation check unavailable.</p>}
+  </>
 }
 
 function ItemDetails({ detail }) {
@@ -46,7 +77,7 @@ function ItemDetails({ detail }) {
 
 const allEvidence = { query: '', group: 'all', scope: 'all' }
 
-function EvidenceList({ rows, review, snapshot, assessment, overall, names, completed, filters, setFilters, cited }) {
+function EvidenceList({ rows, data, review, snapshot, assessment, overall, names, completed, filters, setFilters, cited }) {
   const { query, group, scope } = filters
   const sections = useMemo(() => evidenceSections(rows, review, snapshot, assessment, overall),
     [rows, review, snapshot, assessment, overall])
@@ -70,11 +101,11 @@ function EvidenceList({ rows, review, snapshot, assessment, overall, names, comp
       </select>}
     </div>
     <EvidenceResults key={[assessment, scope, group, query].join(':')} sections={visible} total={rows.length}
-      {...{ names, assessment, completed, cited, filtering }} onClear={() => setFilters(allEvidence)} />
+      {...{ names, assessment, completed, cited, filtering, data, snapshot }} onClear={() => setFilters(allEvidence)} />
   </>
 }
 
-function EvidenceResults({ sections, total, names, assessment, completed, cited, filtering, onClear }) {
+function EvidenceResults({ sections, total, names, assessment, completed, cited, filtering, onClear, data, snapshot }) {
   const { details, toggleAll, toggleLabel } = useInputSections(sections, filtering)
   const count = sections.reduce((sum, section) => sum + section.items.length, 0)
   return <>
@@ -96,15 +127,16 @@ function EvidenceResults({ sections, total, names, assessment, completed, cited,
           </span>
         </summary>
         {extra && <div className="ig-empty">Shared records outside this guide or without a matching topic.</div>}
-        {!items.length && <div className="ig-empty">{empty || (label === 'Conditional overrides'
-          ? 'No override rule triggered in this review.' : 'No separate evidence items were saved for this section.')}</div>}
-        {items.map(({ id, text, detail, role, citations, here, topic, group: type }, i) =>
-          <div key={type + ':' + (id ?? i)} className={'ri-item' + (here ? ' ri-cited' : '')}>
+        {!items.length && <div className="ig-empty">{empty || 'No separate evidence items were saved for this section.'}</div>}
+        {items.map(({ id, text, detail, role, citations, here, topic, group: type, impact, overrides, calc }, i) =>
+          <div key={type + ':' + (id ?? calc ?? i)} data-calculation={calc} className={'ri-item' + (here ? ' ri-cited' : '')}>
             <div className="ri-meta">
               {id && <b>{id}</b>}
               {completed && <span className="ri-topic">{topic || inputGroups[type]}</span>}
-              {topic && type !== 'facts' && type !== 'contexts' && <span>{inputGroups[type]}</span>}
-              {role && <span>{role.replaceAll('_', ' ')}</span>}
+              {calc ? <span>Saved calculation · No citation ID</span>
+                : topic && type !== 'facts' && type !== 'contexts' && <span>{inputGroups[type]}</span>}
+              {impact && <span className="ri-badge">{impact}</span>}
+              {role && <span>{impact && 'AI role · '}{role.replaceAll('_', ' ')}</span>}
               {citations.filter(c => c.assessment === assessment).map(c =>
                 <span key={c.label} className="ri-badge">Cited · {c.label}</span>)}
               {detail?.through && <span>{reviewStamp(detail.through)}</span>}
@@ -113,7 +145,10 @@ function EvidenceResults({ sections, total, names, assessment, completed, cited,
             <p>{text}</p>
             {detail && <EvidenceDisclosure summary="Show details">
               {citations.map(c => <small key={c.assessment + c.label}>{names[c.assessment]} · {c.label}</small>)}
-              <ItemDetails detail={detail} />
+              {calc ? <ReviewCalculation {...{ calc, detail, data, snapshot }} />
+                : type === 'contexts' && id === 'structure_detail'
+                ? <StructureChecks detail={detail} overrides={overrides} cited={here} />
+                : <ItemDetails detail={detail} />}
             </EvidenceDisclosure>}
           </div>)}
       </details>
@@ -170,9 +205,9 @@ export default function ReviewInputs({ review, snapshot, assessment, overall, gr
   const loading = path && !archive && !error
   const request = archive?.request
   const data = useMemo(() => archive?.data ?? earlierEvidence(review, snapshot), [archive, review, snapshot])
-  const rows = useMemo(() => inputRows(data, review.result, assessment), [data, review.result, assessment])
+  const rows = useMemo(() => inputRows(data, review.result, assessment, overall), [data, review.result, assessment, overall])
   const names = { overall: 'Overall', strategy: snapshot.trade ? 'Trade assessment' : 'Setup assessment',
-    market: 'Market perspective' }
+    market: marketAssessmentName }
   const { available, view } = inputViews(completed, request, inputView)
   const [filters, setFilters] = useState(allEvidence)
   const controls = useRef(null)
@@ -215,8 +250,8 @@ export default function ReviewInputs({ review, snapshot, assessment, overall, gr
         {completed && <p className="rd-help">
           Sections follow the Input guide. Highlights show citations for {names[assessment]}. Some citations are required.
         </p>}
-        <SavedContext snapshot={snapshot} review={review} />
-        <EvidenceList {...{ rows, review, snapshot, overall, names, assessment, completed, cited, filters, setFilters }} />
+        <SavedContext snapshot={snapshot} data={data} completed={completed} />
+        <EvidenceList {...{ rows, data, review, snapshot, overall, names, assessment, completed, cited, filters, setFilters }} />
       </>}
     </div>
     {view === 'guide' && <AssessmentGuide key={assessment} {...{ review, snapshot, assessment, overall, groups, onOpen }}

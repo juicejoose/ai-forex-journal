@@ -34,7 +34,9 @@ function sample(trade) {
 test('both perspectives show saved cross-checks, market evidence, validated explanations and a future condition', () => {
   for (const trade of [true, false]) {
     const { tree } = sample(trade)
-    const { calculation, interpretation, summary, guide } = tree()
+    const { calculation, interpretation, summary, guide, title } = tree()
+    assert.equal(title, 'AI Second Eye')
+    assert.equal(interpretation.find(item => item.id === 'perspective').title, title)
     assert.match(guide.calculation, /last completed close/)
     assert.match(guide.interpretation, /adds no points/)
     assert.match(summary, /Unscored/)
@@ -57,6 +59,17 @@ test('both independent trees open cited facts on the Market overview and keep ch
     assert.equal(perspective.target, 'market')
     assert.equal(perspective.subsection, 'evidence')
     assert.equal(interpretation.find(node => node.id === 'challenge').target, 'challenge')
+  }
+})
+
+test('both AI Second Eye trees present future checks in New York time without changing the saved condition', () => {
+  for (const trade of [true, false]) {
+    const { snapshot, tree } = sample(trade)
+    const original = 'Watch the close at 2026-10-21T01:00:00Z.'
+    snapshot.catalog.conditions[0].text = original
+    const row = tree().interpretation.flatMap(node => node.rows).find(([name]) => name === 'Future check')
+    assert.match(row[1], /Oct 20, 2026.*9:00 PM EDT/)
+    assert.equal(snapshot.catalog.conditions[0].text, original)
   }
 })
 

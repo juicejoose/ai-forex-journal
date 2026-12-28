@@ -1,5 +1,8 @@
 import { chartStamp, chartTime } from './marketChartData.js'
 
+// Display name only. Saved requests and responses retain independent_review.
+export const marketAssessmentName = 'AI Second Eye'
+
 export function reviewStamp(value) {
   const time = chartTime(value)
   return time === null ? 'Not recorded' : chartStamp(time)
@@ -31,6 +34,20 @@ export function reviewRecord(review, snapshot) {
       ['Prompt', review.prompt_version || 'Not recorded'],
     ],
   }
+}
+
+// Mirror the setup prompt's assessment_snapshot. A saved range replaces only
+// the matching zone detail. Trade reviews already contain their frozen facts.
+export function savedReviewFacts(review, snapshot) {
+  const facts = snapshot.catalog?.facts ?? []
+  const context = review.score_context
+  if (snapshot.trade || !context) return facts
+  const base = facts.map(fact => {
+    const id = fact.evidence?.zone?.id
+    const zone = id && context.zone_reviews?.[id]
+    return zone && zone.id === id ? { ...fact, evidence: { ...fact.evidence, zone } } : fact
+  })
+  return [...base, ...(context.facts ?? [])]
 }
 
 export function citedItems(ids, entries) {

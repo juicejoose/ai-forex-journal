@@ -3,6 +3,9 @@ import test from 'node:test'
 import { assessmentInputs, overallEvidence } from '../src/assessmentInputs.js'
 import { assessmentTimeline } from '../src/assessmentTimeline.js'
 import { savedMarketContext } from '../src/reviewMarketContext.js'
+import { breakImpact, earlierEvidence, filterInputs, inputRows } from '../src/reviewInputData.js'
+import { persistencePoints } from '../src/structureWindows.js'
+import { timelineView } from '../src/timelineRoles.js'
 import { verdictGroups } from '../src/verdictGroups.js'
 
 const time = n => new Date(Date.UTC(2026, 9, 18, 21 + 4*n)).toISOString()
@@ -100,4 +103,132 @@ test('break windows include the two left neighbors and mark pivot, confirmation 
     const { rows } = assessmentTimeline(review, snapshot)
     assert.ok(!rows.some(row => row.id.startsWith('break-') || row.id === 'persistence'))
   }
+})
+
+function weightedSample(trade) {
+  const { review, snapshot, structure } = sample(trade)
+  if (!trade) snapshot.entry = { direction: 'long' }
+  const context = trade ? snapshot : review.score_context
+  const swing = { key: 'structure', weight: 15, points: 15, direction: 'rising' }
+  const sequence = { key: 'persistence', weight: 5, points: 0, strength: 'emerging', confirmed_bars_ago: 4 }
+  const weighting = context.weighting = { version: 1, through: time(21), side: 'long', max_points: 5,
+    coverage: 75, score: 37, verdict: 'supported', components: [
+      { key: 'latest', weight: 55, points: 22, candle_count: 1, start: time(20), end: time(21), net_score: 2 },
+      ...(trade ? ['earlier_trade'] : ['earlier_custom', 'before_custom']).map(key => ({ key, weight: 0, candle_count: 0, points: null })),
+      swing, sequence, { key: 'zones', weight: 15, points: null },
+      { key: 'daily', weight: 7, points: null }, { key: 'weekly', weight: 3, points: null },
+    ] }
+  const row = (id, tab = 'overall') =>
+    timelineView(review, snapshot, tab, overallEvidence(review, snapshot)).rows.find(item => item.id === id)
+  return { review, snapshot, structure, row, weighting, swing, sequence }
+}
+
+test('structure evidence partitions the original fields without duplicating a shared citation or changing the request', () => {
+  for (const trade of [true, false]) {
+    const { review, snapshot, structure } = weightedSample(trade)
+    const overall = overallEvidence(review, snapshot)
+    const data = earlierEvidence(review, snapshot)
+    data.overall_basis = { context_roles: { structure: 'supports', structure_detail: 'context' } }
+    const original = structuredClone(data)
+    for (const tab of ['overall', 'market', 'strategy']) {
+      const rows = inputRows(data, review.result, tab, overall).filter(row => row.id?.startsWith('structure'))
+      assert.equal(rows.length, 2)
+      const direction = rows.find(r => r.id === 'structure')
+      const details = rows.find(r => r.id === 'structure_detail')
+      assert.deepEqual(Object.keys(direction.detail).sort(), ['bars', 'direction', 'highs', 'lows'])
+      assert.deepEqual(Object.keys(details.detail).sort(), ['break_count', 'breaks', 'persistence', 'range_check'])
+      assert.deepEqual({ ...direction.detail, ...details.detail }, structure)
+      assert.equal(direction.impact, tab === 'overall' ? 'Direction +15 pts' : undefined)
+      assert.equal(details.impact, tab === 'overall' ? 'Persistence 0 pts' : undefined)
+      assert.equal(details.role, 'context')
+      assert.deepEqual(filterInputs(rows, '', 'all', 'here'), tab === 'overall' ? [details] : [])
+      for (const query of ['swing persistence', 'CHoCH', 'change of character', 'consolidation']) {
+        assert.deepEqual(filterInputs(rows, query, 'contexts', 'all'), [details])
+      }
+      assert.deepEqual(filterInputs(rows, 'BOS', 'contexts', 'all'), [])
+    }
+    assert.deepEqual(data, original)
+  }
+})
+
+test('the selected saved classification retains uncited checks and older single records remain intact', () => {
+  for (const trade of [true, false]) {
+    const { review, snapshot, structure, sequence, weighting } = weightedSample(trade)
+    review.result.overall_assessment.context_ids = ['structure']
+    const context = trade ? snapshot : review.score_context
+    const records = () => inputRows(earlierEvidence(review, snapshot), review.result, 'overall',
+      overallEvidence(review, snapshot)).filter(row => row.id?.startsWith('structure'))
+    assert.equal(records().length, 1)
+    assert.deepEqual(records()[0].detail, structure)
+    context.evidence_classification = { version: 1, groups: { swing_detail: { context_ids: ['structure_detail'] } } }
+    sequence.points = null
+    weighting.coverage -= sequence.weight
+    const checks = records().find(r => r.id === 'structure_detail')
+    assert.equal(checks.impact, 'Persistence unavailable')
+    assert.equal(checks.here, false)
+    weighting.score += 5
+    assert.ok(records().every(row => !row.impact))
+  }
+})
+
+test('only the exact opposing change of character saved in a matched rule gets the override label', () => {
+  const event = { kind: 'choch', break_close: time(21) }
+  const overrides = { triggers: ['opposing_choch'], opposing_choch_at: time(21) }
+  assert.match(breakImpact(event, overrides), /Override rule matched/)
+  assert.match(breakImpact({ ...event, kind: 'bos' }, overrides), /Break of structure · Context only/)
+  assert.match(breakImpact({ ...event, break_close: time(20) }, overrides), /Context only/)
+  assert.match(breakImpact(event, { ...overrides, triggers: [] }), /Context only/)
+  assert.match(breakImpact(event), /Context only/)
+})
+
+test('both Overall timelines label direction and persistence separately, including verified zero points', () => {
+  for (const trade of [true, false]) {
+    const { row, structure, weighting, sequence } = weightedSample(trade)
+    const reading = (id, tab) => {
+      const { role, note } = row(id, tab)
+      return [role, note]
+    }
+    assert.deepEqual(reading('structure'), ['Scored', 'Rising · +15 pts'])
+    assert.deepEqual(reading('persistence'), ['Scored', 'emerging · 0 pts'])
+    structure.persistence = { high_steps: 3, low_steps: 3, strength: 'persistent' }
+    Object.assign(sequence, { strength: 'persistent', points: 5 })
+    weighting.score += 5
+    assert.deepEqual(reading('persistence'), ['Scored', 'persistent · +5 pts'])
+    assert.deepEqual(reading('persistence', 'market'), ['Context', 'persistent'])
+    assert.deepEqual(reading('structure', 'market'), ['Context', 'Rising'])
+    assert.equal(row('break-20').role, 'Context')
+    assert.equal(row('consolidation').role, 'Context')
+  }
+})
+
+test('mismatched, missing or unverified readings cannot borrow another structure component’s scoring role', () => {
+  for (const trade of [true, false]) {
+    const { row, structure, weighting, swing, sequence } = weightedSample(trade)
+    for (const change of [{ confirmed_bars_ago: 3 }, { strength: 'established' }, { points: null }]) {
+      const original = { ...sequence }
+      Object.assign(sequence, change)
+      weighting.coverage = sequence.points === null ? 70 : 75
+      assert.equal(row('persistence').role, 'Context')
+      assert.equal(row('persistence').note, 'emerging')
+      assert.equal(row('structure').role, 'Scored')
+      Object.assign(sequence, original)
+    }
+    weighting.coverage = 75
+    swing.direction = 'falling'
+    assert.equal(row('structure').role, 'Context')
+    assert.equal(row('persistence').role, 'Scored')
+    weighting.side = 'short'
+    assert.equal(row('persistence').role, 'Context')
+    assert.equal(persistencePoints(structure, null), null)
+  }
+})
+
+test('mixed swings can have a saved zero without a separate persistence timing window', () => {
+  const { row, structure, weighting, sequence } = weightedSample(false)
+  Object.assign(structure, { direction: 'mixed', persistence: null })
+  Object.assign(sequence, { strength: null, confirmed_bars_ago: null })
+  assert.equal(persistencePoints(structure, weighting), 0)
+  assert.equal(row('persistence'), undefined)
+  sequence.points = null
+  assert.equal(persistencePoints(structure, weighting), null)
 })

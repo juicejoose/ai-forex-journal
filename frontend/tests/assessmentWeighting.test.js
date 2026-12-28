@@ -274,6 +274,18 @@ test('weighted evidence separates selected zone reactions, overlapping averages 
   }
 })
 
+test('empty override evidence distinguishes older assessments from completed checks without matches', () => {
+  for (const trade of [true, false]) {
+    const { review, snapshot, weighting } = example(trade)
+    const section = () => evidenceSections([], review, snapshot, 'overall', overallEvidence(review, snapshot))
+      .find(group => group.role === 'Conditional overrides')
+    assert.match(section().empty, /no saved override checks/)
+    weighting.overrides = { version: 1, recent: [{ close_time: close, net_score: 5 }], critical_zones: [],
+      severity: 'none', triggers: [], one_step: 'supported', final_verdict: weighting.verdict }
+    assert.match(section().empty, /No override rule triggered/)
+  }
+})
+
 test('trade and setup guides show Overall effects separately from each tab’s interpretation roles', () => {
   for (const trade of [false, true]) {
     const saved = comparison(trade)
