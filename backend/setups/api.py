@@ -203,13 +203,13 @@ def setup_router(get_client):
         record = read(snapshot_id)
         model = openai_model()
         try:
-            context = db.previous_score_context(snapshot_id, entry.request_id)
+            retry, context = db.evaluation_preflight(snapshot_id, entry.request_id)
             if context is not None:
                 start = entry.range_start or datetime.fromisoformat(context["latest"]["start"])
                 if (context.get("reconstruction_key") != entry.reconstruction_key
                         or datetime.fromisoformat(context["custom"]["start"]) != start):
                     raise db.SetupConflict("This AI request ID belongs to a different score range.")
-            else:
+            elif not retry:
                 context, rows = scores.assessment_inputs(record["snapshot"], entry.range_start, entry.reconstruction_key)
                 snapshot = record["snapshot"]
                 # Earlier captures can use only releases already archived at their original cutoff.
