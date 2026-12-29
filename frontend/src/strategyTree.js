@@ -9,6 +9,7 @@ import { reviewCalendars } from './tradeEvents.js'
 import { signedScore } from './tradeScores.js'
 import { patternLabel, patternNames } from './setupPatterns.js'
 import { savedZonePeriods } from './reviewZoneComparison.js'
+import { priceBeforeEntry } from './reviewPrices.js'
 
 const count = (n, word) => n + ' ' + word + (n === 1 ? '' : 's')
 const readings = { close: 'Close', ema20: 'EMA20', sma190: 'SMA190', rsi14: 'RSI14',
@@ -120,7 +121,8 @@ function planContext(review, snapshot) {
     ['Review notes', snapshot.review_observations]].filter(([, value]) => value != null && value !== '')
     .map(([label, value]) => [label, String(value)])
   if (Number.isFinite(price?.value)) rows.push(['Reference', price.value.toFixed(5) + ' · ' + reviewStamp(price.time)])
-  if (snapshot.unrealized?.pips != null) rows.push(['Estimated result', snapshot.unrealized.pips + ' pips before spread and fees. This does not grade the entry.'])
+  if (priceBeforeEntry(snapshot)) rows.push(['Estimated result', 'Unavailable. The reference price predates entry.'])
+  else if (snapshot.unrealized?.pips != null) rows.push(['Estimated result', snapshot.unrealized.pips + ' pips before spread and fees. This does not grade the entry.'])
   for (const { title, calendar } of reviewCalendars(review, snapshot)) {
     rows.push(['Calendar · ' + title, count(calendar.data.upcoming.length, 'saved upcoming event') + ' · Timing only'])
   }

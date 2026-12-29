@@ -469,7 +469,7 @@ class CoachTests(unittest.TestCase):
                              entry_observations='I was watching a speech.')
         review = self.review(record, {'request_id':str(uuid4()), 'observations':'New review-only note.'})
         snap = review['snapshot']
-        self.assertEqual(review['prompt_version'], 'trade_coach_v17_overrides')
+        self.assertEqual(review['prompt_version'], 'trade_coach_v18_overrides')
         self.assertEqual(review['result']['premise_checks'][0]['excerpt'], record['entry']['entry_reason'])
         facts = snap['premise_evidence']
         for f in facts:
@@ -845,7 +845,61 @@ class CoachTests(unittest.TestCase):
         record=self.create();self.quote.side_effect=md.MarketDataError('No fresh quote',503)
         result=self.review(record)
         self.assertEqual(result['snapshot']['reference_price']['basis'],'last_completed_close')
+        self.assertIsNotNone(result['snapshot']['unrealized']['pips'])
         self.assertTrue(any('Fresh quote unavailable' in text for text in result['snapshot']['catalog']['limitations']))
+
+    def test_pre_entry_close_is_context_only_in_saved_review_and_model_input(self):
+        record = self.create(entry_at='2026-11-10T10:30:00-05:00', entry_price='1.12400',
+                             initial_take_profit=None)
+        self.quote.side_effect = md.MarketDataError('No fresh quote', 503)
+        review = self.review(record)
+        snap = review['snapshot']
+        self.assertLess(at(snap['reference_price']['time']), at(snap['trade']['entry_at']))
+        self.assertEqual(snap['unrealized'], {
+            'basis': 'last_completed_close', 'pips': None, 'outcome': None,
+            'unavailable_reason': 'reference_before_entry',
+        })
+        self.assertEqual(review['result']['assessment'], 'no_new_close')
+        self.assertIsNone(snap['weighting']['score'])
+        sent = json.loads(self.ai.call_args.kwargs['input'])
+        fact = next(f for f in sent['facts'] if 'unrealized' in f['evidence'])
+        self.assertEqual(fact['evidence']['unrealized'], snap['unrealized'])
+        self.assertIn('before entry', fact['text'])
+        self.assertNotIn('midpoint price result', fact['text'])
+        self.assertTrue(any('before entry' in text for text in sent['limitations']))
+        self.assertEqual(self.client.get(self.url(record) + '/' + review['id']).json()['snapshot'], snap)
+
+    def test_fresh_quote_before_entry_cannot_supply_a_trade_estimate(self):
+        record = self.create(entry_at=(NOW - timedelta(seconds=5)).isoformat(), entry_price='1.12400',
+                             initial_take_profit=None)
+        self.quote.return_value = quote_at(NOW - timedelta(seconds=10))
+        snap = self.review(record)['snapshot']
+        self.assertEqual(snap['quote']['status'], 'unavailable')
+        self.assertEqual(snap['unrealized']['unavailable_reason'], 'reference_before_entry')
+        self.assertIsNone(snap['unrealized']['pips'])
+        self.assertIsNone(snap['unrealized']['outcome'])
+
+    def test_valid_close_can_replace_a_pre_entry_quote_across_h4_boundary(self):
+        Clock.value = at('2026-11-10T09:00:20-05:00')
+        self.market.side_effect = provider(Clock.value)
+        record = self.create(entry_at='2026-11-10T08:59:50-05:00')
+        self.quote.return_value = quote_at(at('2026-11-10T08:59:45-05:00'))
+        snap = self.review(record)['snapshot']
+        self.assertEqual(snap['reference_price']['basis'], 'last_completed_close')
+        self.assertEqual(at(snap['reference_price']['time']), at('2026-11-10T09:00:00-05:00'))
+        self.assertIsNotNone(snap['unrealized']['pips'])
+
+    def test_equal_or_later_quote_can_estimate_pips_before_first_h4_close(self):
+        entered = at('2026-11-10T10:59:55-05:00')
+        for seconds, price, pips, outcome in [(0, '1.12700', '0.0', 'flat'), (1, '1.12400', '-30.0', 'negative')]:
+            with self.subTest(seconds=seconds):
+                record = self.create(entry_at=entered.isoformat(), entry_price=price, direction='short',
+                                     initial_stop_loss=None, initial_take_profit=None)
+                self.quote.return_value = quote_at(entered + timedelta(seconds=seconds))
+                snap = self.review(record)['snapshot']
+                self.assertEqual(snap['unrealized'], {'basis': 'quote_midpoint', 'pips': pips, 'outcome': outcome})
+                self.assertEqual(snap['full_trade']['candles'], [])
+                self.assertIsNone(snap['weighting']['score'])
 
     def test_delete_cascades_reviews_and_late_response_cannot_resurrect(self):
         record=self.create();self.review(record)

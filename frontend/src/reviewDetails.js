@@ -1,4 +1,5 @@
 import { chartStamp, chartTime } from './marketChartData.js'
+import { priceFactForDisplay } from './reviewPrices.js'
 
 // Display name only. Saved requests and responses retain independent_review.
 export const marketAssessmentName = 'AI Second Eye'
@@ -41,7 +42,8 @@ export function reviewRecord(review, snapshot) {
 export function savedReviewFacts(review, snapshot) {
   const facts = snapshot.catalog?.facts ?? []
   const context = review.score_context
-  if (snapshot.trade || !context) return facts
+  if (snapshot.trade) return facts.map(fact => priceFactForDisplay(fact, snapshot.trade))
+  if (!context) return facts
   const base = facts.map(fact => {
     const id = fact.evidence?.zone?.id
     const zone = id && context.zone_reviews?.[id]

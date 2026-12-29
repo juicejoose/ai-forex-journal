@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { EvidenceDisclosure } from './CoachEvidence.jsx'
 import { EvidenceSides, FactGroup, PriceContext } from './ReviewEvidence.jsx'
-import { citedItems, displayFact, reviewStamp } from './reviewDetails.js'
+import { citedItems, displayFact, reviewStamp, savedReviewFacts } from './reviewDetails.js'
 import ReviewZoneEvidence from './ReviewZoneEvidence.jsx'
 import { ReviewAnalysis } from './ReviewOverview.jsx'
 import { tradeReviewWindows } from './reviewScores.js'
@@ -116,7 +116,7 @@ export default function TradeCoachReview({ review, record, labels, alignment, in
     },
     (price?.matches.length > 0 || result?.context_facts?.length > 0 || catalog.limitations?.length > 0) && {
       id: 'context', label: 'Trade details & notes',
-      content: <PriceContext snapshot={snapshot} matches={price?.matches} items={citedItems(result?.context_facts, catalog.facts)} />,
+      content: <PriceContext snapshot={snapshot} matches={price?.matches} items={citedItems(result?.context_facts, savedReviewFacts(review, snapshot))} />,
     },
   ]
   const windows = tradeReviewWindows(snapshot)

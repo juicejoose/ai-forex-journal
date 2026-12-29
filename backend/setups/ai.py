@@ -1,12 +1,11 @@
 """AI selects validated evidence; numeric facts and conditions are server-rendered."""
 import json
-import re
 from typing import Literal
 
 from pydantic import Field, ValidationError
 import independent_review as independent
 import overall_assessment as overall
-from journals.grounding import StrictModel, InvalidJournalEvidence, _check_explanation
+from journals.grounding import StrictModel, InvalidJournalEvidence
 from market.zone_history import history_summary, history_description
 from market.zone_patterns import pattern_summary, pattern_description
 from setups.trade_plan import trade_plan_description
@@ -383,9 +382,7 @@ def parse_assessment(raw, snapshot):
         if isinstance(parsed, SetupZoneAssessment):
             prose.append(parsed.zone_comparison)
         for text in prose:
-            _check_explanation(text)
-            if re.search(r"\b(guaranteed|guarantees|certain profit|buy now|sell now)\b|\bconfirmed (breakout|retest|rejection|reversal)\b", text, re.I):
-                raise ValueError("Unsupported certainty or confirmation")
+            independent.check_interpretation(text)
         facts = {f["id"]: f for f in snapshot["catalog"]["facts"]}
         conditions = {c["id"]: c for c in snapshot["catalog"]["conditions"]}
         independent.validate_independent_review(parsed.independent_review, facts, conditions, snapshot.get("market_context"))

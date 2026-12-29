@@ -3,6 +3,7 @@ import { calculationRows, matchingCalculations, savedWindows } from './reviewCal
 import { overrideNames, signedPoints } from './assessmentWeighting.js'
 import { persistencePoints, swingDirectionPoints } from './structureWindows.js'
 import { displayFact, marketAssessmentName, reviewStamp, savedReviewFacts } from './reviewDetails.js'
+import { priceFactForDisplay } from './reviewPrices.js'
 
 const views = [
   ['guide', 'Input guide'], ['evidence', 'Evidence'], ['scoring', 'Scoring & exclusions'],
@@ -29,7 +30,7 @@ export function earlierEvidence(review, snapshot) {
   const context = snapshot.trade ? snapshot : review.score_context
   const catalog = snapshot.catalog ?? {}
   return {
-    ...catalog, facts: savedReviewFacts(review, snapshot),
+    ...catalog, facts: snapshot.trade ? catalog.facts ?? [] : savedReviewFacts(review, snapshot),
     ...(snapshot.trade ? { trade: snapshot.trade, rule_set: snapshot.rule_set } : {
       score_windows: savedWindows(context), strategy: snapshot.rule_evaluation?.rule_set,
       prior_session_context: snapshot.prior_session_context,
@@ -109,7 +110,8 @@ export function inputRows(data, result, assessment, overall) {
     rows.push({ group, id, text, detail, role, citations, here, ...extra })
   }
   for (const [group, entries] of [['facts', data.facts], ['conditions', data.conditions], ['premise', data.premise_evidence]]) {
-    for (const entry of entries ?? []) {
+    for (const item of entries ?? []) {
+      const entry = group === 'facts' ? priceFactForDisplay(item, data.trade) : item
       const proximity = group === 'premise' && entry.kind === 'entry_zone_proximity'
       add(proximity ? 'proximity' : group, entry.id, displayFact(entry.text), entry, entry.role ?? entry.kind, group)
     }

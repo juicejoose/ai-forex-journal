@@ -3,6 +3,7 @@ import { useEffect,useRef,useState } from 'react'
 import { savedTradeZones } from './tradeZones.js'
 import { API } from './api.js'
 import { reviewStamp } from './reviewDetails.js'
+import { priceBeforeEntry } from './reviewPrices.js'
 import { coachLabels,coachReadoutLabels,holdAlignmentText,coachZones,coachRequest,newerCoachEvidence,runningReview,validCoachReview } from './tradeCoach.js'
 import TradeCoachReview, { CoachSignals } from './TradeCoachReview.jsx'
 import { ReviewInfoButton } from './ReviewAbout.jsx'
@@ -108,6 +109,10 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
   const labels = coachReadoutLabels(snapshot)
   const alignment = snapshot && holdAlignmentText(review.hold_alignment, snapshot.trade.direction, snapshot.covers_latest_close)
   const previousVersion = snapshot && (snapshot.trade_revision ?? 0) !== (record.revision ?? 0)
+  const priceWarning = snapshot && priceBeforeEntry(snapshot) && <p className="coach-stale">
+    Pips unavailable. The reference price predates entry.
+    {snapshot.unrealized?.pips != null && ' Disregard any pip result in the original review or request.'}
+  </p>
   const afterExit=record.exit && snapshot && Date.parse(snapshot.cutoff_at)>Date.parse(record.exit.exit_at)
   return <div className="trade-coach-card">
     <div className="trade-score-heading"><h4>AI Coach</h4>
@@ -118,6 +123,7 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
       {generating || running ? <strong>Review in progress</strong> :
         previousVersion ? <><strong>Trade edited since review</strong><p>Expand to see the earlier review.</p></> :
         result ? <>
+          {priceWarning}
           {result.overall_assessment && <OverallPreview review={review} snapshot={snapshot} />}
           {labels || alignment ? <CoachSignals review={review} labels={labels} alignment={alignment} compact /> :
             <strong>{coachLabels[result.assessment]}</strong>}
@@ -172,6 +178,7 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
       {running && !generating && <p role="status">Review in progress</p>}
       {review?.error_message && <p className="trade-error">{review.error_message}</p>}
       {snapshot && opened && !editing && <>
+        {priceWarning}
         {!isOpen && <p className="coach-stale">This trade has closed. The coach reviewed it while it was marked open.</p>}
         {previousVersion && <p className="coach-stale">Earlier trade details · {snapshot.trade.direction} · revision {snapshot.trade_revision ?? 0}</p>}
         {stale && <p className="coach-stale">Newer completed candles are available. This review does not cover them.</p>}
