@@ -240,6 +240,20 @@ Today refreshes the chart alongside completed-candle data while preserving the c
 
 The chart code loads when a market review is opened. TradingView attribution and a link appear below the chart. Full candle and strategy tables remain available for keyboard access and detailed evidence.
 
+## Assessment performance dashboard
+
+Open **Trading copilot → Performance**. Choose **Setup Evaluator** or **Trades AI Coach**. The dashboard starts at six H4 candles over the last 90 New York calendar days. The date range selects the evidence cutoff, even when the review was saved later. Custom ranges can include up to 365 days. Change the checkpoint to three or twelve candles without reloading prices.
+
+**First per setup** and **First per trade** count the earliest eligible assessment in each selected sample, ordered by assessment completion and then ID. Versions of the same setup share one family. The selection takes place before checking market results, so a missing or pending observation cannot be replaced by a later one. **Every review** includes repeated assessments. Their outcome windows may overlap.
+
+Forward reviews were completed by the first measured candle’s open. Historical setups, edited setup versions, changed trade entries, reviews finished at or after exit and reviews completed after the window began appear separately under **Retrospective**. When the selected method has only retrospective reviews, the page starts there. Earlier unweighted AI verdicts are kept separate from the weighted method. Reviews without a usable overall verdict, including insufficient evidence, are excluded.
+
+The favorable rate divides the count of positive directional changes by all completed outcomes, including flat moves. A favorable move benefits the proposed side even if the verdict was **Contradicted**. Average extremes are the mean of each observation’s maximum favorable and adverse movements through the selected checkpoint. Pending windows, data gaps and unavailable prices do not enter averages. Each horizon has its own denominator. Trade checkpoints may include post-exit prices. **While open only** omits checkpoints closing after exit and incompatible corrected entries.
+
+**Official** groups results by the saved Python verdict. **Baseline** uses the weighted verdict before any override. **Python vs. AI** pairs only eligible supported or strongly supported baselines with a recorded second opinion. Both can favor a downgrade without landing on the same final verdict. The comparison describes observed movements and does not establish which decision would have made a profitable trade. Use **Review details** to inspect the underlying sample.
+
+`GET /assessment-performance?source=setup&days=90` and `GET /assessment-performance?source=trade&start=2026-10-01&end=2026-10-31` are read-only. The server checks stored evidence, groups nearby review windows into shared OANDA reads and uses the same directional H4 calculation as the individual outcome views. Changing source, date range or refreshing loads fresh market history. Local filters reuse the response. No OpenAI requests, new tables or updates to historical assessments are involved.
+
 ## Individual setup outcomes
 
 Open a saved setup and expand **Setup outcome** below the chart, even without an AI review. For one specific assessment, use **AI setup assessment → Expand → Assessment outcome**. The comparison uses that assessment’s saved weighted baseline, official Python verdict and eligible AI second opinion. Older assessments may have no saved comparison. All reviews of the same setup version share one market path. A new assessment of an old cutoff is not a new forward observation.
