@@ -90,6 +90,10 @@ def reconstruction_key(full_score):
 
 
 def assessment_context(snapshot, start, key=None):
+    return assessment_inputs(snapshot, start, key)[0]
+
+
+def assessment_inputs(snapshot, start, key=None):
     """Freeze server-derived summaries and history. The browser selects an opening time."""
     full = snapshot.get("full_setup_score")
     session = snapshot["rule_evaluation"]["candles"]
@@ -160,4 +164,4 @@ def assessment_context(snapshot, start, key=None):
         "custom": window(selected),
         "session": window(-len(session)),
         "latest": window(-1),
-    }
+    }, candles

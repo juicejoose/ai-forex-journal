@@ -1,5 +1,6 @@
 import { savedMarketContext, structureSummary } from './reviewMarketContext.js'
 import { classifiedInputs, savedClassification } from './evidenceClassification.js'
+import { savedWeighting, signedPoints } from './assessmentWeighting.js'
 
 // Describe the saved scoring method without copying prices, notes or results into the explanation.
 export function assessmentInputs(review, snapshot) {
@@ -81,6 +82,7 @@ export function assessmentInputs(review, snapshot) {
 }
 
 export const overallLabels = {
+  strongly_supported: 'Strongly supported', strongly_contradicted: 'Strongly contradicted', neutral: 'Neutral',
   supported: 'Supported', contradicted: 'Contradicted', mixed: 'Mixed evidence', insufficient_evidence: 'Insufficient evidence',
 }
 
@@ -133,7 +135,13 @@ export function overallEvidence(review, snapshot) {
   if (!cited.every(fact => typeof fact?.text === 'string' && fact.text.trim()) ||
       !item.context_ids.every(id => Object.hasOwn(readings, id))) return null
   const pending = snapshot.catalog.readout?.hold_closes === 0
-  return { verdict: item.verdict, label: pending ? 'Awaiting H4 close' : overallLabels[item.verdict],
+  const weighting = savedWeighting(review, snapshot)
+  if (!weighting && (review.prompt_version?.endsWith('_weighting') ||
+      (snapshot.trade ? snapshot : review.score_context)?.weighting ||
+      ['strongly_supported', 'strongly_contradicted', 'neutral'].includes(item.verdict))) return null
+  const label = pending ? 'Awaiting H4 close' : overallLabels[item.verdict]
+  return { verdict: item.verdict, tone: item.verdict.replace('strongly_', ''), weighting,
+    label: Number.isFinite(weighting?.score) ? label + ' · ' + signedPoints(weighting.score) + '/100' : label,
     classification: savedClassification(review, snapshot),
     explanation: item.explanation, cited, readings: item.context_ids.map(id => [...readings[id], id]) }
 }

@@ -122,6 +122,8 @@ class SetupCalendarTests(unittest.TestCase):
         result = attempt["result"]
         self.assertIn(fact["id"], result["context_facts"])
         merged = ai.assessment_snapshot(snap, attempt["score_context"])
+        result["overall_assessment"].pop("verdict")
+        ai.parse_assessment(json.dumps(result), merged)
         for bad in ({"context_facts": [i for i in result["context_facts"] if i != fact["id"]]},
                     {"supporting_facts": [fact["id"]]}, {"conflicting_facts": [fact["id"]]}):
             with self.assertRaises(ai.InvalidJournalEvidence):

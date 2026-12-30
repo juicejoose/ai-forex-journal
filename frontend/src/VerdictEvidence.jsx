@@ -32,9 +32,12 @@ function VerdictBreakdown({ overall, snapshot, onOpen }) {
   return <>
     <div className="verdict-heading">
       <h4 className="review-title">What shaped this verdict</h4>
-      <span className={pending ? 'coach-verdict' : 'coach-verdict is-' + overall.verdict}>{overall.label}</span>
+      <span className={pending ? 'coach-verdict' : 'coach-verdict is-' + overall.tone}>{overall.label}</span>
     </div>
     <p>{overall.explanation}</p>
+    {overall.weighting && <button type="button" className="review-weight-link" onClick={() => onOpen('weighting')}>
+      View weighting <span aria-hidden="true">→</span>
+    </button>}
     <div className="verdict-sides">
       <EvidenceGroup title={pending ? 'Support at entry' : 'Supports ' + direction}
         role="supports" items={supports} onOpen={onOpen} />

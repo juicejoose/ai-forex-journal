@@ -39,6 +39,7 @@ export function classifiedInputs(groups, review, snapshot, rsi, momentum) {
   const trade = Boolean(snapshot.trade)
   const pending = trade && snapshot.catalog?.readout?.hold_closes === 0
   const scores = review.score_context
+  const weighted = (trade ? snapshot : scores)?.weighting?.version === 1
   const windows = [scores?.full && 'full setup', scores?.custom && 'custom range',
     snapshot.prior_session_context ? 'prior session' : 'session', 'latest completed H4'].filter(Boolean)
   function add(key, topic, detail) {
@@ -51,6 +52,12 @@ export function classifiedInputs(groups, review, snapshot, rsi, momentum) {
     : trade ? 'The latest completed H4 sets alignment with your trade.'
       : 'The AI compares your direction with the ' + new Intl.ListFormat('en').format(windows) + ' scores.'
   add('strategy', 'Four factors', alignment + ' Python scores two closes vs EMA20, EMA20 vs SMA190, ' + rsi + ' and ' + momentum + '.')
+  if (weighted && !pending) {
+    rows.push(['Weighted periods', trade
+      ? 'The latest in-trade close and earlier in-trade closes share 55 points. The entry baseline is separate.'
+      : 'The latest close, the rest of the custom range and earlier setup closes share 55 points. Each close contributes once.',
+    ['—', '—', 'Signal'], 'Primary signal'])
+  }
   add('score_history', 'Score history', (trade
     ? 'Counts, streaks and factor changes put the trade-to-date average in context.'
     : 'Counts, streaks and factor changes show how long alignment lasted across the saved score windows.') +
@@ -61,7 +68,9 @@ export function classifiedInputs(groups, review, snapshot, rsi, momentum) {
   add('choch', 'Change of character', 'A completed close challenged the prior swing trend. A reversal needs further confirmation.')
   add('momentum', 'Momentum', momentum + ' helps explain the four-factor score. Its points are already included.')
   add('timeframes', 'Daily & weekly', 'The last three complete closes on each available timeframe provide a broader comparison.')
-  add('swing_detail', 'Swing context', 'Age and persistence qualify the structure reading. Swing breaks and zone reactions can describe the same move.')
+  add('swing_detail', 'Swing context', weighted
+    ? 'Freshness and persistence can increase the swing contribution by up to five points in its existing direction. Breaks add no separate points.'
+    : 'Age and persistence qualify the structure reading. Swing breaks and zone reactions can describe the same move.')
   add('range', 'Consolidation check', 'The last six completed candles are compared with twice the prior ATR14. A narrow range can qualify the trend.')
   add('volatility', 'Volatility', 'H4 ATR14 describes movement size. Its prior average provides a comparison when available.')
   add('forming', 'Forming H4 candle', 'Developing indicators, wicks and possible zone breaks remain unconfirmed until the close.')

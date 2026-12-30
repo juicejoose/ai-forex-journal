@@ -240,6 +240,9 @@ class CoachTests(unittest.TestCase):
         payload=json.loads(self.ai.call_args.kwargs['input'])
         self.assertEqual(payload['market_context'], snap['market_context'])
         self.assertEqual(payload['evidence_classification'], snap['evidence_classification'])
+        self.assertEqual(payload['weighting'], snap['weighting'])
+        self.assertEqual([c['candle_count'] for c in snap['weighting']['components'][:2]], [1, 5])
+        self.assertEqual(review['result']['overall_assessment']['verdict'], snap['weighting']['verdict'])
         groups = snap['evidence_classification']['groups']
         self.assertEqual(groups['score_history']['category'], 'primary_signal')
         self.assertEqual(groups['score_history']['use'], 'context')
@@ -258,7 +261,7 @@ class CoachTests(unittest.TestCase):
         self.assertTrue(all(at(ENTERED)<at(c['close_time'])<=NOW for c in snap['full_trade']['candles']))
         self.assertTrue(any('external news' in text for text in snap['catalog']['limitations']))
 
-    def test_overall_trade_verdict_can_differ_from_python_alignment(self):
+    def test_coach_cannot_change_frozen_overall_verdict_or_latest_alignment(self):
         snap = self.review(self.create())['snapshot']
         original = deepcopy(snap['catalog']['readout'])
         fact = next(f for f in snap['catalog']['facts'] if f['role'] in ('supports', 'conflicts'))
@@ -270,8 +273,11 @@ class CoachTests(unittest.TestCase):
             'verdict': 'mixed', 'explanation': 'The latest signal and weekly closes disagree.',
             'fact_ids': [fact['id']], 'context_ids': ['weekly'],
         }
+        with self.assertRaises(InvalidJournalEvidence):
+            ai.parse(json.dumps(answer), snap)
+        answer['overall_assessment'].pop('verdict')
         parsed = ai.parse(json.dumps(answer), snap)
-        self.assertEqual(parsed['overall_assessment']['verdict'], 'mixed')
+        self.assertEqual(parsed['overall_assessment']['verdict'], snap['weighting']['verdict'])
         self.assertEqual(parsed['assessment'], original['strategy_alignment'])
         self.assertNotEqual(parsed['assessment'], 'mixed')
         self.assertEqual(snap['catalog']['readout'], original)
@@ -281,7 +287,7 @@ class CoachTests(unittest.TestCase):
                              entry_observations='I was watching a speech.')
         review = self.review(record, {'request_id':str(uuid4()), 'observations':'New review-only note.'})
         snap = review['snapshot']
-        self.assertEqual(review['prompt_version'], 'trade_coach_v15_classification')
+        self.assertEqual(review['prompt_version'], 'trade_coach_v16_weighting')
         self.assertEqual(review['result']['premise_checks'][0]['excerpt'], record['entry']['entry_reason'])
         facts = snap['premise_evidence']
         for f in facts:
@@ -362,7 +368,8 @@ class CoachTests(unittest.TestCase):
         good = assessment(ai.ai_input(snap))
         good['premise_checks'][0].update(window='since_entry',status='awaiting_confirmation')
         self.assertEqual(ai.parse(json.dumps(good),snap)['assessment'], 'no_new_close')
-        self.assertEqual(good['overall_assessment']['verdict'], 'insufficient_evidence')
+        self.assertEqual(snap['weighting']['verdict'], 'insufficient_evidence')
+        self.assertIsNone(snap['weighting']['score'])
         premature = deepcopy(good)
         premature['overall_assessment']['verdict'] = 'supported'
         with self.assertRaises(InvalidJournalEvidence): ai.parse(json.dumps(premature), snap)
@@ -682,6 +689,6 @@ class CoachTests(unittest.TestCase):
         directional=next(f for f in snap['catalog']['facts'] if f['role'] in ('supports','conflicts'))
         with self.assertRaises(InvalidJournalEvidence):ai.parse(json.dumps({**good,'context_facts':good['context_facts']+[directional['id']]}),snap)
         snap['catalog']['readout']['strategy_alignment']='insufficient_evidence'
-        good['overall_assessment']['verdict']='insufficient_evidence'
+        snap.update(ai.overall.review_inputs(snap))
         with self.assertRaises(InvalidJournalEvidence):ai.parse(json.dumps({**good,'assessment':'supported'}),snap)
         self.assertEqual(ai.parse(json.dumps(good),snap)['assessment'],'insufficient_evidence')

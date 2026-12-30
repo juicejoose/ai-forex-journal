@@ -41,7 +41,10 @@ fact roles, citation rules, missing-data limits and the pending entry baseline.
 Anchor the reading in the four-factor strategy. Score windows, history, streaks
 and momentum describe that same strategy. History is primary evidence of
 persistence but context only for direction. Momentum is already scored. Do not
-count either twice. Compare confirmed H4 structure with this reading where allowed.
+count either twice. The separate Python weighting uses non-overlapping score
+periods and a persistence adjustment inside swing direction. The classification
+of overlapping history and swing details as context still applies to prose.
+Compare confirmed H4 structure with this reading where allowed.
 Confirmation describes a rule match, which can oppose the user's side. Only
 latest eligible zone matches can provide directional confirmation. A BOS describes
 continuation at its own close, a CHoCH warns of a challenge to the prior trend.

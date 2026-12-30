@@ -36,7 +36,7 @@ class AssessmentScoreTests(unittest.TestCase):
 
     def respond(self, **kwargs):
         payload = json.loads(kwargs['input'])
-        answer = valid_assessment(self.snap)
+        answer = valid_assessment(self.snap, weighted=bool(payload.get('weighting')))
         for fact in payload['facts']:
             if 'score_window' in fact['evidence']:
                 key = 'supporting_facts' if fact['role'] == 'supports' else 'conflicting_facts'
@@ -86,7 +86,11 @@ class AssessmentScoreTests(unittest.TestCase):
         window = first['score_context']
         model = json.loads(self.provider.call_args.kwargs['input'])
         self.assertEqual(model['score_windows'], {k: v for k, v in window.items()
-                                                  if k not in ('facts', 'market_context', 'evidence_classification')})
+                                                  if k not in ('facts', 'market_context', 'evidence_classification', 'weighting')})
+        self.assertEqual(model['weighting'], window['weighting'])
+        self.assertEqual([p['candle_count'] for p in model['weighting']['components'][:3]],
+                         [1, 16, len(self.rows) - 17])
+        self.assertEqual(first['result']['overall_assessment']['verdict'], model['weighting']['verdict'])
         self.assertEqual(model['evidence_classification'], window['evidence_classification'])
         groups = model['evidence_classification']['groups']
         self.assertIn('score_custom', groups['strategy']['fact_ids'])
@@ -117,6 +121,7 @@ class AssessmentScoreTests(unittest.TestCase):
         second = self.evaluate({'request_id': str(uuid4()), 'range_start': self.rows[-1]['open_time']}).json()
         self.assertEqual(second['status'], 'completed')
         self.assertEqual(second['score_context']['custom'], second['score_context']['latest'])
+        self.assertEqual(second['score_context']['weighting']['components'][1]['weight'], 0)
         self.assertNotIn('score_custom', second['score_context']['evidence_classification']['groups']['strategy']['fact_ids'])
         self.assertEqual([f['id'] for f in second['score_context']['facts']], ['score_full'])
         storage.init_setup_db()

@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from openai import APIError
 
 from ai_config import openai_model
-from overall_assessment import classify
+from overall_assessment import review_inputs
 from database import get_connection
 from events import economic_calendar
 from events.releases import release_context
@@ -199,7 +199,7 @@ def setup_router(get_client):
                         or datetime.fromisoformat(context["custom"]["start"]) != start):
                     raise db.SetupConflict("This AI request ID belongs to a different score range.")
             else:
-                context = scores.assessment_context(record["snapshot"], entry.range_start, entry.reconstruction_key)
+                context, rows = scores.assessment_inputs(record["snapshot"], entry.range_start, entry.reconstruction_key)
                 snapshot = record["snapshot"]
                 # Earlier captures can use only releases already archived at their original cutoff.
                 news = snapshot.get("official_releases")
@@ -216,7 +216,7 @@ def setup_router(get_client):
                     context["facts"].append(ai.calendar_fact(calendar, archived=archived))
                 if entry.reconstruction_key:
                     context["reconstruction_key"] = entry.reconstruction_key
-                context["evidence_classification"] = classify(ai.assessment_snapshot(snapshot, context))
+                context.update(review_inputs(ai.assessment_snapshot(snapshot, context), setup_rows=rows))
             attempt, created = db.begin_evaluation(snapshot_id, entry.request_id, model, ai.PROMPT_VERSION, context)
         except MarketDataError as exc:
             raise HTTPException(exc.status_code, str(exc)) from None

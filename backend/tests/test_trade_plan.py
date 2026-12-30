@@ -176,7 +176,7 @@ class TradePlanAPITests(unittest.TestCase):
 
     def test_assessment_receives_saved_plan_and_stores_validated_result(self):
         saved=self.capture(inputs(trade_plan=LONG))
-        result=valid_assessment(saved['snapshot'])
+        result=valid_assessment(saved['snapshot'], weighted=True)
         result['supporting_facts'].append('score_full')
         self.provider.return_value=SimpleNamespace(status='completed',output_text=json.dumps(result),model='offline-model',id='offline-response')
         response=self.client.post('/setup-snapshots/'+saved['id']+'/evaluate',json={'request_id':str(uuid4())})
@@ -188,4 +188,5 @@ class TradePlanAPITests(unittest.TestCase):
         self.assertEqual(sent['score_windows']['custom'], sent['score_windows']['latest'])
         plan=next(f['evidence']['trade_plan'] for f in sent['facts'] if 'trade_plan' in f['evidence'])
         self.assertEqual(plan,saved['snapshot']['trade_plan'])
+        result['overall_assessment']['verdict'] = sent['weighting']['verdict']
         self.assertEqual(self.client.get('/setup-snapshots/'+saved['id']).json()['evaluations'][0]['result'],result)

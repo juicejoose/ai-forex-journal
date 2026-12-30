@@ -29,7 +29,7 @@ class SetupDeletionTests(unittest.TestCase):
         self.snap = snapshot()
         self.builder = self.enterContext(patch('setups.api.build_setup_snapshot', return_value=self.snap))
         self.provider = self.enterContext(patch.object(main.client.responses, 'create'))
-        self.provider.return_value = SimpleNamespace(status='completed', output_text=json.dumps(valid_assessment(self.snap)), model='offline', id='offline')
+        self.provider.return_value = SimpleNamespace(status='completed', output_text=json.dumps(valid_assessment(self.snap, weighted=True)), model='offline', id='offline')
 
     def capture(self, body=None):
         response = self.client.post('/setup-snapshots', json=body or inputs())
