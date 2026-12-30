@@ -239,6 +239,15 @@ class CoachTests(unittest.TestCase):
         self.assertEqual(snap['reference_price']['basis'],'quote_midpoint')
         payload=json.loads(self.ai.call_args.kwargs['input'])
         self.assertEqual(payload['market_context'], snap['market_context'])
+        self.assertEqual(payload['evidence_classification'], snap['evidence_classification'])
+        groups = snap['evidence_classification']['groups']
+        self.assertEqual(groups['score_history']['category'], 'primary_signal')
+        self.assertEqual(groups['score_history']['use'], 'context')
+        self.assertEqual(groups['momentum']['category'], 'supporting_evidence')
+        self.assertEqual(groups['entry']['use'], 'context')
+        self.assertEqual(groups['premise']['category'], 'premise_evaluation')
+        self.assertCountEqual([i for g in groups.values() for i in g.get('fact_ids', [])],
+                              [f['id'] for f in payload['facts']])
         self.assertEqual(payload['market_context']['version'], 'review_context_v2')
         self.assertIn('range_check', payload['market_context']['structure'])
         self.assertEqual(payload['overall_basis']['context_roles']['structure_detail'], 'context')
@@ -272,7 +281,7 @@ class CoachTests(unittest.TestCase):
                              entry_observations='I was watching a speech.')
         review = self.review(record, {'request_id':str(uuid4()), 'observations':'New review-only note.'})
         snap = review['snapshot']
-        self.assertEqual(review['prompt_version'], 'trade_coach_v14_structure')
+        self.assertEqual(review['prompt_version'], 'trade_coach_v15_classification')
         self.assertEqual(review['result']['premise_checks'][0]['excerpt'], record['entry']['entry_reason'])
         facts = snap['premise_evidence']
         for f in facts:
@@ -447,11 +456,17 @@ class CoachTests(unittest.TestCase):
         snap=result['snapshot'];self.assertEqual(snap['full_trade']['summary']['candle_count'],0)
         self.assertIsNone(snap['full_trade']['summary']['net_score']);self.assertEqual(snap['recent_candles'],[])
         self.assertIsNone(result['hold_alignment'])
+        groups = snap['evidence_classification']['groups']
+        self.assertNotIn('score_history', groups)
+        self.assertNotIn('signal', [g['use'] for g in groups.values()])
+        self.assertEqual(groups['forming']['scope'], 'overall')
         self.assertTrue(any('No H4 candle' in text for text in snap['catalog']['limitations']))
 
     def test_long_short_roles_reverse_without_changing_strategy(self):
         a=self.review(self.create())['snapshot']
         b=self.review(self.create(direction='short',initial_stop_loss=None,initial_take_profit=None))['snapshot']
+        self.assertIn('plan', a['evidence_classification']['groups'])
+        self.assertNotIn('plan', b['evidence_classification']['groups'])
         self.assertEqual(a['latest'],b['latest']);self.assertEqual(a['directional_net_change'],-b['directional_net_change'])
         left=[f for f in a['catalog']['facts'] if f['evidence'].get('scope')=='current_factor']
         right=[f for f in b['catalog']['facts'] if f['evidence'].get('scope')=='current_factor']

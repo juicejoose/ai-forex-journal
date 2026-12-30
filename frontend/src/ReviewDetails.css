@@ -111,6 +111,13 @@
 .rd-factor > div { display: flex; gap: .15rem .8rem; flex-wrap: wrap; }
 .coach-dialog .rd-factor small { grid-column: 2; margin-top: .15rem; }
 .coach-guide [data-role=Signal] { --tone: var(--market); }
+.coach-dialog .evidence-class {
+  display: block; font-size: .68rem; font-weight: 500; line-height: 1.4; color: var(--accent);
+}
+.coach-dialog .rd-legend .rd-help { margin-bottom: .6rem; }
+.coach-dialog details.rd-legend { margin-top: .45rem; padding-block: 0; }
+.coach-dialog .rd-legend summary { cursor: pointer; font-size: .76rem; padding: .5rem 0; color: var(--accent); }
+.coach-dialog details.rd-legend dl { margin-bottom: .7rem; }
 .coach-guide [data-role=Timing] { --tone: var(--caution); }
 .rd-legend { border: 1px solid var(--border); border-radius: 9px; padding: .65rem .8rem; }
 .rd-legend dl {

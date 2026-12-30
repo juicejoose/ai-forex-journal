@@ -4,7 +4,7 @@ import './VerdictEvidence.css'
 
 function Citation({ item, onOpen }) {
   const content = <>
-    <span className="citation-label">{item.label}</span>
+    <span className="citation-label">{item.label}{item.category && <span className="evidence-class">{item.category}</span>}</span>
     <span>{item.text}</span>
   </>
   return item.section ? <button type="button" className="citation-row" data-section={item.section} onClick={() => onOpen(item.section)}>
@@ -17,7 +17,9 @@ function EvidenceGroup({ title, items, role, onOpen }) {
   return <section className="verdict-group" data-role={role} aria-label={title}>
     <h5>{title}</h5>
     <ul>{items.map(item => <li key={item.key}>
-      {role !== 'context' && !item.section ? item.text : <Citation item={item} onOpen={onOpen} />}
+      {role !== 'context' && !item.section
+        ? <>{item.category && <span className="evidence-class">{item.category}</span>}{item.text}</>
+        : <Citation item={item} onOpen={onOpen} />}
     </li>)}</ul>
   </section>
 }

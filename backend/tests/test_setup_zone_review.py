@@ -78,6 +78,11 @@ class SetupZoneReviewTests(unittest.TestCase):
         zones = context['zone_reviews']
         self.assertEqual(list(zones), ['Z1'])
         sent = json.loads(self.provider.call_args.kwargs['input'])
+        reaction = sent['evidence_classification']['groups']['zone_reaction']
+        self.assertEqual(reaction['category'], 'confirmation')
+        self.assertEqual(reaction['use'], 'signal')
+        self.assertEqual(reaction['fact_ids'], [zones['Z1']['latest_match']['fact_id']])
+        self.assertEqual(zones['Z1']['latest_match']['relation'], 'conflicts')
         self.assertNotIn('source_candles', sent)
         self.assertNotIn('zone_reviews', sent['score_windows'])
         self.assertEqual(sent['score_windows']['custom']['start'], self.start)

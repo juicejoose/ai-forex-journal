@@ -49,7 +49,7 @@ export function filterEvidence(entries, query) {
 export function guideRows(rows, index) {
   if (index === null) return rows
   return rows.filter(([, , roles]) => roles[index] && roles[index] !== '—')
-    .map(([topic, description, roles]) => [topic, description, [roles[index]]])
+    .map(([topic, description, roles, ...extra]) => [topic, description, [roles[index]], ...extra])
 }
 
 const inputRoles = [

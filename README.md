@@ -37,6 +37,17 @@ New **Trades** and **Setup evaluator** reviews lead with a verdict on the record
 
 Choose **Expand** to read both analyses. **What shaped this verdict** shows the observations the AI cited. At the bottom, **What the AI considers** compares the available signals, context and timing inputs for each analysis. It sits separately from **Assessment record**, which shows the cutoff, model and strategy version. Earlier reviews keep their saved results.
 
+### Evidence classification
+
+Python saves a versioned classification with each new trade review or setup assessment. The model and **What the AI considers** use that same record. **What shaped this verdict** labels the cited evidence separately from whether it supports or challenges your direction. For example, a rejection at resistance can confirm a price pattern while challenging a long setup.
+
+- The four-factor strategy and confirmed H4 structure are primary signals. Score history and streaks describe persistence within the strategy. Momentum is supporting evidence already included in the score. Overlapping windows and repeated descriptions of one move add no extra votes.
+- A latest eligible zone reaction can be directional. Earlier visits and proximity are reference information. A break of structure describes continuation at its own close. A change of character warns of a possible shift. Swing details and the consolidation check remain context.
+- Daily and weekly closes provide supporting evidence. ATR and published releases describe risk. Schedules provide timing only. The forming candle is provisional and applies only to the overall verdict.
+- A setup checks the proposed idea and optional plan. A trade compares the stated premise with the entry baseline and subsequent closes. Initial levels describe placement. They cannot establish whether the trader followed their plan.
+
+Classes carry no numerical weights. Existing fact roles, citation checks and four-factor points still apply. Older reviews keep their original guide and are never reclassified on read.
+
 ### Forming H4 candle
 
 New **Trade Coach** reviews and **live setup previews** with the practice quote enabled can capture the current OANDA midpoint candle. The server samples the unfinished bar before the cutoff and requires a fresh quote from the same H4 period. A closed market, missing candle, stale quote or gap after the last completed candle leaves this context unavailable. Historical setups never fetch a live candle. A setup keeps its preview prices when you select or edit zones. Refresh the preview before capture if you want a newer observation.
@@ -603,6 +614,7 @@ Selected backend test coverage:
 | `tests/test_official_releases.py` | 7 | Release parsing, BLS fallback, cached observations, revisions and AI citation checks |
 | `tests/test_independent_review.py` | 6 | Saved facts, conflicts, calendar boundaries, optional conditions and unscored interpretation |
 | `tests/test_overall_assessment.py` | 6 | Directional evidence, structure details, conflicting timeframes, news and calendar limits, and invalid citations |
+| `tests/test_evidence_classification.py` | 3 | Fact coverage, separate direction and purpose, older zone events and timing limits |
 | `tests/test_forming_review.py` | 6 | Live support and resistance tests, provisional indicators, frozen previews, exclusions and citations |
 | `tests/test_market_data.py` | 14 | Session boundaries, candle validation, history cutoff, and provider errors |
 | `tests/test_journal_evidence.py` | 13 | Saving, immutable original evidence, repeated saves, and older database migration |

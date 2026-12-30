@@ -12,7 +12,7 @@ from trades.coach.zone_context import coach_zone_context
 from trades.coach.readout import build_readout, current_zone_events
 from trades.coach.premise import PremiseCheck, validate_premise
 
-PROMPT_VERSION='trade_coach_v14_structure'
+PROMPT_VERSION='trade_coach_v15_classification'
 
 
 class CoachAssessment(StrictModel):
@@ -242,6 +242,7 @@ def ai_input(snapshot):
             'market_context':snapshot.get('market_context'),
             'forming_candle':snapshot.get('forming_candle'),
             'overall_basis':overall.basis(snapshot),
+            'evidence_classification':snapshot.get('evidence_classification'),
             **snapshot['catalog']}
 
 
