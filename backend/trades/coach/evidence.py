@@ -43,7 +43,12 @@ def build_snapshot(identifier,request):
     closure = hours.closure_at(cutoff)
     if closure:
         raw_quote = partial = None
+    entry = record['entry']
+    entry_time = datetime.fromisoformat(entry['entry_at'])
     quote=setup_evidence.validated_quote(raw_quote,cutoff) if raw_quote is not None else {'status':'unavailable','reason':'A fresh practice quote was unavailable.'}
+    # A recently opened trade can be newer than a quote that passed the freshness check.
+    if quote['status'] == 'available' and datetime.fromisoformat(quote['time']) < entry_time:
+        quote = {'status': 'unavailable', 'reason': 'The quote was recorded before entry.'}
     calculated=scores.build_scores(record,saved,cutoff)
     rows=calculated['full_trade']['candles']
     source=calculated['full_trade'].pop('source_candles') or saved['analysis']['reconstructed_snapshot']['source_candles']
@@ -77,14 +82,19 @@ def build_snapshot(identifier,request):
             zone['provenance'] = provenance[index]
         zone['history']=analyze_zone_history(zone,zone_rows,cutoff)
         zone['patterns']=analyze_zone_patterns(zone,zone_rows,cutoff,zone['history'])
-    entry=record['entry'];sign=1 if entry['direction']=='long' else -1
+    sign=1 if entry['direction']=='long' else -1
     before=calculated['entry_score']['summary'];after=scores.directional_summary(latest,entry['direction'])
     delta=None if before['net_score'] is None or after['net_score'] is None else sign*(after['net_score']-before['net_score'])
     changes=[]
     for old,new in zip(calculated['entry_score']['candle']['factors'],latest['factors']):
         if old['factor_id'] != new['factor_id']: raise trades.TradeConflict('Entry and current factors use different definitions.')
         changes.append({'factor_id':new['factor_id'],'name':new['name'],'entry':old,'latest':new})
-    unrealized=trade_outcome(entry,{'exit_price':str(reference['value'])})
+    if datetime.fromisoformat(reference['time']) < entry_time:
+        unrealized = {'basis': reference['basis'], 'pips': None, 'outcome': None,
+                      'unavailable_reason': 'reference_before_entry'}
+    else:
+        result = trade_outcome(entry, {'exit_price': str(reference['value'])})
+        unrealized = {'basis': reference['basis'], 'pips': result['pips'], 'outcome': result['outcome']}
     levels={}
     for name in ('initial_stop_loss','initial_take_profit'):
         value=entry.get(name)
@@ -100,11 +110,10 @@ def build_snapshot(identifier,request):
             'entry_score':calculated['entry_score'],'latest':latest,'latest_summary':{k:v for k,v in after.items() if k!='factors'},
             'recent_candles':recent_scores(rows),'full_trade':calculated['full_trade'],
             'source_candles':deepcopy(source),'earlier_zone_candles':earlier,'quote':quote,'reference_price':reference,
-            'unrealized':{'pips':unrealized['pips'],'outcome':unrealized['outcome'],'basis':reference['basis']},
+            'unrealized':unrealized,
             'initial_levels':levels,'directional_net_change':delta,'factor_changes':changes,
             'zones':zones,'zone_source':zone_source,'zone_history_version':HISTORY_VERSION,'zone_pattern_version':PATTERN_VERSION,
             'review_observations':request.observations,'annotation_provenance':'user_input_at_review_not_entry'}
-    entry_time = datetime.fromisoformat(entry['entry_at'])
     snapshot['forming_candle'] = forming.observation(
         partial, cutoff, quote, source, calculated['rule_set'], zones, entry_at=entry_time)
     with get_connection() as con:

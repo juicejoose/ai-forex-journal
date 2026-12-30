@@ -115,7 +115,7 @@ export default function FormingObservation({ saved, cited, rules, onOpen }) {
     <div className="h4-heading">
       <h4 className="review-title">{headline}{alertZone && ' · ' + alertZone}</h4>
       <span>Unconfirmed</span>
-      {cited && <button type="button" onClick={() => onOpen('verdict')}>Cited in verdict <span aria-hidden="true">→</span></button>}
+      {cited && <button type="button" onClick={() => onOpen('overview', 'evidence')}>Cited in verdict <span aria-hidden="true">→</span></button>}
     </div>
     <CaptureTime bar={bar} />
     {bar.overlaps_entry && <small>Part of this H4 candle formed before entry.</small>}

@@ -2,6 +2,7 @@ const rowHeight = 12
 const minimumSpacing = 9 // 8px symbols with a 1px gap
 const maxHeight = 60
 const inset = 4
+const centerY = (height, row, step) => height - inset - (row + 0.5) * step
 
 // Place markers in the price pane using time coordinates only. Stagger crowded
 // candles vertically so a symbol never moves into a different candle's column.
@@ -52,13 +53,29 @@ export class ChartMarkerRows {
     return { ...info, margins: { above, below: below + height } }
   }
 
+  // At small bar spacing a single symbol can be wider than several candles.
+  // Use its rendered row as well as its X position to resolve a tap.
+  markerAt(point, height) {
+    if (!point) return
+    const { points, step } = this.layout()
+    let nearest, distance = 8
+    for (const { marker, x, row } of points) {
+      const d = Math.hypot(x - point.x, centerY(height, row, step) - point.y)
+      if (d < distance) {
+        nearest = marker
+        distance = d
+      }
+    }
+    return nearest
+  }
+
   draw(target) {
     const { points, step } = this.layout()
     if (!points.length) return
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       ctx.save()
       for (const { marker, x, row } of points) {
-        const y = mediaSize.height - inset - (row + 0.5) * step
+        const y = centerY(mediaSize.height, row, step)
         const radius = step / 3
         ctx.fillStyle = marker.color
         if (marker.shape === 'square') {

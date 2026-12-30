@@ -1,12 +1,50 @@
 import { savedMarketContext, structureSummary } from './reviewMarketContext.js'
 import { classifiedInputs, savedClassification } from './evidenceClassification.js'
 import { savedWeighting, signedPoints } from './assessmentWeighting.js'
+import { guideLegend, guideRows, savedReviewFacts } from './reviewDetails.js'
+
+const factorNames = {
+  two_closes_ema: 'Two closes vs EMA20',
+  ema_sma: 'EMA20 vs SMA190',
+  rsi_extreme: 'RSI14',
+  momentum: 'Squeeze Momentum',
+}
+
+function savedFactors(snapshot) {
+  const rules = snapshot.trade ? snapshot.rule_set : snapshot.rule_evaluation?.rule_set
+  return Array.isArray(rules?.factors) ? rules.factors.filter(factor => factor?.id) : []
+}
+
+function factorRules(saved, momentum) {
+  const text = value => typeof value === 'string' ? value.trim() : ''
+  return Object.entries(factorNames).map(([id, fallback]) => {
+    const rule = saved.find(factor => factor.id === id)
+    return {
+      id, name: text(rule?.name) || fallback, points: rule?.points,
+      bullish: text(rule?.bullish), bearish: text(rule?.bearish),
+      evidence: id === 'momentum' ? momentum : undefined,
+    }
+  })
+}
+
+// Older reviews can omit the independent perspective. Match the saved column
+// order before nesting momentum so it keeps its own role for the active tab.
+export function guideTable(review, snapshot, assessment) {
+  const columns = ['strategy']
+  if (review.result?.independent_review) columns.push('market')
+  if (review.result?.overall_assessment) columns.push('overall')
+  const inputs = guideRows(assessmentInputs(review, snapshot), columns.indexOf(assessment))
+  const rows = inputs.map(([topic, description, [role], category]) => ({ topic, description, role, category }))
+  const group = rows.find(row => row.topic === 'Four factors')
+  const momentum = group && rows.find(row => row.topic === 'Momentum')
+  if (group) group.factors = factorRules(savedFactors(snapshot), momentum)
+  return { rows: rows.filter(row => row !== momentum), legend: guideLegend(inputs) }
+}
 
 // Describe the saved scoring method without copying prices, notes or results into the explanation.
 export function assessmentInputs(review, snapshot) {
   const trade = Boolean(snapshot.trade)
-  const rules = trade ? snapshot.rule_set : snapshot.rule_evaluation?.rule_set
-  const factors = rules?.factors ?? []
+  const factors = savedFactors(snapshot)
   const rsi = factors.find(factor => factor.id === 'rsi_extreme')
   const rsiLabel = rsi?.source === 'rsi14_sma14' ? 'RSI14 smoothed with SMA14' : 'RSI14'
   const momentum = factors.some(factor => factor.slowdown) ? 'Squeeze Momentum direction and pace' : 'Squeeze Momentum'
@@ -105,7 +143,19 @@ export function formingEvidence(snapshot) {
 }
 
 function reviewFacts(review, snapshot) {
-  return new Map([...snapshot.catalog.facts, ...(review.score_context?.facts ?? [])].map(fact => [fact.id, fact]))
+  return new Map(savedReviewFacts(review, snapshot).map(fact => [fact.id, fact]))
+}
+
+// Keep examples local to this assessment, even when two saved ranges reuse a fact ID.
+export function strategyCitations(review, snapshot) {
+  const facts = reviewFacts(review, snapshot)
+  function cited(ids, role) {
+    if (!Array.isArray(ids)) return []
+    return [...new Set(ids)].map(id => facts.get(id))
+      .filter(fact => fact?.role === role && typeof fact.text === 'string' && fact.text.trim())
+  }
+  return { supporting: cited(review.result.supporting_facts, 'supports'),
+    conflicting: cited(review.result.conflicting_facts, 'conflicts') }
 }
 
 export function overallEvidence(review, snapshot) {

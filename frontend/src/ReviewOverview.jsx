@@ -1,7 +1,11 @@
 import { scoreDirection, signedScore } from './tradeScores.js'
 import { netScoreDisplay } from './reviewScores.js'
-import { overallLabels } from './assessmentInputs.js'
 import { signedPoints } from './assessmentWeighting.js'
+import { decisionModel } from './reviewDecision.js'
+import { displayFact, marketAssessmentName } from './reviewDetails.js'
+import { ContributionGroups } from './ReviewDecision.jsx'
+import { CitedFacts } from './ReviewMarketContext.jsx'
+import VerdictEvidence from './VerdictEvidence.jsx'
 import './ReviewOverview.css'
 
 const icons = {
@@ -12,6 +16,7 @@ const icons = {
   waiting: 'M12 5v7l5 3',
   neutral: 'M5 12h14',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
+  down: 'M12 4v16m-6-6 6 6 6-6',
   strategy: 'M3 18l6-7 4 4 8-10m-6 0h6v6',
   perspective: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM16 8l-2.5 5.5L8 16l2.5-5.5Z',
 }
@@ -31,21 +36,19 @@ function Verdict({ overall, forming, snapshot, onOpen, completed }) {
       <h4><span className="review-medallion"><Icon name={waiting ? 'waiting' : overall.tone} /></span>
         <span><small>{overall.weighting?.overrides ? 'Official assessment · Python' : overall.weighting ? 'Weighted assessment' : 'Overall AI assessment'}</small>{overall.label}</span>
       </h4>
-      <button type="button" onClick={() => onOpen('verdict')}>Why this verdict <Icon name="arrow" /></button>
     </div>
     <p>{overall.explanation}</p>
-    {(completed || overall.weighting) && <div className="review-weight-links">
-      {completed && <button className="review-weight-link" type="button" onClick={() => onOpen('decision')}>
-        How the AI decides <Icon name="arrow" />
+    <div className="review-weight-links">
+      <button className="review-weight-link" type="button" onClick={() => onOpen('overview', 'evidence')}>
+        Cited evidence <Icon name="down" />
+      </button>
+      {completed && <button className="review-weight-link" type="button" onClick={() => onOpen('tree')}>
+        Assessment tree <Icon name="arrow" />
       </button>}
-      {overall.weighting && <button className="review-weight-link" type="button" onClick={() => onOpen('weighting')}>
-        {overall.adjusted ? 'Baseline · ' + overallLabels[overall.weighting.verdict] + ' ' + signedPoints(overall.weighting.score) + '/100'
-          : (overall.weighting.score !== null ? 'Coverage ' + overall.weighting.coverage + '% · ' : '') + 'View weighting'} <Icon name="arrow" />
+      {overall.weighting && <button className="review-weight-link" type="button" onClick={() => onOpen('scoring')}>
+        Scoring breakdown{overall.weighting.score !== null && ' · ' + overall.weighting.coverage + '% coverage'} <Icon name="arrow" />
       </button>}
-      {overall.weighting?.overrides && <button className="review-weight-link" type="button" onClick={() => onOpen('overrides')}>
-        Overrides &amp; AI second opinion <Icon name="arrow" />
-      </button>}
-    </div>}
+    </div>
     {forming?.hasAlert && <button type="button" className="review-provisional" onClick={() => onOpen('forming')}>
       <span>{forming.headline} · Unconfirmed</span><Icon name="arrow" />
     </button>}
@@ -53,7 +56,7 @@ function Verdict({ overall, forming, snapshot, onOpen, completed }) {
   </section>
 }
 
-function ScoreStrip({ windows, maximum, onOpen }) {
+export function ScoreStrip({ windows, maximum, onOpen }) {
   if (!windows?.length) return null
   return <section className="review-score-strip">
     <div className="review-line">
@@ -93,21 +96,76 @@ export function ReviewAnalysis({ title, badge, noteTitle, note, children, indepe
   </section>
 }
 
-export default function ReviewOverview({ review, snapshot, overall, independent, forming, windows, children, onOpen }) {
+function OverallSummary({ review, snapshot, overall }) {
+  const model = decisionModel(review, snapshot, overall)
+  if (model.kind !== 'weighted') return <p className="coach-record-note">{model.text}</p>
+  const weight = overall.weighting
+  return <div className="review-detail">
+    <section className="review-score-strip">
+      <div className="review-line">
+        <h4>Weighted contributions <small>For your {weight.side}</small></h4>
+        <b>{signedPoints(weight.score)} / 100</b>
+      </div>
+      <ContributionGroups groups={model.groups} weight={weight} />
+    </section>
+    <div className="rd-grid">
+      <section className="rd-panel">
+        <h5>Baseline · {model.baseline}</h5>
+        <p>{model.ruleText}</p>
+        {!!model.triggers.length && <p><small>Active rules · {model.triggers.join(' · ')}</small></p>}
+      </section>
+      {model.opinion && <section className="rd-panel" data-tone="market">
+        <h5>AI second opinion · Advisory only</h5>
+        <p><b>{model.opinion.title}</b></p>
+        <p>{model.opinion.text}</p>
+      </section>}
+    </div>
+  </div>
+}
+
+function MarketSummary({ independent, onOpen }) {
+  if (!independent) return <p>{marketAssessmentName} is unavailable because some saved evidence is missing.</p>
+  const { perspective, check, counterargument } = independent
+  return <>
+    <div className="review-analyses">
+      <ReviewAnalysis independent title={marketAssessmentName} badge={<small>Unscored</small>}
+        noteTitle={check?.kind === 'invalidation' ? 'Possible invalidation' : 'What to monitor'} note={check && displayFact(check.text)}>
+        <p>{perspective.explanation}</p>
+      </ReviewAnalysis>
+    </div>
+    <div className="review-detail">
+      <div className="rd-grid">
+        <section className="rd-panel" data-tone="market">
+          <h5 data-review-evidence tabIndex={-1}>Cited facts <span>{perspective.cited.length}</span></h5>
+          <CitedFacts facts={perspective.cited} />
+        </section>
+        <section className="rd-panel" data-tone="caution">
+          <h5>Counterargument</h5>
+          <p>{counterargument.explanation}</p>
+          <button className="review-weight-link" type="button" onClick={() => onOpen('challenge')}>
+            View evidence and blind spots <Icon name="arrow" />
+          </button>
+        </section>
+      </div>
+    </div>
+  </>
+}
+
+export default function ReviewOverview({ assessment, review, snapshot, overall, independent, forming, windows, children, onOpen }) {
   const { result } = review
   const rules = snapshot.trade ? snapshot.rule_set : snapshot.rule_evaluation?.rule_set
-  const check = independent?.check
   if (!result) return <p>This review has no AI assessment. The captured evidence is available in the section menu.</p>
+  if (assessment === 'overall') return <div className="review-overview">
+    <Verdict overall={overall} forming={forming} snapshot={snapshot}
+      completed={review.status === 'completed'} onOpen={onOpen} />
+    <OverallSummary review={review} snapshot={snapshot} overall={overall} />
+    {overall && <VerdictEvidence overall={overall} snapshot={snapshot} onOpen={onOpen} />}
+  </div>
+  if (assessment === 'market') return <div className="review-overview">
+    <MarketSummary independent={independent} onOpen={onOpen} />
+  </div>
   return <div className="review-overview">
-    {result.overall_assessment && <Verdict overall={overall} forming={forming} snapshot={snapshot}
-      completed={review.status === 'completed'} onOpen={onOpen} />}
+    <div className="review-analyses">{children}</div>
     <ScoreStrip windows={windows} maximum={rules?.max_points} onOpen={review.status === 'completed' ? onOpen : null} />
-    <div className="review-analyses">
-      {children}
-      {independent ? <ReviewAnalysis independent title="Independent market perspective" badge={<small>Unscored</small>}
-        noteTitle={check?.kind === 'invalidation' ? 'Possible invalidation' : 'What to monitor'} note={check?.text}>
-        <p>{independent.perspective.explanation}</p>
-      </ReviewAnalysis> : result.independent_review && <p>Independent perspective unavailable because some saved evidence is missing.</p>}
-    </div>
   </div>
 }

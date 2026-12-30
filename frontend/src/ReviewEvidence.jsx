@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { EvidenceDisclosure, EvidenceFields, FactDetails } from './CoachEvidence.jsx'
-import { displayFact, filterEvidence, reviewStamp } from './reviewDetails.js'
+import { displayFact, reviewStamp } from './reviewDetails.js'
+import { reviewPrices } from './reviewPrices.js'
 import { patternLabel } from './setupPatterns.js'
 
 function Fact({ item }) {
@@ -55,22 +55,21 @@ export function EvidenceSides({ supporting, conflicting, watch, invalidations, s
   </>
 }
 
-export function PriceContext({ snapshot, items, matches = [] }) {
-  const { trade, trade_plan: plan, reference_price: price, entry } = snapshot
-  const values = [
-    ['Reference price', Number.isFinite(price?.value) ? price.value.toFixed(5) : null],
-    [trade ? 'Trade entry' : 'Planned entry', trade ? trade.entry_price : plan?.entry_price],
-    [trade ? 'Initial stop' : 'Stop loss', trade ? trade.initial_stop_loss : plan?.stop_loss],
-    [trade ? 'Initial target' : 'Take profit', trade ? trade.initial_take_profit : plan?.take_profit],
-    ['Reward / risk', plan?.reward_to_risk_display != null ? plan.reward_to_risk_display + ' to 1' : null],
-  ].filter(([, value]) => value != null && value !== '')
+export function PriceContext({ snapshot, items = [], matches = [] }) {
+  const { trade, reference_price: price, entry } = snapshot
+  const values = reviewPrices(snapshot)
   const notes = trade ? snapshot.review_observations : entry?.observations
-  const limits = snapshot.catalog.limitations ?? []
+  const limits = snapshot.catalog?.limitations ?? []
   const basis = { quote_midpoint: 'Quote midpoint', last_completed_close: 'Last completed close' }[price?.basis]
   return <>
     {values.length > 0 && <dl className="rd-stats">{values.map(([name, value]) =>
       <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>}
     {price?.time && <p className="rd-help">{basis ?? 'Reference price'} · {reviewStamp(price.time)}</p>}
+    {trade?.entry_at && <p className="rd-help">Entry · {reviewStamp(trade.entry_at)}. Initial levels describe the recorded entry.
+      They do not confirm current orders.</p>}
+    {!trade && <p className="rd-help">A setup records a proposed idea. Neither a plan nor the reference price confirms an actual entry.</p>}
+    {trade?.entry_reason && <div className="rd-insight"><h5>Entry reasoning</h5><p>{trade.entry_reason}</p></div>}
+    {trade?.entry_observations && <div className="rd-insight"><h5>Entry observations</h5><p>{trade.entry_observations}</p></div>}
     {notes && <div className="rd-insight"><h5>{trade ? 'Your review observations' : 'Your chart observations'}</h5><p>{notes}</p></div>}
     {matches.length > 0 && <section className="rd-panel" data-tone="market">
       <h5>Price action at the latest close</h5>
@@ -79,46 +78,7 @@ export function PriceContext({ snapshot, items, matches = [] }) {
     </section>}
     <FactGroup title={trade ? 'Market, plan and zone context' : 'Saved setup context'} items={items} />
     {limits.length > 0 && <EvidenceDisclosure summary={'Limitations (' + limits.length + ')'}>
-      <ul className="rd-lines">{limits.map(text => <li key={text}>{text}</li>)}</ul>
+      <ul className="rd-lines">{limits.map(text => <li key={text}>{displayFact(text)}</li>)}</ul>
     </EvidenceDisclosure>}
-  </>
-}
-
-function RecordList({ title, entries, query }) {
-  if (!entries.length) return null
-  const filtered = filterEvidence(entries, query)
-  return <section className="rd-panel" data-tone="market">
-    <h5>{title} <span>{filtered.length} of {entries.length}</span></h5>
-    {filtered.length ? filtered.map(({ id, text, evidence, ...metadata }) =>
-      <EvidenceDisclosure key={id} summary={<><span className="rd-id">{id}</span> {displayFact(text)}</>}>
-        {Object.keys(metadata).length > 0 && <EvidenceFields value={metadata} />}
-        {evidence && <FactDetails evidence={evidence} />}
-      </EvidenceDisclosure>) : <p className="rd-empty">No matches</p>}
-  </section>
-}
-
-export function CapturedEvidence({ snapshot }) {
-  const [query, setQuery] = useState('')
-  const { facts, conditions = [], limitations, ...other } = snapshot.catalog
-  const proximity = snapshot.premise_evidence?.filter(fact => fact.kind === 'entry_zone_proximity') ?? []
-  const zones = { saved_entry_setup: 'Saved entry setup', trade_entry_zones: 'Recorded with the trade',
-    setup_and_trade_entry_zones: 'Linked setup and trade entry', saved_trade_zones: 'Saved trade zones, including later edits', review_annotations: 'Supplied at this review' }
-  return <>
-    <h5>Review inputs</h5>
-    <EvidenceFields value={{ entry_reason: snapshot.trade.entry_reason, entry_observations: snapshot.trade.entry_observations,
-      review_observations: snapshot.review_observations, zones: zones[snapshot.zone_source] ?? snapshot.zone_source }} />
-    {snapshot.entry_zones_corrected && <p className="rd-help">Entry checks use the original zones. Checks since entry use the corrected levels.</p>}
-    {proximity.length > 0 && <EvidenceDisclosure summary={'Entry distance to saved zones (' + proximity.length + ')'}>
-      <ul className="rd-lines">{proximity.map(fact => <li key={fact.id}>{reviewStamp(fact.through)} · {fact.text}</li>)}</ul>
-    </EvidenceDisclosure>}
-    <div className="rd-search">
-      <input type="search" aria-label="Search saved facts and conditions" placeholder="Search by ID or text"
-        value={query} onChange={event => setQuery(event.target.value)} />
-      {query && <button type="button" onClick={() => setQuery('')}>Clear</button>}
-    </div>
-    <RecordList title="Captured facts" entries={facts} query={query} />
-    <RecordList title="Conditions" entries={conditions} query={query} />
-    {Object.keys(other).length > 0 && <EvidenceDisclosure summary="Additional review data"><EvidenceFields value={other} /></EvidenceDisclosure>}
-    {limitations?.length > 0 && <EvidenceDisclosure summary="Saved limitations"><ul className="rd-lines">{limitations.map(text => <li key={text}>{text}</li>)}</ul></EvidenceDisclosure>}
   </>
 }

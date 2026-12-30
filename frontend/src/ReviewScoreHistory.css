@@ -1,0 +1,23 @@
+.rh-scores { container: history-scores / inline-size; }
+.trade-score-table.rh-scores > table { table-layout: fixed; min-width: 0; }
+.rh-scores > table > thead th:first-child { width: 36%; }
+.rh-scores > table > thead th:last-child { width: 21%; }
+.coach-dialog .rh-scores .rh-close {
+  display: flex; align-items: center; gap: .35rem; min-height: 32px; width: 100%;
+  text-align: left; background: none; border: 0; padding: 0; font: inherit; color: var(--accent);
+}
+.rh-close:hover { text-decoration: underline; }
+.rh-factors { background: var(--social-bg); border-radius: 6px; padding: .5rem .75rem; }
+.rh-factors .rh-factor { display: inline-flex; justify-content: space-between; gap: .2rem .6rem;
+  flex-wrap: wrap; width: calc(100% - 1.3rem); font-size: .76rem; vertical-align: top; }
+.rh-factors .rh-factor > span { white-space: nowrap; }
+.rh-factors > div { padding: .4rem 0 .4rem 1rem; }
+.rh-factors b { color: var(--text-h); font-weight: 550; }
+.rh-factors .coach-disclosure { padding: 0; margin: 0; }
+.rh-factors .trade-score-table { background: var(--bg); }
+@container history-scores (max-width: 32rem) {
+  .rh-scores > table > :is(thead, tbody) > tr > :is(td, th) { padding: .35rem .18rem; }
+  .rh-scores > table > thead th:first-child { width: 31%; }
+  .rh-scores > table > thead th:last-child { width: 23%; }
+  .rh-factors { padding: .4rem; }
+}

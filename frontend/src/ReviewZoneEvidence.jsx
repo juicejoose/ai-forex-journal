@@ -101,7 +101,7 @@ function ZonePatterns({ zone, match, trade }) {
   </>
 }
 
-function TradeIntro({ review, snapshot, priceAction }) {
+function TradeIntro({ summary, snapshot, priceAction }) {
   const { trade, cutoff_at, data_through } = snapshot
   return <>
     <small>Entry · {stamp(trade.entry_at)} → Review · {stamp(cutoff_at)}</small>
@@ -109,28 +109,29 @@ function TradeIntro({ review, snapshot, priceAction }) {
       <b>Price action · {priceAction}</b>
       <small>Last saved H4 close · {stamp(data_through)}</small>
     </div>
-    {review.result?.summary && <div className="zc-analysis">
+    {summary && <div className="zc-analysis">
       <h5>AI Coach · Trade summary</h5>
-      <p>{review.result.summary}</p>
+      <p>{summary}</p>
     </div>}
   </>
 }
 
-function SetupIntro({ review, snapshot, count }) {
+function SetupIntro({ review, snapshot, count, showAnalysis }) {
   const { custom } = review.score_context
   return <>
     <small>Custom range · {stamp(custom.start)} → {stamp(custom.end)}</small>
     {snapshot.zones?.length > count && <small>Only zones with a saved origin and history are included.</small>}
     {snapshot.prior_session_context && <small>The latest H4 belongs to the previous completed session.</small>}
-    {review.result.zone_comparison && <div className="zc-analysis">
+    {showAnalysis && review.result.zone_comparison && <div className="zc-analysis">
       <h5>AI comparison{count > 1 && ' · All reviewed zones'}</h5>
       <p>{review.result.zone_comparison}</p>
     </div>}
   </>
 }
 
-export default function ReviewZoneEvidence({ review, snapshot, zones, zoneId, onSelect, onOpen, priceAction }) {
+export default function ReviewZoneEvidence({ review, snapshot, zones, zoneId, onSelect, onOpen, priceAction, assessment }) {
   const trade = Boolean(snapshot.trade)
+  const showAnalysis = assessment === 'strategy'
   const side = (snapshot.trade ?? snapshot.entry).direction
   const readings = zones.map(zone => ({
     zone,
@@ -142,14 +143,14 @@ export default function ReviewZoneEvidence({ review, snapshot, zones, zoneId, on
   const { zone, reading } = readings.find(item => item.zone.id === zoneId) ?? readings[0]
   const chartId = 'zone-' + zone.id
   const canShowPrice = review.status === 'completed' &&
-    assessmentTimeline(review, snapshot)?.rows.some(row => row.id === chartId && row.band)
+    assessmentTimeline(review, snapshot, assessment)?.rows.some(row => row.id === chartId && row.band)
   return <div className="review-overview se-zone-comparison">
     <div className="zc-heading">
       <h4 className="review-title">Zone comparison</h4>
       <span>{plural(zones.length, 'zone')} reviewed</span>
     </div>
-    {trade ? <TradeIntro review={review} snapshot={snapshot} priceAction={priceAction} />
-      : <SetupIntro review={review} snapshot={snapshot} count={zones.length} />}
+    {trade ? <TradeIntro summary={showAnalysis && review.result?.summary} snapshot={snapshot} priceAction={priceAction} />
+      : <SetupIntro review={review} snapshot={snapshot} count={zones.length} showAnalysis={showAnalysis} />}
     <ZonePicker readings={readings} active={zone} onSelect={onSelect} side={side} />
     <ZoneSnapshot zone={zone} reading={reading} side={side} trade={trade} notice={trade && tradeZoneNotice(zone, snapshot)}
       onChart={canShowPrice ? () => onOpen('timeline', chartId) : null} />

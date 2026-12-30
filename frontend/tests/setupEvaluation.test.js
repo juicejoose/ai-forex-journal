@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { independentEvidence } from '../src/assessmentInputs.js'
+import { earlierEvidence } from '../src/reviewInputData.js'
 import { setupEditForm, setupEditRequest, setupRequest, referencedItems, savedAssessmentEvidence, setupTime } from '../src/setupEvaluation.js'
 
 const form = { title: ' Test ', direction: 'long', mode: 'live', includeQuote: true,
@@ -24,6 +26,43 @@ test('an assessment shows only its own saved scores and cited evidence', () => {
   assert.deepEqual(earlier.context, [{ id: 'F3' }])
   assert.deepEqual(earlier.watch, [{ id: 'W1' }])
   assert.deepEqual(earlier.invalidations, [{ id: 'I1' }])
+})
+
+test('each setup assessment shows the same saved zone history in its context, citations and inputs', () => {
+  const fact = { id: 'F1', role: 'context', text: 'Resistance', evidence: {
+    scope: 'zone', zone: { id: 'Z1', history: { visit_count: 9 } },
+  } }
+  const noOrigin = { id: 'F2', evidence: { zone: { id: 'Z2', history: { status: 'not_requested' } } } }
+  const snapshot = { catalog: { facts: [fact, noOrigin] } }
+  const original = structuredClone(snapshot)
+  const observation = { fact_ids: ['F1'], explanation: 'Earlier resistance.' }
+  const result = { context_facts: ['F1', 'F2'], independent_review: { perspective: observation,
+    counterargument: observation, blind_spots: [observation], check_id: null } }
+  const range = n => ({ result, score_context: { zone_reviews: { Z1: {
+    id: 'Z1', history: { last_visit_before_range: { id: 'V' + n } },
+    patterns: { windows: { before_range: { eligible_closes: 17 - n }, in_range: { eligible_closes: n } } },
+    latest_match: { relation: 'conflicts' },
+  } } } })
+  const first = range(11), second = range(4)
+  for (const review of [first, second, first]) {
+    const expected = { ...fact, evidence: { ...fact.evidence, zone: review.score_context.zone_reviews.Z1 } }
+    assert.deepEqual(savedAssessmentEvidence(review, snapshot).context, [expected, noOrigin])
+    assert.deepEqual(independentEvidence(review, snapshot).perspective.cited, [expected])
+    assert.deepEqual(earlierEvidence(review, snapshot).facts, [expected, noOrigin])
+  }
+  assert.deepEqual(snapshot, original)
+  assert.deepEqual(savedAssessmentEvidence({ result }, snapshot).context, original.catalog.facts)
+})
+
+test('setup zone data cannot overwrite a different zone or a trade’s own history', () => {
+  const fact = { id: 'F1', evidence: { zone: { id: 'Z1', patterns: { windows: { since_entry: {} } } } } }
+  const catalog = { facts: [fact] }
+  const review = { result: { context_facts: ['F1'] }, score_context: {
+    zone_reviews: { Z1: { id: 'Z1', patterns: { windows: { in_range: {} } } } }, facts: [{ id: 'score_custom' }],
+  } }
+  assert.deepEqual(earlierEvidence(review, { trade: {}, catalog }).facts, [fact])
+  review.score_context.zone_reviews.Z1.id = 'Z2'
+  assert.deepEqual(savedAssessmentEvidence(review, { catalog }).context, [fact])
 })
 
 test('older assessments without saved ranges keep their cited facts and no inferred scores', () => {

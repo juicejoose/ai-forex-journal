@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { EvidenceDisclosure } from './CoachEvidence.jsx'
-import { CapturedEvidence, EvidenceSides, FactGroup, PriceContext } from './ReviewEvidence.jsx'
-import { citedItems, reviewStamp } from './reviewDetails.js'
+import { EvidenceSides, FactGroup, PriceContext } from './ReviewEvidence.jsx'
+import { citedItems, displayFact, reviewStamp, savedReviewFacts } from './reviewDetails.js'
 import ReviewZoneEvidence from './ReviewZoneEvidence.jsx'
 import { ReviewAnalysis } from './ReviewOverview.jsx'
 import { tradeReviewWindows } from './reviewScores.js'
 import ReviewReader from './ReviewReader.jsx'
 import TradeCoachOutcome from './TradeCoachOutcome.jsx'
+import { SHOW_ASSESSMENT_OUTCOMES } from './assessmentOutcome.js'
 import { AlignmentDistribution, FactorChanges, ScoreHistory } from './ReviewScoreHistory.jsx'
 import { coachScoreHistory } from './tradeCoachTimeline.js'
 import { alignmentChange, coachLabels, premiseStatus } from './tradeCoach.js'
@@ -56,7 +57,7 @@ function TradePremise({ checks, evidence }) {
       <p>{check.explanation}</p>
       {check.evidence_ids.length > 0 && <EvidenceDisclosure summary={'Market evidence (' + check.evidence_ids.length + ')'}>
         <ul className="rd-lines">{citedItems(check.evidence_ids, evidence).map(fact =>
-          <li key={fact.id}>{fact.through && <small>{reviewStamp(fact.through)}</small>}{fact.text}</li>)}</ul>
+          <li key={fact.id}>{fact.through && <small>{reviewStamp(fact.through)}</small>}{displayFact(fact.text)}</li>)}</ul>
       </EvidenceDisclosure>}
     </section>)}
   </>
@@ -75,7 +76,7 @@ function HoldSummary({ alignment, hold }) {
   </>
 }
 
-export default function TradeCoachReview({ review, record, labels, alignment, initialSection, onSectionChange }) {
+export default function TradeCoachReview({ review, record, labels, alignment, initialSection, onSectionChange, infoDialog }) {
   const [zoneId, setZoneId] = useState(null)
   const { snapshot, result, hold_alignment: hold } = review
   const { catalog } = snapshot
@@ -83,20 +84,21 @@ export default function TradeCoachReview({ review, record, labels, alignment, in
   const price = readout?.price_action
   const change = alignmentChange(snapshot)
   const factors = !labels?.atEntry && readout?.factor_history
+  const hasChanges = Boolean(alignment || factors?.length || change)
   const zones = labels ? catalog.facts.map(fact => fact.evidence?.zone).filter(zone => zone?.patterns?.windows) : []
   const sections = [
     result?.premise_checks?.length > 0 && {
       id: 'premise', label: 'Your trade premise',
       content: <TradePremise checks={result.premise_checks} evidence={snapshot.premise_evidence} />,
     },
-    (alignment || factors?.length > 0 || result?.change_facts?.length > 0 || change) && {
-      id: 'changes', label: 'Changes since entry', title: 'What changed since entry', content: <>
+    (hasChanges || result?.change_facts?.length > 0) && {
+      id: 'changes', label: 'Changes since entry', title: 'What changed since entry', content: hasChanges && <>
         {alignment && <HoldSummary alignment={alignment} hold={hold} />}
-        {alignment && <ScoreHistory history={coachScoreHistory(snapshot)} />}
+        {alignment && <ScoreHistory history={coachScoreHistory(snapshot)} rules={snapshot.rule_set} />}
         {change && <div className="rd-insight"><h5>Alignment since entry</h5><p>{change}</p></div>}
         {factors?.length > 0 && <FactorChanges history={factors} />}
-        <FactGroup title="Changes the coach cited" items={citedItems(result?.change_facts, catalog.facts)} />
       </>,
+      interpretation: <FactGroup title="Changes the coach cited" items={citedItems(result?.change_facts, catalog.facts)} />,
     },
     zones.length > 0 && {
       id: 'zones', label: 'Zone comparison', view: ReviewZoneEvidence,
@@ -113,18 +115,16 @@ export default function TradeCoachReview({ review, record, labels, alignment, in
         invalidations={citedItems(result.invalidation_conditions, catalog.conditions)} />,
     },
     (price?.matches.length > 0 || result?.context_facts?.length > 0 || catalog.limitations?.length > 0) && {
-      id: 'context', label: 'Market context & limits', title: 'Market context and limitations',
-      content: <PriceContext snapshot={snapshot} matches={price?.matches} items={citedItems(result?.context_facts, catalog.facts)} />,
+      id: 'context', label: 'Trade details & notes',
+      content: <PriceContext snapshot={snapshot} matches={price?.matches} items={citedItems(result?.context_facts, savedReviewFacts(review, snapshot))} />,
     },
-    { id: 'facts', label: 'All captured facts', title: 'All captured facts and original review inputs',
-      content: <CapturedEvidence snapshot={snapshot} /> },
   ]
   const windows = tradeReviewWindows(snapshot)
   const title = result?.overall_assessment ? 'Trade assessment' : labels ? 'Coach interpretation'
     : coachLabels[result?.assessment] + ' · earlier review method'
   return <ReviewReader review={review} snapshot={snapshot} sections={sections} initialSection={initialSection} windows={windows}
-    onSectionChange={onSectionChange}
-    outcome={review.status === 'completed' && <TradeCoachOutcome review={review} record={record} />}>
+    onSectionChange={onSectionChange} infoDialog={infoDialog}
+    outcome={SHOW_ASSESSMENT_OUTCOMES && review.status === 'completed' && <TradeCoachOutcome review={review} record={record} />}>
     {result && <ReviewAnalysis title={title} noteTitle="Main concern" note={result.main_concern}>
       <p>{result.summary}</p>
       <CoachSignals review={review} labels={labels} alignment={alignment} />

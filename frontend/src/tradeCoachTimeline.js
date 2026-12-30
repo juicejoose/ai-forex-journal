@@ -13,6 +13,17 @@ export function entryPosition(candles, entered) {
   return null
 }
 
+// Lightweight Charts accepts whole candle indices. Interpolate the saved
+// position within one bar, even when the entry falls exactly on its edge.
+export function entryCoordinate(scale, position) {
+  if (!Number.isFinite(position)) return null
+  const index = Math.max(0, Math.floor(position))
+  const center = scale.logicalToCoordinate(index)
+  const next = scale.logicalToCoordinate(index + 1)
+  if (center === null || next === null) return null
+  return center + (position - index) * (next - center)
+}
+
 // Old reviews retain the six-close window they actually supplied. Never extend them from chart data.
 export function coachScoreHistory(snapshot) {
   if (snapshot.version !== 'trade_coach_evidence_v8') return null

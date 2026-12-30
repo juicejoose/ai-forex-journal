@@ -9,6 +9,32 @@ export function windowOf(rows) {
   return { start: rows[0].open_time, end: rows.at(-1).close_time, candle_count: rows.length, complete: true }
 }
 
+// Setup session rows refer to detailed catalog facts. Trade and earlier setup
+// rows carry their own readings. Never infer missing details from chart prices.
+export function historyFactors(row, facts) {
+  if (!Array.isArray(row?.factors) || row.complete === false) return []
+  return row.factors.filter(f => typeof f?.factor_id === 'string').map(factor => {
+    const { factor_id, outcome, bullish_points, bearish_points } = factor
+    const state = { factor_id, outcome, bullish_points, bearish_points }
+    let detail = factor
+    if (!detail.evidence && Array.isArray(facts) && row.candle_id) {
+      const found = facts.filter(({ evidence }) =>
+        evidence?.candle_id === row.candle_id && evidence.factor_id === factor_id)
+      const result = found.length === 1 && found[0].evidence.result
+      if (result && Object.keys(state).every(key => result[key] === state[key])) detail = result
+    }
+    const readings = detail.evidence
+    if (!Array.isArray(readings) || !row.candle_id || readings.at(-1)?.candle_id !== row.candle_id ||
+        !matches(row, readings.at(-1)) || !readings.every((reading, i) => {
+          const open = chartTime(reading?.open_time)
+          const close = chartTime(reading?.close_time)
+          return reading?.complete !== false && open !== null && close !== null && open < close &&
+            (!i || open >= chartTime(readings[i - 1].close_time))
+        })) return state
+    return detail
+  })
+}
+
 // A saved history must partition the exact completed closes with no overlap or omissions.
 export function scoreHistory(snapshot, rows, recent, blocks) {
   const end = chartTime(snapshot.data_through)

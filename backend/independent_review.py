@@ -1,4 +1,4 @@
-"""Shared, unscored interpretations of a single frozen setup or trade review."""
+"""Shared assessment language checks and the independent review of frozen evidence."""
 import re
 
 from pydantic import Field
@@ -96,14 +96,18 @@ saved facts. Do not infer the market path between observations or beyond the cut
 
 _UNSUPPORTED = re.compile(
     r"(?:^|[.!?]\s+)(?:buy|sell|enter|exit|go (?:long|short))\b|"
+    r"[,;:]\s+(?:go (?:long|short)|(?:buy|sell|enter|exit)(?=$|[.!?]| eur/?usd\b))\b|"
     r"\b(?:guarantee[ds]?|certain profit|risk[- ]free|confirmed (?:breakout|retest|rejection|reversal)|"
-    r"(?:buy|sell|enter|exit|hold|close) now|(?:close|hold|exit|enter) (?:the|this|your) (?:trade|position)|"
-    r"(?:you should|you must|i recommend) (?:buy|sell|enter|exit|hold|close|move|raise|lower)\w*|"
-    r"(?:move|tighten|widen|raise|lower) (?:the|your) (?:stop|target))\b", re.I,
+    r"(?:buy|sell|enter|exit|hold|close) now|"
+    r"(?:close|hold|exit|enter|open) (?:the|this|your|a) (?:(?:long|short) )?(?:trade|position)|"
+    r"(?:you should|you must|i recommend) "
+    r"(?:(?:buy|sell|enter|exit|hold|close|move|raise|lower)\w*|go(?:ing)? (?:long|short))|"
+    r"(?:move|tighten|widen|raise|lower|set|adjust) (?:the|your) (?:stop|target|take[- ]profit))\b", re.I,
 )
 
 
 def check_interpretation(explanation):
+    """Validate generated assessment prose, never the trader's verbatim excerpts."""
     _check_explanation(explanation)
     text = " ".join(explanation.casefold().split())
     if _UNSUPPORTED.search(text):

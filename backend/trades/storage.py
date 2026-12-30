@@ -4,6 +4,7 @@ import hashlib
 import json
 from uuid import uuid4
 import database as db
+import assessment_inputs
 from setups import storage as sd
 from events.economic_calendar import read_calendar
 from trades.calculations import entry_context, entry_zone_values, past_time, utc, trade_outcome, TradeInputError, validate_entry_zone_times
@@ -84,6 +85,9 @@ def init_trade_db():
         migrate(con)
         from trades.edits import migrate as migrate_edits
         migrate_edits(con)
+        if not con.execute('SELECT 1 FROM trade_schema_migrations WHERE version=9').fetchone():
+            assessment_inputs.migrate(con, 'trade')
+            con.execute('INSERT INTO trade_schema_migrations VALUES (9,?)', (datetime.now(timezone.utc).isoformat(),))
 
 
 def delete_trade(identifier):

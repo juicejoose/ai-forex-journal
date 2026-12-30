@@ -2,10 +2,14 @@ import { CriticalZoneInput } from './ZoneCard.jsx'
 import { useEffect,useRef,useState } from 'react'
 import { savedTradeZones } from './tradeZones.js'
 import { API } from './api.js'
-import { setupTime } from './setupEvaluation.js'
+import { reviewStamp } from './reviewDetails.js'
+import { priceBeforeEntry } from './reviewPrices.js'
 import { coachLabels,coachReadoutLabels,holdAlignmentText,coachZones,coachRequest,newerCoachEvidence,runningReview,validCoachReview } from './tradeCoach.js'
+import { coachAttempt, coachPageSize, loadCoachPage, resolvedCoachAttempt, selectCoachReview } from './coachHistory.js'
 import TradeCoachReview, { CoachSignals } from './TradeCoachReview.jsx'
+import { ReviewInfoButton } from './ReviewAbout.jsx'
 import { OverallPreview } from './CoachEvidence.jsx'
+import { SHOW_ASSESSMENT_OUTCOMES } from './assessmentOutcome.js'
 import './TradeCoach.css'
 
 async function api(path,options={}) {
@@ -16,15 +20,33 @@ async function api(path,options={}) {
 }
 
 export default function TradeCoach({record,active,latestClose,onBusyChange,onDirtyChange}) {
-  const [history,setHistory]=useState({items:[],total:0,offset:0}),[review,setReview]=useState(null)
+  const [history, setHistory] = useState({ items: [], total: 0, offset: 0, review: null })
+  const { review, offset } = history
+  // Keep the currently displayed page intact until both history requests succeed.
+  const [pageRequest, requestPage] = useState({ offset: 0 })
   const [form,setForm]=useState(()=>({inherit:true,zones:coachZones(record),observations:''}))
   const [dirty,setDirty]=useState(false),[generating,setGenerating]=useState(false),[loading,setLoading]=useState(false)
-  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[reload,setReload]=useState(0),[offset,setOffset]=useState(0)
+  const [error,setError]=useState(''),[notice,setNotice]=useState('')
   const [editing,setEditing]=useState(false)
   const [opened, setOpened] = useState(null)
   const dialog=useRef(null),returnFocus=useRef(null),controller=useRef(null),request=useRef(null)
+  const infoDialog = useRef(null)
   const selectSequence=useRef(0),alive=useRef(true)
   const id=record.id,isOpen=record.status==='open',running=runningReview(review)
+  function presentHistory(page) {
+    setHistory(page)
+    setError('')
+    if (resolvedCoachAttempt(request.current, page.review)) {
+      if (!request.current.edited) {
+        setDirty(false)
+        if (page.review.status === 'completed') setEditing(false)
+      }
+      request.current = null
+      setNotice(page.review.status === 'completed'
+        ? 'Recovered the saved review. Refreshing again will request a new assessment.'
+        : 'The previous review failed. You can request a new assessment.')
+    }
+  }
   useEffect(()=>{onBusyChange?.(generating)},[generating,onBusyChange])
   useEffect(()=>{onDirtyChange?.(dirty)},[dirty,onDirtyChange])
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;controller.current?.abort();onBusyChange?.(false);onDirtyChange?.(false)}},[onBusyChange,onDirtyChange])
@@ -35,26 +57,20 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
     async function load() {
       setLoading(true)
       try {
-        const data=await api(`/trades/${id}/coach-reviews?limit=10&offset=${offset}`,{signal:abort.signal})
+        const page = await loadCoachPage(api, id, pageRequest.offset, abort.signal, request.current?.id ?? pageRequest.requestId)
         if(disposed || sequence!==selectSequence.current)return
-        setHistory(data)
-        if(data.items.length){
-          const value=await api(`/trades/${id}/coach-reviews/${data.items[0].id}`,{signal:abort.signal})
-          if(!validCoachReview(value,id))throw new Error('The saved review could not be validated.')
-          if(!disposed && sequence===selectSequence.current)setReview(value)
-        } else setReview(null)
-        setError('')
+        presentHistory(page)
       }catch(err){if(!disposed && sequence===selectSequence.current)setError(err.message)}
       finally{if(!disposed)setLoading(false)}
     }
     load()
     return()=>{disposed=true;abort.abort()}
-  },[id,active,record.status,reload,offset])
+  },[id,active,record.status,pageRequest])
   useEffect(()=>{
-    if(!active || !running || generating)return
-    const timer=setInterval(()=>{if(document.visibilityState==='visible')setReload(n=>n+1)},5000)
+    if(!active || !running || generating || loading)return
+    const timer=setInterval(()=>{if(document.visibilityState==='visible')requestPage({offset})},5000)
     return()=>clearInterval(timer)
-  },[active,running,generating])
+  },[active,running,generating,loading,offset])
   function show(event, edit=false, section='overview'){
     setOpened({ section, reviewId:review?.id })
     returnFocus.current=event.currentTarget
@@ -64,40 +80,46 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
   }
   function showPremise(event){show(event, false, 'premise')}
   function closeDialog(){setOpened(null);setEditing(false);dialog.current.close();returnFocus.current?.focus()}
-  function edit(patch){setForm(current=>({...current,...patch}));setDirty(true);setNotice('')}
+  function edit(patch){
+    if (request.current) request.current.edited = true
+    setForm(current=>({...current,...patch}));setDirty(true);setNotice('')
+  }
   async function select(reviewId){
     const sequence=++selectSequence.current;setLoading(true);setError('')
     try{
-      const value=await api(`/trades/${id}/coach-reviews/${reviewId}`)
-      if(!validCoachReview(value,id))throw new Error('The review response is unsupported.')
+      const page = await selectCoachReview(api, id, history, reviewId)
       if(alive.current && sequence===selectSequence.current){
-        setReview(value)
+        presentHistory(page)
         setEditing(false)
-        setOpened(current => current && { section: current.section === 'outcome' && value.status === 'completed'
-          ? 'outcome' : 'overview', reviewId: value.id })
+        setOpened(current => current && { section: SHOW_ASSESSMENT_OUTCOMES && current.section === 'outcome' && page.review.status === 'completed'
+          ? 'outcome' : 'overview', reviewId })
         dialog.current.scrollTop=0
       }
     }
     catch(err){if(alive.current && sequence===selectSequence.current)setError(err.message)}finally{if(alive.current)setLoading(false)}
   }
   async function generate(event){
-    event.preventDefault();if(generating)return
+    event.preventDefault();if(generating || loading || running)return
     let body
     try{body=coachRequest(form)}catch(err){setError(err.message);return}
-    const signature=JSON.stringify(body)
-    if(request.current?.signature!==signature)request.current={signature,id:crypto.randomUUID()}
+    const attempt = coachAttempt(request.current, body)
+    const retry = attempt === request.current
+    request.current = attempt
     setGenerating(true);setError('');setNotice('Saving evidence and requesting the coach review…')
     controller.current=new AbortController();const timeout=setTimeout(()=>controller.current?.abort(),240000)
     ++selectSequence.current
     try{
-      const value=await api(`/trades/${id}/coach-reviews`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,request_id:request.current.id}),signal:controller.current.signal})
-      if(!validCoachReview(value,id))throw new Error('The review response is unsupported. Reload history before retrying.')
+      const value=await api(`/trades/${id}/coach-reviews`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,request_id:attempt.id}),signal:controller.current.signal})
+      if(!validCoachReview(value,id) || value.request_id !== attempt.id)throw new Error('The review response is unsupported. Reload history before retrying.')
       if(!alive.current)return
-      setReview(value);setDirty(false)
+      // The saved review may be missing from the old page, even if reloading it fails.
+      setHistory({ items: [value], total: null, offset: 0, review: value })
+      setDirty(false)
       if(value.status==='completed' && dialog.current){setEditing(false);dialog.current.scrollTop=0}
-      if(!runningReview(value))request.current=null
-      setNotice(value.status==='completed' ? 'Coach review saved with its evidence.' : value.error_message || 'Review running. Reload history to check progress.')
-      setOffset(0);setReload(n=>n+1)
+      if(resolvedCoachAttempt(request.current, value))request.current=null
+      const success = retry ? 'Review retrieved for this request. Check its saved cutoff.' : 'Coach review saved with its evidence.'
+      setNotice(value.status==='completed' ? success : value.error_message || 'Review running. Reload history to check progress.')
+      requestPage({offset:0, requestId:attempt.id})
     }catch(err){if(alive.current){setError(err.name==='AbortError' ? 'The request timed out. Reload history before retrying in case it is still running.' : err.message);setNotice('')}}
     finally{clearTimeout(timeout);if(alive.current)setGenerating(false)}
   }
@@ -105,6 +127,10 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
   const labels = coachReadoutLabels(snapshot)
   const alignment = snapshot && holdAlignmentText(review.hold_alignment, snapshot.trade.direction, snapshot.covers_latest_close)
   const previousVersion = snapshot && (snapshot.trade_revision ?? 0) !== (record.revision ?? 0)
+  const priceWarning = snapshot && priceBeforeEntry(snapshot) && <p className="coach-stale">
+    Pips unavailable. The reference price predates entry.
+    {snapshot.unrealized?.pips != null && ' Disregard any pip result in the original review or request.'}
+  </p>
   const afterExit=record.exit && snapshot && Date.parse(snapshot.cutoff_at)>Date.parse(record.exit.exit_at)
   return <div className="trade-coach-card">
     <div className="trade-score-heading"><h4>AI Coach</h4>
@@ -115,14 +141,15 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
       {generating || running ? <strong>Review in progress</strong> :
         previousVersion ? <><strong>Trade edited since review</strong><p>Expand to see the earlier review.</p></> :
         result ? <>
+          {priceWarning}
           {result.overall_assessment && <OverallPreview review={review} snapshot={snapshot} />}
           {labels || alignment ? <CoachSignals review={review} labels={labels} alignment={alignment} compact /> :
             <strong>{coachLabels[result.assessment]}</strong>}
           {!result.overall_assessment && <p className="coach-excerpt">{result.summary}</p>}
           <div className="coach-card-meta">
-            {review.cutoff_at && <small>As of {setupTime(review.cutoff_at)}</small>}
-            <button type="button" className="trade-score-evidence-link" aria-haspopup="dialog"
-              onClick={event=>show(event,false,'outcome')}>Outcome ↗</button>
+            {review.cutoff_at && <small>Cutoff {reviewStamp(review.cutoff_at)}</small>}
+            {SHOW_ASSESSMENT_OUTCOMES && <button type="button" className="trade-score-evidence-link" aria-haspopup="dialog"
+              onClick={event=>show(event,false,'outcome')}>Outcome ↗</button>}
             {result.premise_checks?.length > 0 && <button type="button" className="trade-score-evidence-link" aria-haspopup="dialog"
               onClick={showPremise}>Your trade premise ↗</button>}
           </div>
@@ -142,10 +169,11 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
       <header>
         <div>
           <h3 title={record.entry.title}>AI Coach · {record.entry.title || 'EUR/USD trade'}</h3>
-          <span>{snapshot?.trade.direction ?? record.entry.direction}{snapshot && ` · As of ${setupTime(snapshot.cutoff_at)}`}</span>
+          <span>{snapshot?.trade.direction ?? record.entry.direction}{snapshot && ` · Cutoff ${reviewStamp(snapshot.cutoff_at)}`}</span>
         </div>
+        {snapshot && opened && !editing && <ReviewInfoButton dialog={infoDialog} />}
         {isOpen && <button type="button" aria-expanded={editing} onClick={()=>{setEditing(!editing);dialog.current.scrollTop=0}}>
-          {editing ? 'Hide inputs' : 'Review inputs'}{dirty && ' · Unsaved'}
+          {editing ? 'Hide draft' : 'New review inputs'}{dirty && ' · Unsaved'}
         </button>}
         <button type="button" onClick={closeDialog}>Close</button>
       </header>
@@ -163,31 +191,37 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
               <button type="button" onClick={()=>edit({zones:form.zones.filter((_,i)=>i!==index)})}>Remove zone</button></div>)}
             <button type="button" disabled={form.zones.length>=8} onClick={()=>edit({zones:[...form.zones,{key:crypto.randomUUID(),label:'',kind:'support',timeframe:'H4',lower:'',upper:'',originAt:''}]})}>Add zone</button></>}
           <p className="trade-help">Recorded stop and target are initial levels, not confirmed current levels. The coach cannot infer a stop change from price movement.</p>
-          <button type="submit" className="trade-primary">{generating ? 'Reviewing…' : 'Review trade'}</button>
+          <button type="submit" className="trade-primary" disabled={loading}>{generating ? 'Reviewing…' : 'Review trade'}</button>
         </fieldset></form>}
       {running && !generating && <p role="status">Review in progress</p>}
       {review?.error_message && <p className="trade-error">{review.error_message}</p>}
       {snapshot && opened && !editing && <>
+        {priceWarning}
         {!isOpen && <p className="coach-stale">This trade has closed. The coach reviewed it while it was marked open.</p>}
         {previousVersion && <p className="coach-stale">Earlier trade details · {snapshot.trade.direction} · revision {snapshot.trade_revision ?? 0}</p>}
         {stale && <p className="coach-stale">Newer completed candles are available. This review does not cover them.</p>}
         {dirty && <p className="coach-stale">Draft inputs differ from the saved review.</p>}
         {afterExit && <p className="coach-stale">This review was captured after the recorded exit. Its evidence includes post-exit context.</p>}
-        <TradeCoachReview key={review.id} review={review} record={record} labels={labels} alignment={alignment}
+        <TradeCoachReview key={review.id} review={review} record={record} labels={labels} alignment={alignment} infoDialog={infoDialog}
           onSectionChange={section=>setOpened({section,reviewId:review.id})}
           initialSection={opened.reviewId === review.id ? opened.section : undefined} />
       </>}
       <section className="coach-history">
         <div className="trade-row">
-          <h4>Saved reviews ({history.total})</h4>
+          <h4>Saved reviews{history.total != null && ` (${history.total})`}</h4>
           {history.items.length>0 && <select aria-label="Choose review" value={review?.id ?? ''} disabled={generating || loading} onChange={e=>select(e.target.value)}>
-            {history.items.map(item=><option key={item.id} value={item.id}>{setupTime(item.created_at)} · {item.status}</option>)}
+            {!review && <option value="" disabled>Choose a review</option>}
+            {history.items.map(item=><option key={item.id} value={item.id}>{reviewStamp(item.created_at)} · {item.status}</option>)}
           </select>}
-          <button type="button" disabled={generating || loading} onClick={()=>setReload(n=>n+1)}>Reload history</button>
+          <button type="button" disabled={generating || loading} onClick={()=>requestPage({offset: request.current ? 0 : offset})}>Reload history</button>
         </div>
         {running && <p className="trade-help">An interrupted review expires after five minutes. You can start a new review then; it captures fresh evidence.</p>}
-        {running && isOpen && <button type="button" disabled={generating} onClick={()=>{request.current=null;setReview(null);setNotice('Start a new review in Review inputs. The server will reject it if the previous request has not expired.');setEditing(true);dialog.current.scrollTop=0}}>New request after interruption</button>}
-        {history.total>10 && <div className="trade-row"><button type="button" disabled={!offset || generating || loading} onClick={()=>setOffset(n=>Math.max(0,n-10))}>Newer</button><span>{offset+1}–{Math.min(offset+10,history.total)}</span><button type="button" disabled={offset+10>=history.total || generating || loading} onClick={()=>setOffset(n=>n+10)}>Older</button></div>}
+        {running && isOpen && <button type="button" disabled={generating || loading} onClick={()=>{request.current=null;setHistory({...history, review:null});setNotice('Start a new review using the form above. The server will reject it if the previous request has not expired.');setEditing(true);dialog.current.scrollTop=0}}>New request after interruption</button>}
+        {history.total > coachPageSize && <div className="trade-row">
+          <button type="button" disabled={!offset || generating || loading} onClick={()=>requestPage({offset:offset-coachPageSize})}>Newer</button>
+          <span>{offset+1}–{Math.min(offset+coachPageSize,history.total)}</span>
+          <button type="button" disabled={offset+coachPageSize>=history.total || generating || loading} onClick={()=>requestPage({offset:offset+coachPageSize})}>Older</button>
+        </div>}
       </section>
     </dialog>
   </div>

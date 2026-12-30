@@ -1,29 +1,7 @@
-.decision-line, .decision-times, .decision-links, .decision-parts > div {
+.decision-parts > div {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .15rem .8rem;
 }
-.coach-dialog .review-content .decision-head .review-title { margin: 0; }
-.decision-head { margin-bottom: .65rem; }
-.decision-head > span, .decision-times {
-  font-size: .72rem; color: var(--text);
-}
-.decision-step { position: relative; padding: 0 0 .83rem 2rem; }
-.decision-step:not(:last-child)::before {
-  content: ''; position: absolute; left: .72rem; top: 1.5rem; bottom: 0; border-left: 1px solid var(--line);
-}
-.decision-step h5 { display: flex; align-items: center; min-height: 1.5rem; font-size: .86rem; }
-.decision-number {
-  position: absolute; left: 0; width: 1.45rem; height: 1.45rem; display: grid; place-items: center;
-  color: color-mix(in srgb, var(--accent) 75%, var(--text-h));
-  background: var(--accent-bg); border-radius: 50%; font-size: .76rem;
-}
-.coach-dialog .decision .decision-link {
-  border: 0; background: transparent; padding: .1rem 0; color: color-mix(in srgb, var(--accent) 75%, var(--text-h));
-}
-.coach-dialog .decision .decision-link:hover { text-decoration: underline; text-underline-offset: .18rem; }
-.decision-times { justify-content: start; gap: .1rem 1.4rem; margin-top: .14rem; }
-.decision-times b { margin-left: .18rem; color: var(--text-h); font-weight: 550; }
-.coach-dialog .decision p { margin-top: .18rem; font-size: .76rem; }
-.decision-groups, .decision-branches {
+.decision-groups {
   display: grid; gap: .55rem; margin-top: .45rem;
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
@@ -48,14 +26,8 @@
 .decision-parts > div + div { border-top: 1px solid var(--border); }
 .decision-parts > div > span + span { color: var(--text); }
 .decision-parts b { color: var(--text-h); }
-.decision-baseline {
-  display: grid; grid-template-columns: minmax(11rem, auto) 1fr; align-items: center; gap: .7rem 1.5rem;
-  margin-top: .52rem; border-radius: 8px; padding: .58rem .8rem; font-size: .72rem;
-  background: color-mix(in srgb, var(--text) 7%, var(--bg));
-}
-.decision-baseline strong { display: block; font-size: .88rem; font-weight: 630; }
 .decision-axis {
-  position: relative; height: .35rem; border-radius: .35rem; margin: .32rem .95rem 1.07rem;
+  display: block; position: relative; height: .35rem; border-radius: .35rem; margin: .32rem .95rem 1.07rem;
   background: linear-gradient(to right, var(--negative) 20%,
     color-mix(in srgb, var(--negative) 60%, var(--bg)) 20% 37.5%, var(--line) 37.5% 62.5%,
     color-mix(in srgb, var(--positive) 60%, var(--bg)) 62.5% 80%, var(--positive) 80%);
@@ -67,29 +39,10 @@
   position: absolute; width: .46rem; height: .65rem; top: 50%; transform: translate(-50%, -50%);
   background: var(--text-h); border-radius: .3rem; border: 2px solid var(--bg);
 }
-.decision-branches { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
-.decision-branches > div {
-  border-radius: 8px; padding: .58rem .78rem; border-top: 3px solid var(--tone);
-  background: color-mix(in srgb, var(--tone) 6%, var(--bg));
-}
-.decision-branches > div > span {
-  display: block; color: var(--tone); font-size: .66rem; font-weight: 650; letter-spacing: .05em; text-transform: uppercase;
-}
-.decision-branches strong { font-weight: 650; font-size: .94rem; }
-.decision blockquote {
-  padding-left: .72rem; margin: .48rem 0; font-size: .8rem;
-  border-left: 3px solid var(--accent-border); white-space: pre-line; overflow-wrap: anywhere;
-}
 @container overview (max-width: 40rem) {
   .decision-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .decision-baseline { grid-template-columns: 1fr; }
-  .decision-step { padding-left: 1.85rem; }
 }
 @container overview (max-width: 26rem) {
-  .decision-step { padding-left: 0; }
-  .decision-step h5 { padding-left: 1.85rem; }
-  .decision-step::before { display: none; }
-  .decision-step > .decision-line:first-child { gap: 0 .4rem; }
   .coach-dialog .decision-groups button { padding: .5rem; }
   .decision-parts > div { flex-direction: column; align-items: start; }
 }

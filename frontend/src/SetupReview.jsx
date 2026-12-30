@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { MarketReviewWithContext } from './MarketReview.jsx'
 import useChartContext from './useChartContext.js'
 import AssessmentOutcome from './AssessmentOutcome.jsx'
+import { SHOW_ASSESSMENT_OUTCOMES } from './assessmentOutcome.js'
 import TradeEventCard from './TradeEventCard.jsx'
 import { setupCalendar } from './tradeEvents.js'
 import TradeCandleScoreTable from './TradeCandleScoreTable.jsx'
@@ -16,18 +17,20 @@ import { ReviewAnalysis } from './ReviewOverview.jsx'
 import { OverallPreview } from './CoachEvidence.jsx'
 import { EvidenceSides, PriceContext } from './ReviewEvidence.jsx'
 import ReviewReader from './ReviewReader.jsx'
+import { ReviewInfoButton } from './ReviewAbout.jsx'
 import SavedSetupRange from './SavedSetupRange.jsx'
 import ReviewZoneEvidence from './ReviewZoneEvidence.jsx'
 import { MarketCandleDetails } from './MarketEvidence.jsx'
 import SavedTradePlan from './SetupTradePlan.jsx'
-import { savedAssessmentEvidence, setupTime } from './setupEvaluation.js'
+import { savedAssessmentEvidence } from './setupEvaluation.js'
+import { displayFact, reviewStamp } from './reviewDetails.js'
 import { setupChartSnapshot } from './setupHistory.js'
 import { scoreDirection, scoreNumber, signedScore } from './tradeScores.js'
 
 const labels = { supported: 'Supported', contradicted: 'Contradicted', mixed: 'Mixed evidence', insufficient_evidence: 'Insufficient evidence' }
 const displayPrice = value => Number.isFinite(value) ? value.toFixed(5) : '—'
 
-function Assessment({ attempt, snapshot, outcome }) {
+function Assessment({ attempt, snapshot, outcome, infoDialog }) {
   const { result, score_context: scores } = attempt
   const [zoneId, setZoneId] = useState(null)
   const zones = Object.values(scores?.zone_reviews ?? {})
@@ -44,11 +47,11 @@ function Assessment({ attempt, snapshot, outcome }) {
       id: 'watch', label: 'Watch & invalidation', title: 'What to watch and possible invalidation',
       content: <EvidenceSides watch={watch} invalidations={invalidations} />,
     },
-    context.length > 0 && { id: 'context', label: 'Price & setup context', content: <PriceContext snapshot={snapshot} items={context} /> },
+    context.length > 0 && { id: 'context', label: 'Setup details & notes', content: <PriceContext snapshot={snapshot} items={context} /> },
   ]
   const scoresForOverview = windows.map(([name, score]) => [name, score?.complete ? score : null])
-  return <ReviewReader review={attempt} snapshot={snapshot} sections={sections} windows={scoresForOverview}
-    outcome={<AssessmentOutcome {...outcome} snapshot={snapshot} attempt={attempt} />}>
+  return <ReviewReader review={attempt} snapshot={snapshot} sections={sections} windows={scoresForOverview} infoDialog={infoDialog}
+    outcome={SHOW_ASSESSMENT_OUTCOMES && <AssessmentOutcome {...outcome} snapshot={snapshot} attempt={attempt} />}>
     <ReviewAnalysis title="Setup assessment" badge={result.overall_assessment && <Verdict result={result} />}
       noteTitle="Score comparison" note={result.score_comparison}>
       <p>{result.explanation}</p>
@@ -61,7 +64,7 @@ function Verdict({ result }) {
   return <strong className={`se-verdict se-${result.assessment}`}>{labels[result.assessment]}</strong>
 }
 
-function SavedAssessments({ completed, snapshot, renderRangeNotice, outcome }) {
+function SavedAssessments({ completed, snapshot, renderRangeNotice, outcome, infoDialog }) {
   const [selectedId, setSelectedId] = useState(completed[0].id)
   const attempt = completed.find(item => item.id === selectedId) ?? completed[0]
   return <section className="se-ai-reviews se-assessment" aria-label="Saved AI assessments">
@@ -70,18 +73,19 @@ function SavedAssessments({ completed, snapshot, renderRangeNotice, outcome }) {
       {completed.length > 1 ?
         <select aria-label="Saved assessments" value={attempt.id} onChange={event => setSelectedId(event.target.value)}>
           {completed.map((item, index) => <option key={item.id} value={item.id}>
-            {index === 0 ? 'Latest' : `#${completed.length - index}`} · {setupTime(item.completed_at)}
+            {index === 0 ? 'Latest' : `#${completed.length - index}`} · {reviewStamp(item.completed_at)}
           </option>)}
         </select> :
-        <span className="se-help">Assessed {setupTime(attempt.completed_at)}</span>}
+        <span className="se-help">Assessed {reviewStamp(attempt.completed_at)}</span>}
     </div>
     {renderRangeNotice(attempt)}
-    <Assessment key={attempt.id} attempt={attempt} snapshot={snapshot} outcome={outcome} />
+    <Assessment key={attempt.id} attempt={attempt} snapshot={snapshot} outcome={outcome} infoDialog={infoDialog} />
   </section>
 }
 
 function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, help, renderRangeNotice, children, outcome }) {
   const dialog = useRef(null)
+  const infoDialog = useRef(null)
   const trigger = useRef(null)
   const [expanded, setExpanded] = useState(false)
   const latest = completed[0]
@@ -103,11 +107,11 @@ function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, 
     {latest ? <div className="se-ai-preview">
       {latest.result.overall_assessment ?
         <OverallPreview review={latest} snapshot={snapshot}>
-          <span className="se-help">{setupTime(latest.completed_at)}</span>
+          <span className="se-help">Assessed {reviewStamp(latest.completed_at)}</span>
         </OverallPreview> : <>
           <div className="se-row">
             <Verdict result={latest.result} />
-            <span className="se-help">{setupTime(latest.completed_at)}</span>
+            <span className="se-help">Assessed {reviewStamp(latest.completed_at)}</span>
           </div>
           <p>{latest.result.explanation}</p>
         </>}
@@ -119,8 +123,9 @@ function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, 
       <header className="se-row">
         <div>
           <h3 title={snapshot.entry.title}>AI setup assessment · {snapshot.entry.title || 'EUR/USD setup'}</h3>
-          <span>{snapshot.entry.direction === 'long' ? 'Long' : 'Short'} · Cutoff {setupTime(snapshot.cutoff_at)}</span>
+          <span>{snapshot.entry.direction === 'long' ? 'Long' : 'Short'} · Cutoff {reviewStamp(snapshot.cutoff_at)}</span>
         </div>
+        {expanded && latest && <ReviewInfoButton dialog={infoDialog} />}
         <button type="button" onClick={() => dialog.current.close()}>Close</button>
       </header>
       {expanded && <div className="se-ai-body" key={latest?.id}>
@@ -128,7 +133,7 @@ function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, 
         {error && <p className="se-error" role="alert">{error}</p>}
         {children}
         {(!latest || !action) && help}
-        {latest && <SavedAssessments completed={completed} snapshot={snapshot} renderRangeNotice={renderRangeNotice} outcome={outcome} />}
+        {latest && <SavedAssessments completed={completed} snapshot={snapshot} renderRangeNotice={renderRangeNotice} outcome={outcome} infoDialog={infoDialog} />}
         {action && <footer className="se-row">
           {rangeStart && <span className="se-help">Selected start for next assessment · {rangeLabel(rangeStart)} ET</span>}
           {action}
@@ -156,7 +161,7 @@ function SetupOverview({ record, disabled, onRecordTrade, onDelete, onEdit, onOp
       {record.versions && <select className="se-version" aria-label="Setup version" value={record.id} disabled={disabled}
         onChange={event => onOpenVersion(event.target.value)}>
         {record.versions.map((item, index) => <option key={item.id} value={item.id}>
-          Version {item.version} · {index === 0 ? 'Latest' : setupTime(item.created_at)}
+          Version {item.version} · {index === 0 ? 'Latest' : reviewStamp(item.created_at)}
         </option>)}
       </select>}
       {archived ? <span className="se-help">Earlier version · Read only</span> : <>
@@ -167,10 +172,10 @@ function SetupOverview({ record, disabled, onRecordTrade, onDelete, onEdit, onOp
       </>}
     </div>
     <dl className="se-metrics">
-      <div><dt>Evidence cutoff</dt><dd>{setupTime(cutoff_at)}</dd></div>
-      <div><dt>Last completed H4</dt><dd>{setupTime(snapshot.data_through)}</dd></div>
+      <div><dt>Evidence cutoff</dt><dd>{reviewStamp(cutoff_at)}</dd></div>
+      <div><dt>Last completed H4</dt><dd>{reviewStamp(snapshot.data_through)}</dd></div>
       <div><dt>{reference.basis === 'quote_midpoint' ? 'Practice quote midpoint' : 'Reference · last H4 close'}</dt>
-        <dd>{displayPrice(reference.value)}{reference.basis === 'quote_midpoint' && <small>{setupTime(reference.time)}</small>}</dd></div>
+        <dd>{displayPrice(reference.value)}{reference.basis === 'quote_midpoint' && <small>{reviewStamp(reference.time)}</small>}</dd></div>
       {plan && <>
         <div><dt>Planned entry</dt><dd>{plan.entry_price}</dd></div>
         <div><dt>Stop loss</dt><dd>{plan.stop_loss}</dd></div>
@@ -182,8 +187,8 @@ function SetupOverview({ record, disabled, onRecordTrade, onDelete, onEdit, onOp
     {snapshot.market_closure ? <p className="se-notice">Market closed at cutoff — {snapshot.market_closure.name}. Using the last completed H4 close.</p>
       : quote.reason && <p className="se-help">{quote.reason} Using the last completed close.</p>}
     {snapshot.prior_session_context && <p className="se-notice">No H4 candle had closed in this session. Scores reflect the previous completed session.</p>}
-    {snapshot.edited_at && <p className="se-help">Inputs edited {setupTime(snapshot.edited_at)}. Market evidence and strategy scores are fixed at the original cutoff.</p>}
-    {snapshot.preview_id && !snapshot.edited_at && <p className="se-help">Fixed chart preview at the evidence cutoff. You finalized your inputs at {setupTime(snapshot.finalized_at)}.</p>}
+    {snapshot.edited_at && <p className="se-help">Inputs edited {reviewStamp(snapshot.edited_at)}. Market evidence and strategy scores are fixed at the original cutoff.</p>}
+    {snapshot.preview_id && !snapshot.edited_at && <p className="se-help">Fixed chart preview at the evidence cutoff. You finalized your inputs at {reviewStamp(snapshot.finalized_at)}.</p>}
     {mode === 'historical' && <p className="se-notice">Historical reconstruction. Market data stops at the cutoff. You entered any zones, notes and trade plan afterward.</p>}
   </section>
 }
@@ -226,12 +231,12 @@ function ScoreEvidence({ title, data, detailsRef, reconstructed, children }) {
 function SetupDetails({ snapshot, full, fullRef, range, rangeRef, zoneDetails, outcome, latestAssessment }) {
   const { entry, market_data: market, catalog, trade_plan: plan } = snapshot
   return <div className="se-card se-details">
-    <details>
+    {SHOW_ASSESSMENT_OUTCOMES && <details>
       <summary>Setup outcome · 3, 6 &amp; 12 H4 candles</summary>
       <div className="review-overview review-detail">
         <AssessmentOutcome {...outcome} snapshot={snapshot} attempt={latestAssessment} latest />
       </div>
-    </details>
+    </details>}
     <ScoreEvidence title="Full setup" data={full.data} detailsRef={fullRef} reconstructed={full.reconstructed}>
       <p>Each close has equal weight. The first {full.data?.history_count} candles precede the {snapshot.prior_session_context ? 'prior' : 'captured'} session.
         {' '}The final {snapshot.rule_evaluation.candles.length} {snapshot.rule_evaluation.candles.length === 1 ? 'row uses' : 'rows use'} its saved scores.
@@ -246,10 +251,10 @@ function SetupDetails({ snapshot, full, fullRef, range, rangeRef, zoneDetails, o
     {zoneDetails}
     {market.candles.length > 0 && <MarketCandleDetails snapshot={market} setup />}
     <details><summary>Missing confirmation &amp; limits ({catalog.limitations.length})</summary>
-      <ul>{catalog.limitations.map(text => <li key={text}>{text}</li>)}</ul>
+      <ul>{catalog.limitations.map(text => <li key={text}>{displayFact(text)}</li>)}</ul>
     </details>
     <details><summary>All calculated evidence</summary>
-      <ul>{catalog.facts.map(item => <li key={item.id}>{item.text}</li>)}</ul>
+      <ul>{catalog.facts.map(item => <li key={item.id}>{displayFact(item.text)}</li>)}</ul>
     </details>
   </div>
 }

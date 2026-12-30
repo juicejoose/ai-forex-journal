@@ -161,6 +161,30 @@ class CoachTests(unittest.TestCase):
 
     def url(self,record):return '/trades/'+record['id']+'/coach-reviews'
 
+    def test_archived_inputs_match_provider_call_without_refresh_or_cross_trade_access(self):
+        record, other = self.create(), self.create()
+        body = {'request_id': str(uuid4()), 'observations': 'Watch the prior high.'}
+        result = self.review(record, body)
+        sent = self.ai.call_args.kwargs
+        suffix = '/' + result['id'] + '/inputs'
+        self.market.reset_mock()
+        self.quote.reset_mock()
+        with patch.object(ai, 'INSTRUCTIONS', 'Newer instructions'):
+            self.assertEqual(self.review(record, body), result)
+            response = self.client.get(self.url(record) + suffix)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers['cache-control'], 'no-store')
+        self.assertEqual(response.json(), {'request': sent})
+        self.assertNotIn('request', result)
+        self.assertEqual(self.client.get(self.url(other) + suffix).status_code, 404)
+        self.assertEqual(self.client.delete('/trades/' + record['id']).status_code, 204)
+        self.assertEqual(self.client.get(self.url(record) + suffix).status_code, 404)
+        with db.get_connection() as con:
+            self.assertEqual(con.execute('SELECT count(*) FROM trade_assessment_inputs').fetchone()[0], 0)
+        self.market.assert_not_called()
+        self.quote.assert_not_called()
+        self.ai.assert_called_once()
+
     def test_refresh_over_christmas_then_reopen_and_reject_missing_real_close(self):
         from tests.test_market_hours import christmas_feed, HOLIDAY, EVE, REOPEN
         source = christmas_feed()
@@ -445,7 +469,7 @@ class CoachTests(unittest.TestCase):
                              entry_observations='I was watching a speech.')
         review = self.review(record, {'request_id':str(uuid4()), 'observations':'New review-only note.'})
         snap = review['snapshot']
-        self.assertEqual(review['prompt_version'], 'trade_coach_v17_overrides')
+        self.assertEqual(review['prompt_version'], 'trade_coach_v18_overrides')
         self.assertEqual(review['result']['premise_checks'][0]['excerpt'], record['entry']['entry_reason'])
         facts = snap['premise_evidence']
         for f in facts:
@@ -772,6 +796,8 @@ class CoachTests(unittest.TestCase):
         failed=self.client.post(self.url(record),json=body).json()
         self.assertEqual(failed['status'],'failed');self.assertIsNotNone(failed['snapshot']);self.assertIsNone(failed['result'])
         self.assertEqual(self.client.post(self.url(record),json=body).json(),failed);self.ai.assert_called_once()
+        path = self.url(record) + '/' + failed['id'] + '/inputs'
+        self.assertEqual(self.client.get(path).json(), {'request': self.ai.call_args.kwargs})
         self.ai.side_effect=self.fake_ai;self.review(record)
         self.assertEqual(cd.listing(record['id'])['total'],2)
 
@@ -786,6 +812,7 @@ class CoachTests(unittest.TestCase):
         self.review(record)
         late=cd.finish(reserved['id'],result=assessment(ai.ai_input(snap)))
         self.assertEqual(late['status'],'failed');self.assertIn('expired',late['error_message'])
+        self.assertEqual(self.client.get(self.url(record) + '/' + late['id'] + '/inputs').json(), {'request': None})
 
     def test_closed_trade_retains_history_and_rejects_new_reviews(self):
         record=self.create();body={'request_id':str(uuid4())};review=self.review(record,body)
@@ -818,7 +845,61 @@ class CoachTests(unittest.TestCase):
         record=self.create();self.quote.side_effect=md.MarketDataError('No fresh quote',503)
         result=self.review(record)
         self.assertEqual(result['snapshot']['reference_price']['basis'],'last_completed_close')
+        self.assertIsNotNone(result['snapshot']['unrealized']['pips'])
         self.assertTrue(any('Fresh quote unavailable' in text for text in result['snapshot']['catalog']['limitations']))
+
+    def test_pre_entry_close_is_context_only_in_saved_review_and_model_input(self):
+        record = self.create(entry_at='2026-11-10T10:30:00-05:00', entry_price='1.12400',
+                             initial_take_profit=None)
+        self.quote.side_effect = md.MarketDataError('No fresh quote', 503)
+        review = self.review(record)
+        snap = review['snapshot']
+        self.assertLess(at(snap['reference_price']['time']), at(snap['trade']['entry_at']))
+        self.assertEqual(snap['unrealized'], {
+            'basis': 'last_completed_close', 'pips': None, 'outcome': None,
+            'unavailable_reason': 'reference_before_entry',
+        })
+        self.assertEqual(review['result']['assessment'], 'no_new_close')
+        self.assertIsNone(snap['weighting']['score'])
+        sent = json.loads(self.ai.call_args.kwargs['input'])
+        fact = next(f for f in sent['facts'] if 'unrealized' in f['evidence'])
+        self.assertEqual(fact['evidence']['unrealized'], snap['unrealized'])
+        self.assertIn('before entry', fact['text'])
+        self.assertNotIn('midpoint price result', fact['text'])
+        self.assertTrue(any('before entry' in text for text in sent['limitations']))
+        self.assertEqual(self.client.get(self.url(record) + '/' + review['id']).json()['snapshot'], snap)
+
+    def test_fresh_quote_before_entry_cannot_supply_a_trade_estimate(self):
+        record = self.create(entry_at=(NOW - timedelta(seconds=5)).isoformat(), entry_price='1.12400',
+                             initial_take_profit=None)
+        self.quote.return_value = quote_at(NOW - timedelta(seconds=10))
+        snap = self.review(record)['snapshot']
+        self.assertEqual(snap['quote']['status'], 'unavailable')
+        self.assertEqual(snap['unrealized']['unavailable_reason'], 'reference_before_entry')
+        self.assertIsNone(snap['unrealized']['pips'])
+        self.assertIsNone(snap['unrealized']['outcome'])
+
+    def test_valid_close_can_replace_a_pre_entry_quote_across_h4_boundary(self):
+        Clock.value = at('2026-11-10T09:00:20-05:00')
+        self.market.side_effect = provider(Clock.value)
+        record = self.create(entry_at='2026-11-10T08:59:50-05:00')
+        self.quote.return_value = quote_at(at('2026-11-10T08:59:45-05:00'))
+        snap = self.review(record)['snapshot']
+        self.assertEqual(snap['reference_price']['basis'], 'last_completed_close')
+        self.assertEqual(at(snap['reference_price']['time']), at('2026-11-10T09:00:00-05:00'))
+        self.assertIsNotNone(snap['unrealized']['pips'])
+
+    def test_equal_or_later_quote_can_estimate_pips_before_first_h4_close(self):
+        entered = at('2026-11-10T10:59:55-05:00')
+        for seconds, price, pips, outcome in [(0, '1.12700', '0.0', 'flat'), (1, '1.12400', '-30.0', 'negative')]:
+            with self.subTest(seconds=seconds):
+                record = self.create(entry_at=entered.isoformat(), entry_price=price, direction='short',
+                                     initial_stop_loss=None, initial_take_profit=None)
+                self.quote.return_value = quote_at(entered + timedelta(seconds=seconds))
+                snap = self.review(record)['snapshot']
+                self.assertEqual(snap['unrealized'], {'basis': 'quote_midpoint', 'pips': pips, 'outcome': outcome})
+                self.assertEqual(snap['full_trade']['candles'], [])
+                self.assertIsNone(snap['weighting']['score'])
 
     def test_delete_cascades_reviews_and_late_response_cannot_resurrect(self):
         record=self.create();self.review(record)
@@ -832,11 +913,25 @@ class CoachTests(unittest.TestCase):
 
     def test_frozen_evidence_result_and_direct_deletion_are_protected(self):
         record=self.create();result=self.review(record)
-        for sql in ("UPDATE trade_coach_reviews SET snapshot_json='{}'","UPDATE trade_coach_reviews SET result_json='{}'","DELETE FROM trade_coach_reviews"):
+        for sql in ("UPDATE trade_coach_reviews SET snapshot_json='{}'","UPDATE trade_coach_reviews SET result_json='{}'",
+                    "DELETE FROM trade_coach_reviews", "UPDATE trade_assessment_inputs SET payload=x'00'",
+                    "DELETE FROM trade_assessment_inputs"):
             with self.subTest(sql=sql),self.assertRaises(sqlite3.IntegrityError),db.get_connection(write=True) as con:con.execute(sql)
         with db.get_connection(write=True) as con:
             con.execute('DROP TRIGGER trade_coach_fixed');con.execute("UPDATE trade_coach_reviews SET result_json='{}'")
         self.assertEqual(self.client.get(self.url(record)+'/'+result['id']).status_code,409)
+
+    def test_corrupted_archive_never_substitutes_current_inputs(self):
+        record = self.create()
+        path = self.url(record) + '/' + self.review(record)['id'] + '/inputs'
+        with db.get_connection(write=True) as con:
+            con.execute('DROP TRIGGER trade_assessment_inputs_fixed')
+            con.execute("UPDATE trade_assessment_inputs SET digest='invalid'")
+        self.assertEqual(self.client.get(path).status_code, 409)
+        with db.get_connection(write=True) as con:
+            con.execute("UPDATE trade_assessment_inputs SET payload=x'00'")
+        self.assertEqual(self.client.get(path).status_code, 409)
+        self.ai.assert_called_once()
 
     def test_ai_rejects_invented_numbers_ids_roles_omissions_and_unavailable_verdict(self):
         snap=self.review(self.create())['snapshot'];good=assessment(ai.ai_input(snap))

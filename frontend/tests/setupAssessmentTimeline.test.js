@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { assessmentTimeline } from '../src/assessmentTimeline.js'
+import { timelineView } from '../src/timelineRoles.js'
 
 const price = { open: 1.121, high: 1.125, low: 1.119, close: 1.122 }
 const at = hours => new Date(Date.UTC(2026, 9, 16, 17 + hours)).toISOString()
@@ -86,6 +87,18 @@ test('saved score windows share a close, skip weekends and use the selected asse
   assert.equal(candles.length, 4)
 })
 
+test('each assessment can target the exact custom range even when another window opens by default', () => {
+  for (const type of ['overall', 'strategy', 'market']) {
+    const model = timelineView(review, snapshot, type)
+    const custom = model.rows.find(row => row.id === 'custom')
+    assert.equal(model.candles[custom.first].open_time, scores.custom.start)
+    assert.equal(model.candles[custom.last].close_time, scores.custom.end)
+    assert.equal(custom.last - custom.first + 1, scores.custom.candle_count)
+    const mismatch = { ...review, score_context: { ...scores, custom: { ...scores.custom, complete: false } } }
+    assert.equal(timelineView(mismatch, snapshot, type).rows.some(row => row.id === 'custom'), false)
+  }
+})
+
 test('later prices, mismatched live observations and historical forming candles stay out', () => {
   const future = { ...price, open_time: at(64), close_time: at(68) }
   const data = { ...snapshot, source_candles: [...candles, future], market_data: { chart_followup: { candles: [future] } } }
@@ -128,6 +141,24 @@ test('zone coverage and confirmed structure are separate context with their own 
   assert.deepEqual(model.rows.filter(item => item.context).map(({ id, first, last }) => [id, first, last]),
     [['structure', 2, 3], ['zone-Z1', 0, 2]])
   assert.equal(model.rows.find(row => row.id === 'session').first, 1)
+})
+
+test('setup timelines keep strategy windows and zones, reserve structure for market and overall, and forming for overall', () => {
+  const market = { version: 'review_context_v1', through: at(64), structure: { bars: 2, highs: [], lows: [] },
+    daily: { periods: [] }, weekly: { periods: [] } }
+  const zone = { id: 'Z1', label: 'Floor', kind: 'support', history: { coverage_start: at(0), coverage_end: at(60) } }
+  const attempt = { result: { overall_assessment: {}, independent_review: { market_read: 'Saved read' } },
+    score_context: { ...scores, zone_reviews: { Z1: zone }, market_context: market } }
+  for (const type of ['strategy', 'market', 'overall']) {
+    const model = timelineView(attempt, snapshot, type, null)
+    const ids = model.rows.map(row => row.id)
+    assert.ok(ids.includes('custom') && ids.includes('zone-Z1'))
+    assert.equal(ids.includes('structure'), type !== 'strategy')
+    assert.equal(ids.includes('forming'), type === 'overall')
+    assert.equal(model.rows.find(row => row.id === 'forming')?.role, type === 'overall' ? 'Provisional' : undefined)
+    assert.ok(!model.rows.some(row => row.role === 'Scored'))
+    assert.equal(model.candles.at(-1).close_time, type === 'overall' ? at(65) : at(64))
+  }
 })
 
 test('each setup zone uses its own saved prices and only its covered candles on the trimmed chart', () => {

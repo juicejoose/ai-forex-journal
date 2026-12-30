@@ -1,5 +1,6 @@
 import { localInputTime } from './setupDrawing.js'
 import { CONTEXT_CANDLES } from './chartContext.js'
+import { savedReviewFacts } from './reviewDetails.js'
 
 export function validFullSetupScore(data, snapshot) {
   const session = snapshot.rule_evaluation?.candles
@@ -156,7 +157,7 @@ export function referencedItems(ids, items) {
 export function savedAssessmentEvidence(attempt, snapshot) {
   const { result, score_context: scores } = attempt
   const { catalog, prior_session_context: priorSession } = snapshot
-  const facts = [...catalog.facts, ...(scores?.facts ?? [])]
+  const facts = savedReviewFacts(attempt, snapshot)
   return {
     windows: scores ? [
       ['Full setup', scores.full], ['Custom range', scores.custom],

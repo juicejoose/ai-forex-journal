@@ -1,5 +1,5 @@
 """Manual, authenticated AI reviews; never invoked by chart polling."""
-import json
+import assessment_inputs
 import logging
 from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query
@@ -30,6 +30,10 @@ def coach_router(get_client):
     @router.get('/trades/{identifier}/coach-reviews/{review_id}')
     def read(identifier:UUID,review_id:UUID): return execute(db.fetch,identifier,review_id)
 
+    @router.get('/trades/{identifier}/coach-reviews/{review_id}/inputs')
+    def inputs(identifier: UUID, review_id: UUID):
+        return assessment_inputs.read_inputs("trade", identifier, review_id)
+
     @router.get('/trades/{identifier}/coach-reviews/{review_id}/outcome')
     def outcome(identifier:UUID, review_id:UUID):
         return execute(coach_outcome, identifier, review_id)
@@ -55,9 +59,9 @@ def coach_router(get_client):
             return execute(db.finish,attempt['id'],error='Coach evidence could not be captured. Start a new review to retry.')
         # No write transaction is held across either provider request.
         try:
-            response=get_client().responses.create(model=model,instructions=ai.INSTRUCTIONS,
-                input=json.dumps(ai.ai_input(snapshot),allow_nan=False,separators=(',',':')),text={'format':ai.response_format()},
-                reasoning={'effort':'medium'},max_output_tokens=6000,service_tier='default',store=False)
+            request = assessment_inputs.prepare_request("trade", attempt["id"], model, ai.INSTRUCTIONS,
+                                                        ai.ai_input(snapshot), ai.response_format())
+            response = get_client().responses.create(**request)
             if response.status!='completed':raise InvalidJournalEvidence('Incomplete coach response')
             result=ai.parse(response.output_text,snapshot)
         except APIError:

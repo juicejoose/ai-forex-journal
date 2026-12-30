@@ -1,5 +1,5 @@
 const sections = {
-  structure: 'structure', structure_detail: 'structure', daily: 'structure', weekly: 'structure', volatility: 'structure',
+  structure: 'structure', structure_detail: 'structure', daily: 'higher', weekly: 'higher', volatility: 'volatility',
   news: 'releases', forming: 'forming', counterargument: 'challenge', blind_spots: 'challenge',
 }
 const trends = ['structure', 'daily', 'weekly']
@@ -17,7 +17,7 @@ export function verdictGroups(overall, side) {
   for (const fact of overall.cited) {
     const group = fact.role === 'supports' || fact.role === 'conflicts' ? fact.role : 'context'
     const label = fact.role === 'change' ? 'Since entry' : fact.role === 'missing' ? 'Missing data' : 'Saved fact'
-    groups[group].push({ key: 'fact-' + fact.id, label, text: fact.text, category: overall.classification?.facts.get(fact.id) })
+    groups[group].push({ key: 'fact-' + fact.id, label, text: fact.text, fact, category: overall.classification?.facts.get(fact.id) })
   }
   for (const [label, value, id] of overall.readings) {
     const role = marketRole(id, value, side)

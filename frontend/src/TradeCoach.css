@@ -99,29 +99,10 @@
 .coach-overall-missing { color: var(--text); font-size: .75rem; }
 .coach-forming-alert { display: block; border-left: 2px solid #ca8c26; padding-left: .4rem; font-size: .7rem; font-weight: 600; }
 .coach-guide { container: guide / inline-size; }
-.coach-inputs { border-collapse: collapse; table-layout: fixed; width: 100%; margin: .7rem 0; line-height: 1.4; }
-.coach-inputs caption { font-size: .75rem; color: var(--text); text-align: left; padding-bottom: .45rem; }
-.coach-inputs th, .coach-inputs td { padding: .5rem .3rem .15rem; color: var(--text-h); text-align: center; font-size: .75rem; overflow-wrap: anywhere; }
-.coach-inputs th { font-weight: 600; }
-.coach-inputs th:first-child { width: 35%; text-align: left; }
-.coach-inputs thead th { background: var(--social-bg); padding-block: .5rem; vertical-align: middle; }
-.coach-inputs thead th span + span { display: none; }
-.coach-inputs tbody { border-bottom: 1px solid var(--border); }
-.coach-inputs td[colspan] { padding-block: 0 .5rem; color: var(--text); text-align: left; font-size: .72rem; }
-.coach-inputs td[data-role="Signal"] { font-weight: 600; color: #2957bc; }
-.coach-inputs td[data-role="—"] { color: var(--text); }
-.coach-inputs:has(thead th:nth-child(4)) tr > :is(td[data-role], th):last-child { background: color-mix(in srgb, var(--accent) 6%, var(--bg)); }
 @media (prefers-color-scheme: dark) {
   .coach-verdict.is-supported { color: #67d6a2; }
   .coach-verdict.is-contradicted { color: #ff9999; }
   .coach-verdict.is-mixed { color: #f0c776; }
-  .coach-inputs td[data-role="Signal"] { color: #9bbcff; }
-}
-@container guide (max-width: 27rem) {
-  .coach-inputs th, .coach-inputs td { font-size: .7rem; padding-inline: .08rem; }
-  .coach-inputs th:first-child { width: 36%; }
-  .coach-inputs thead th span:first-child { display: none; }
-  .coach-inputs thead th span + span { display: inline; }
 }
 .coach-review-details ul { margin-block: .3rem; padding-left: 1.15rem; }
 .coach-review-details .coach-field-list { margin: 0; padding: 0; }
@@ -139,32 +120,83 @@
 
 /* Keep the section list and the reading area independently scrollable. */
 .review-reader {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   contain: size;
-  grid-template-columns: minmax(0, 1fr) clamp(15rem, 24vw, 17.5rem);
-  grid-template-rows: minmax(0, 1fr);
   flex: 1;
   min-height: 13rem;
   border-top: 1px solid var(--border);
 }
 header + .review-reader, .se-row + .review-reader { border-top: 0; }
+.assessment-tabs {
+  display: flex; flex: none; align-items: stretch; padding-inline: var(--inset);
+  gap: 1.35rem; border-bottom: 1px solid var(--border);
+}
+.coach-dialog .assessment-tabs button {
+  border: 0; border-bottom: 3px solid transparent; border-radius: 0;
+  min-height: 44px; padding: .62rem .15rem .48rem; margin-bottom: -1px;
+  font-size: .78rem; line-height: 1.35; font-weight: 550; color: var(--text);
+  background: none; white-space: nowrap;
+}
+.coach-dialog .assessment-tabs button[aria-selected=true] {
+  color: var(--text-h); border-bottom-color: var(--accent);
+}
+.coach-dialog .assessment-tabs button:hover { color: var(--accent); }
+.coach-dialog .assessment-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.assessment-tabs button span:last-child { display: none; }
+.coach-dialog .assessment-tabs .assessment-info-tab {
+  flex: 0 0 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.coach-dialog .assessment-info-tab[aria-selected=true] svg { color: var(--accent); }
+.review-workspace.is-info { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.review-workspace.is-info .review-content { grid-area: 1 / 1; }
+.review-workspace {
+  display: grid; flex: 1; min-height: 0;
+  grid-template-columns: minmax(0, 1fr) clamp(15rem, 24vw, 17.5rem);
+  grid-template-rows: minmax(0, 1fr);
+}
 .review-tabs, .review-content { min-width: 0; overflow: auto; }
 .review-tabs {
   grid-area: 1 / 2;
-  container: review-menu / size;
   border-left: 1px solid var(--border);
   background: var(--social-bg);
   padding: .5rem .6rem .75rem;
 }
-.review-tabs > div + div { margin-top: .45rem; }
-.review-group-name {
-  padding: .3rem .55rem .18rem;
-  color: var(--text);
-  font-size: .62rem;
-  font-weight: 600;
-  letter-spacing: .08em;
-  text-transform: uppercase;
+.review-tabs > details + details { margin-top: .36rem; border-top: 1px solid var(--border); }
+.review-tabs > details > div {
+  margin: .05rem 0 .38rem .62rem;
+  padding-left: .45rem;
+  border-left: 1px solid var(--border);
 }
+.coach-dialog .review-tabs .review-group-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  line-height: 1.35;
+  padding: .6rem .55rem;
+  color: var(--text-h);
+  font-size: .69rem;
+  font-weight: 600;
+  letter-spacing: .065em;
+  text-transform: uppercase;
+  cursor: pointer;
+  list-style: none;
+}
+.review-group-name::-webkit-details-marker { display: none; }
+.review-group-name::after {
+  content: '';
+  width: .35rem; height: .35rem; margin-right: .2rem;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+}
+details[open] > .review-group-name::after { transform: rotate(45deg); }
+.coach-dialog .review-tabs .review-group-name:hover,
+.coach-dialog .review-tabs details:has([aria-current]) > summary { color: var(--accent); }
+.review-tabs summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .coach-dialog .review-tabs button {
   display: block;
   width: 100%;
@@ -178,21 +210,11 @@ header + .review-reader, .se-row + .review-reader { border-top: 0; }
   line-height: 1.35;
 }
 .coach-dialog .review-tabs button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
-.coach-dialog .review-tabs button[aria-selected=true] {
+.coach-dialog .review-tabs button[aria-current=page] {
   color: var(--text-h);
   background: var(--accent-bg);
   box-shadow: inset 3px 0 var(--accent);
   font-weight: 600;
-}
-@container review-menu (max-height: 37rem) {
-  .review-tabs > div + div { margin-top: .22rem; }
-  .review-group-name { padding-block: .15rem .08rem; }
-  .coach-dialog .review-tabs button { min-height: max(24px, 1.44rem); padding-block: .17rem; }
-}
-@container review-menu (max-height: 33rem) {
-  .review-tabs > div + div { margin-top: .12rem; }
-  .review-group-name { padding-block: .06rem; }
-  .coach-dialog .review-tabs button { min-height: 24px; padding-block: .12rem; }
 }
 .review-content { grid-area: 1 / 1; padding: var(--inset); color: var(--text-h); overflow-wrap: anywhere; }
 .coach-dialog .review-content:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
@@ -202,7 +224,15 @@ header + .review-reader, .se-row + .review-reader { border-top: 0; }
   .coach-dialog { --inset: .85rem; width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
   .coach-dialog:has(.review-reader) { height: calc(100dvh - 1rem); }
   .review-tabs { display: none; }
-  .review-reader { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .assessment-tabs { gap: .35rem; padding-inline: .55rem; }
+  .coach-dialog .assessment-tabs button { flex: 1; font-size: .86rem; }
+  .assessment-tabs button span:first-child { display: none; }
+  .assessment-tabs button span:last-child { display: inline; }
+  @media (max-width: 360px) {
+    .assessment-tabs { gap: 0; padding-inline: .2rem; }
+    .coach-dialog .assessment-tabs button { font-size: .8rem; }
+  }
+  .review-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .review-content { grid-area: 2 / 1; }
   .review-picker {
     display: flex;

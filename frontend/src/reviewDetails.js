@@ -1,4 +1,8 @@
 import { chartStamp, chartTime } from './marketChartData.js'
+import { priceFactForDisplay } from './reviewPrices.js'
+
+// Display name only. Saved requests and responses retain independent_review.
+export const marketAssessmentName = 'AI Second Eye'
 
 export function reviewStamp(value) {
   const time = chartTime(value)
@@ -33,17 +37,24 @@ export function reviewRecord(review, snapshot) {
   }
 }
 
+// Mirror the setup prompt's assessment_snapshot. A saved range replaces only
+// the matching zone detail. Trade reviews already contain their frozen facts.
+export function savedReviewFacts(review, snapshot) {
+  const facts = snapshot.catalog?.facts ?? []
+  const context = review.score_context
+  if (snapshot.trade) return facts.map(fact => priceFactForDisplay(fact, snapshot.trade))
+  if (!context) return facts
+  const base = facts.map(fact => {
+    const id = fact.evidence?.zone?.id
+    const zone = id && context.zone_reviews?.[id]
+    return zone && zone.id === id ? { ...fact, evidence: { ...fact.evidence, zone } } : fact
+  })
+  return [...base, ...(context.facts ?? [])]
+}
+
 export function citedItems(ids, entries) {
   const byId = new Map(entries?.map(item => [item.id, item]))
   return (ids ?? []).map(id => byId.get(id) ?? { id, text: 'Evidence unavailable' })
-}
-
-export function filterEvidence(entries, query) {
-  const terms = query.trim().toLowerCase().split(/\s+/)
-  return entries.filter(item => {
-    const label = [item.id, item.text, displayFact(item.text), item.role, item.kind].join(' ').toLowerCase()
-    return terms.every(term => label.includes(term))
-  })
 }
 
 export function guideRows(rows, index) {
@@ -54,7 +65,7 @@ export function guideRows(rows, index) {
 
 const inputRoles = [
   ['Signal', 'Can directly support or challenge your chosen direction.'],
-  ['Context', 'Can influence the verdict, but cannot establish direction on its own.'],
+  ['Context', 'Helps explain a signal, risk or limitation. It cannot establish direction on its own.'],
   ['Timing', 'Shows when a scheduled event is due without predicting price direction.'],
   ['—', 'This assessment does not use the input.'],
 ]

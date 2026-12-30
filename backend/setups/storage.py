@@ -7,6 +7,7 @@ import sqlite3
 from uuid import uuid4
 
 import database as db
+import assessment_inputs
 
 
 class SetupConflict(ValueError):
@@ -96,6 +97,10 @@ def init_setup_db():
                 BEFORE UPDATE OF score_context_json ON setup_evaluations
                 BEGIN SELECT RAISE(ABORT, 'Assessment score evidence is immutable'); END""")
             connection.execute("INSERT INTO setup_schema_migrations VALUES (5, ?)", (datetime.now(timezone.utc).isoformat(),))
+
+        if not connection.execute("SELECT 1 FROM setup_schema_migrations WHERE version=6").fetchone():
+            assessment_inputs.migrate(connection, "setup")
+            connection.execute("INSERT INTO setup_schema_migrations VALUES (6, ?)", (datetime.now(timezone.utc).isoformat(),))
 
 
 def _versions(connection, identifier):
@@ -242,12 +247,15 @@ def list_evaluations(snapshot_id):
     return [_evaluation(row) for row in rows]
 
 
-def previous_score_context(snapshot_id, request_id):
-    """A retry of a reconstructed assessment must not depend on a new OANDA read."""
+def evaluation_preflight(snapshot_id, request_id):
+    """Reject stale versions before reconstruction. Legacy retries may have no score context."""
     with db.get_connection() as connection:
         row = connection.execute("""SELECT score_context_json FROM setup_evaluations
             WHERE snapshot_id=? AND request_id=?""", (str(snapshot_id), str(request_id))).fetchone()
-    return json.loads(row[0]) if row and row[0] else None
+        if row is None:
+            _require_current(_versions(connection, snapshot_id), snapshot_id)
+            return False, None
+        return True, json.loads(row[0]) if row[0] else None
 
 
 def begin_evaluation(snapshot_id, request_id, model, prompt_version, score_context=None):
@@ -269,6 +277,9 @@ def begin_evaluation(snapshot_id, request_id, model, prompt_version, score_conte
             if row["score_context_json"] is not None and row["score_context_json"] != context:
                 raise SetupConflict("This AI request ID belongs to different score evidence. Start another assessment.")
             return _evaluation(row), False
+        # A revision may have been saved during score preparation. Check under the
+        # same write lock as the reservation, after allowing existing requests to replay.
+        _require_current(_versions(connection, snapshot_id), snapshot_id)
         if connection.execute("SELECT 1 FROM setup_evaluations WHERE snapshot_id=? AND status='pending'", (str(snapshot_id),)).fetchone():
             raise SetupConflict("An assessment for this snapshot is already running. Reopen it shortly.")
         identifier = str(uuid4())

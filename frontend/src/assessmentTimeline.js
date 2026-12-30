@@ -1,8 +1,14 @@
 import { addTradeWindows, entryPosition } from './tradeCoachTimeline.js'
 import { formingEvidence } from './assessmentInputs.js'
 import { chartTime, validCandle } from './marketChartData.js'
-import { breakName, savedMarketContext } from './reviewMarketContext.js'
+import { savedMarketContext } from './reviewMarketContext.js'
 import { addHistoryWindows, scoreHistory } from './reviewScoreHistory.js'
+import { marketWindows } from './marketWindows.js'
+import { overrideWindows } from './overrideWindows.js'
+import { historyMarkers, reactionWindows } from './reactionWindows.js'
+import { structureWindows } from './structureWindows.js'
+import { eventBar } from './timelineEvents.js'
+import { weightedWindows } from './weightedWindows.js'
 import { zonePriceBand } from './ZoneBands.js'
 
 const h4 = 4 * 3600
@@ -45,35 +51,7 @@ function addSetupWindows(snapshot, scores, add) {
   }
 }
 
-// Mark the pivot itself, only after its confirmation candle is in the frozen window.
-function swingMarkers(structure, bars) {
-  const markers = []
-  const index = new Map(bars.map((row, i) => [chartTime(row.close_time), i]))
-  function confirmed(time, stamp, key, price) {
-    const i = index.get(chartTime(time))
-    return i >= 2 && bars[i][key] === price && index.get(chartTime(stamp)) === i + 2
-  }
-  for (const key of ['high', 'low']) {
-    for (const point of structure[key + 's']) {
-      if (!confirmed(point.candle_close, point.confirmed_at, key, point.price)) continue
-      const bar = bars[index.get(chartTime(point.candle_close))]
-      markers.push({ time: chartTime(bar.open_time), shape: 'circle', color: '#568be0',
-        position: key === 'high' ? 'aboveBar' : 'belowBar' })
-    }
-  }
-  const event = structure.breaks.at(-1)
-  if (event) {
-    const up = event.direction === 'up'
-    const bar = bars[index.get(chartTime(event.break_close))]
-    if (bar?.close === event.close && confirmed(event.swing_close, event.confirmed_at, up ? 'high' : 'low', event.level)) {
-      markers.push({ time: chartTime(bar.open_time), shape: 'square', color: '#a274df',
-        position: up ? 'aboveBar' : 'belowBar' })
-    }
-  }
-  return markers.sort((a, b) => a.time - b.time)
-}
-
-export function assessmentTimeline(review, snapshot) {
+export function assessmentTimeline(review, snapshot, assessment = 'overall', strategyGroup, verifiedWeighting, events = []) {
   const trade = snapshot.trade
   const entered = chartTime(trade?.entry_at)
   const through = chartTime(snapshot.data_through)
@@ -121,18 +99,10 @@ export function assessmentTimeline(review, snapshot) {
     }
   }
 
-  const market = savedMarketContext(review, snapshot)
-  const count = market?.structure.bars
-  if (Number.isInteger(count) && count > 0) {
-    const markers = market.version === 'review_context_v2' ? swingMarkers(market.structure, closed.slice(-count)) : []
-    const labels = [
-      markers.some(m => m.shape === 'circle') && 'Dots mark confirmed swing highs and lows.',
-      markers.some(m => m.shape === 'square') && 'The square marks the latest break (' + breakName(market.structure.breaks.at(-1)) + ').',
-    ].filter(Boolean)
-    add('structure', 'H4 structure', { start: closed.at(-count)?.open_time, end: snapshot.data_through, candle_count: count },
-      labels.length ? labels.join(' ') : 'Python checked for confirmed swing highs and lows in this window. They add no strategy points.',
-      true, null, markers)
-  }
+  const market = assessment === 'strategy' ? null : savedMarketContext(review, snapshot)
+  const weighting = assessment === 'overall' ? verifiedWeighting : null
+  const inputs = { review, snapshot, closed, market, weighting, missing }
+  windows.push(...structureWindows(inputs))
   const zones = trade
     ? (snapshot.catalog?.facts ?? []).map(fact => fact.evidence?.zone).filter(zone => zone?.patterns?.windows)
     : Object.values(scores?.zone_reviews ?? {})
@@ -141,30 +111,51 @@ export function assessmentTimeline(review, snapshot) {
     if (!history?.coverage_start) continue
     const retrospective = trade && (snapshot.zone_source === 'review_annotations' ||
       ['entry_correction', 'trade_edit'].includes(zone.provenance))
+    const markers = historyMarkers(zone, snapshot, closed, closes)
     add('zone-' + zone.id, zone.label, { start: history.coverage_start, end: history.coverage_end },
       (history.status === 'partial_history' ? 'Partial history. ' : '') +
       (retrospective ? 'This level was added or corrected later. ' : '') +
       (trade ? 'The coach received ' + zone.kind + ' visits and patterns grouped by closes through entry and after entry.'
-        : 'The assessment compared visits and patterns at this ' + zone.kind + ' zone before and during the saved custom range.'), true, zone)
+        : 'The assessment compared visits and patterns at this ' + zone.kind + ' zone before and during the saved custom range.') +
+      (markers.length ? ' Dots mark rejections, squares mark breakouts and arrows mark held retests.' : ''), true, zone, markers)
   }
-  if (!windows.length) return null
+  const weighted = assessment === 'overall' && strategyGroup
+    ? weightedWindows(strategyGroup, snapshot, scores, closed) : null
+  // Keep the existing initial scale when the ATR calculation needs a longer history.
+  const initial = Math.min(weighted?.first ?? closed.length, ...windows.map(item => item.first))
+  windows.push(...marketWindows(inputs), ...reactionWindows(inputs))
+  if (weighting?.overrides) windows.push(...overrideWindows(inputs))
+  if (!windows.length && !weighted) return null
 
-  const offset = Math.min(...windows.map(item => item.first))
+  // Older releases may be outside the strategy range. Keep the initial zoom and
+  // the scoring windows intact, but let the reader jump to a saved earlier bar.
+  const eventBars = events.map(event => eventBar(closed, event)).filter(index => index >= 0)
+  const offset = Math.min(initial, ...windows.map(item => item.first), ...eventBars)
   const candles = closed.slice(offset)
+  if (weighted) {
+    for (const window of [weighted, ...weighted.periods]) {
+      window.first -= offset
+      window.last -= offset
+    }
+  }
   const rows = windows.map(item => {
     const first = item.first - offset, last = item.last - offset
     // Restrict the price band to the same saved history as the highlighted H4 candles.
     const band = item.band && { ...item.band, start: first, end: last }
-    return { ...item, first, last, band }
+    const segments = item.segments?.map((segment, index) => ({
+      id: item.id + '-' + index, first: segment.first - offset, last: segment.last - offset,
+    }))
+    const group = item.group ?? (item.id.startsWith('zone-') ? 'Zone history' : 'Strategy readings')
+    return { ...item, first, last, band, segments, group }
   })
-  const bar = review.result?.overall_assessment && formingEvidence(snapshot)?.bar
+  const bar = assessment === 'overall' && review.result?.overall_assessment && formingEvidence(snapshot)?.bar
   if (bar && chartTime(bar.open_time) >= through && validCandle({ ...bar, close_time: bar.scheduled_close, close: bar.last })) {
     const index = candles.length
     candles.push({ ...bar, close_time: bar.as_of, close: bar.last })
-    rows.push({ id: 'forming', label: 'Forming H4', first: index, last: index, context: true,
+    rows.push({ id: 'forming', group: 'At the cutoff', label: 'Forming H4', first: index, last: index, context: true,
       detail: 'The overall assessment could use this partial candle up to the cutoff. It earned no points and cannot confirm a zone pattern.' +
         (bar.overlaps_entry ? ' Part of it formed before entry.' : '') })
   }
-  return { candles, rows, missing, through, cutoff, entered, setupHistory,
-    entryPosition: trade ? entryPosition(candles, entered) : null }
+  return { candles, rows, missing, through, cutoff, entered, setupHistory, weighted,
+    initialFirst: initial - offset, entryPosition: trade ? entryPosition(candles, entered) : null }
 }

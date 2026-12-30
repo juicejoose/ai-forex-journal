@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import './AppNavigation.css'
 
 const icons = {
-  performance: <path d="M4 4v16h16M9 16v-5m5 5V5m5 11V9" />,
   trades: <><path d="M5 3h14v18H5zM9 7h6M9 11h6M9 15h3" /></>,
   setup: <><path d="M4 20V4m0 16h16M7 14l4-5 4 3 5-8" /><circle cx="15" cy="12" r="2" /></>,
   today: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 11h18m-13 5h3" /></>,
@@ -13,7 +12,7 @@ const icons = {
   profiles: <><path d="M4 6h16M4 12h16M4 18h16" /><circle cx="9" cy="6" r="2" /><circle cx="15" cy="12" r="2" /><circle cx="9" cy="18" r="2" /></>,
 }
 const groups = [
-  { label: 'Trading copilot', ids: ['setup', 'trades', 'performance'] },
+  { label: 'Trading copilot', ids: ['setup', 'trades'] },
   { label: 'Daily journals', ids: ['today', 'generate', 'saved'] },
   { label: 'Date ranges', ids: ['custom', 'custom-saved'] },
   { label: 'Strategies', ids: ['profiles'] },

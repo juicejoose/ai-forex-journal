@@ -1,10 +1,31 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {eventsByCandle,setupCalendar,validCalendar} from '../src/tradeEvents.js'
+import {eventsByCandle,reviewCalendars,setupCalendar,validCalendar} from '../src/tradeEvents.js'
 const event = {at:'2026-12-09T19:00:00Z',currency:'USD',title:'FOMC rate decision',url:'https://www.federalreserve.gov/calendar'}
 const conference = {...event,title:'FOMC press conference',at:'2026-12-09T19:30:00Z'}
 const data = {as_of:'2026-12-09T18:50:00Z',until:'2026-12-16T18:50:00Z',upcoming:[event,conference],recent:[],
   sources:[{scope:'schedule',in_window:true,status:'current',source:event.url}]}
+
+test('assessment schedules stay tied to their own cutoff, including archived setups', () => {
+  const review = { score_context: { facts: [{ evidence: { economic_calendar: data, archived: true } }] } }
+  const snapshot = { cutoff_at: data.as_of }
+  const [item] = reviewCalendars(review, snapshot)
+  assert.equal(item.calendar.data, data)
+  assert.equal(item.calendar.archived, true)
+  assert.deepEqual(reviewCalendars(review, { cutoff_at: conference.at }), [])
+  assert.deepEqual(reviewCalendars({}, { ...snapshot, economic_calendar: null }), [])
+  assert.deepEqual(reviewCalendars({}, { ...snapshot, economic_calendar: { ...data,
+    sources: [{ ...data.sources[0], checked_at: event.at }] } }), [])
+})
+
+test('trade review and entry schedules are validated against different timestamps', () => {
+  const entry = { ...data, as_of: '2026-12-09T12:00:00Z' }
+  const snapshot = { trade: { entry_at: entry.as_of }, cutoff_at: data.as_of, entry_calendar: entry, review_calendar: data }
+  const saved = reviewCalendars({}, snapshot)
+  assert.deepEqual(saved.map(item => item.calendar.data), [data, entry])
+  assert.deepEqual(reviewCalendars({}, { ...snapshot, entry_calendar: data }), [saved[0]])
+  assert.deepEqual(reviewCalendars({}, { ...snapshot, review_calendar: null }), [])
+})
 
 test('only official events and release links enter a calendar view',()=>{
   assert.equal(validCalendar(data),true)

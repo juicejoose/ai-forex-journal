@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { citedItems, displayFact, filterEvidence, guideLegend, guideRows, holdDistribution, reviewRecord, reviewStamp } from '../src/reviewDetails.js'
+import { citedItems, displayFact, guideLegend, guideRows, holdDistribution, reviewRecord, reviewStamp } from '../src/reviewDetails.js'
 import { assessmentInputs } from '../src/assessmentInputs.js'
 
 const source = [
@@ -17,21 +17,22 @@ test('the displayed citation sequence comes from the selected review and preserv
   assert.deepEqual(citedItems(['F1'], [earlier]), [earlier])
 })
 
-test('fact search accepts IDs, text, roles, and both recorded and displayed dates', () => {
-  for (const query of ['f2', '  conFlicts    MOMENTUM ', '2026-10-23T09', 'Oct 23', 'decreased']) {
-    assert.deepEqual(filterEvidence(source, query), [source[1]])
-  }
-  assert.deepEqual(filterEvidence(source, 'F1 decreased'), [])
-  assert.deepEqual(filterEvidence(source, ' '), source)
-  assert.equal(source[1].text, 'Momentum decreased at 2026-10-23T09:00:00+00:00.')
-})
-
 test('saved times use New York daylight and standard time and missing times stay unavailable', () => {
   assert.match(displayFact(source[1].text), /Oct 23, 2026.*5:00 AM/)
   assert.match(reviewStamp('2026-12-03T09:00:00Z'), /Dec 3, 2026.*4:00 AM/)
   assert.equal(reviewStamp(null), 'Not recorded')
   assert.equal(displayFact('C1 · 1.12100'), 'C1 · 1.12100')
   assert.equal(displayFact(undefined), 'Evidence unavailable')
+})
+
+test('the same New York clock reading on both sides of fall-back retains its offset label', () => {
+  const first = '2026-11-01T05:30:00.000000+00:00'
+  const second = '2026-11-01T06:30:00Z'
+  assert.match(reviewStamp(first), /Nov 1, 2026.*1:30 AM EDT/)
+  assert.match(reviewStamp(second), /Nov 1, 2026.*1:30 AM EST/)
+  assert.equal(displayFact('From ' + first + ' to ' + second), 'From ' + reviewStamp(first) + ' to ' + reviewStamp(second))
+  assert.equal(reviewStamp('2026-11-01T01:30:00-04:00'), reviewStamp(first))
+  assert.equal(reviewStamp('2026-11-01T01:30:00-05:00'), reviewStamp(second))
 })
 
 test('assessment filters exclude unused inputs and preserve the original matrix', () => {

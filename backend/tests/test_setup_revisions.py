@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from tests.test_setup_evaluator import ENVIRONMENT, main, snapshot, valid_assessment
 from tests.test_trade_log import trade
 import database as db
-from setups import ai
+from setups import ai, scores
 from setups import storage as sd
 
 
@@ -162,13 +162,49 @@ class SetupRevisionTests(unittest.TestCase):
                 self.assertEqual(self.client.post(self.url+"/revisions",json=self.changes(**change)).status_code,422)
         self.assertEqual(sd.fetch_snapshot(self.original["id"]), self.original)
 
+    def test_earlier_versions_allow_saved_retries_but_no_new_assessments(self):
+        request = {"request_id": str(uuid4())}
+        context = scores.assessment_context(self.snap, None)
+        attempt, _ = sd.begin_evaluation(self.original["id"], request["request_id"], "offline",
+                                         ai.PROMPT_VERSION, context)
+        saved = sd.finish_evaluation(attempt["id"], result=valid_assessment(self.snap))
+        second = self.save()
+        second_url = "/setup-snapshots/" + second["id"]
+        latest = self.save(url=second_url)
+        with patch.object(scores, "assessment_inputs") as calculate:
+            for url in (self.url, second_url):
+                response = self.client.post(url + "/evaluate", json={"request_id": str(uuid4())})
+                self.assertEqual(response.status_code, 409)
+                self.assertIn("latest version", response.json()["detail"])
+            self.assertEqual(self.client.post(self.url + "/evaluate", json=request).json(), saved)
+            calculate.assert_not_called()
+        self.assertEqual(self.client.get(self.url).json()["evaluations"], [saved])
+        self.assertEqual(sd.list_evaluations(second["id"]), [])
+        _, created = sd.begin_evaluation(latest["id"], uuid4(), "offline", ai.PROMPT_VERSION)
+        self.assertTrue(created)
+
+    def test_edit_between_score_preparation_and_reservation_blocks_ai(self):
+        reserve = sd.begin_evaluation
+
+        def edit_first(*args, **kwargs):
+            sd.store_snapshot(uuid4(), {}, self.snap, revises=self.original["id"])
+            return reserve(*args, **kwargs)
+
+        with patch.object(sd, "begin_evaluation", side_effect=edit_first):
+            response = self.client.post(self.url + "/evaluate", json={"request_id": str(uuid4())})
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("latest version", response.json()["detail"])
+        self.assertEqual(sd.list_evaluations(self.original["id"]), [])
+
     def test_delete_requires_latest_and_explicit_confirmation_and_guards_earlier_attempts(self):
+        attempt, _ = sd.begin_evaluation(self.original["id"], uuid4(), "offline", ai.PROMPT_VERSION)
         body = self.changes()
         second = self.save(body)
         latest = "/setup-snapshots/" + second["id"]
         self.assertEqual(self.client.delete(self.url+"?all_versions=true").status_code,409)
         self.assertEqual(self.client.delete(latest).status_code,409)
-        attempt, _ = sd.begin_evaluation(self.original["id"], uuid4(), "offline", ai.PROMPT_VERSION)
+        retry = self.client.post(self.url + "/evaluate", json={"request_id": attempt["request_id"]})
+        self.assertEqual(retry.json(), attempt)
         self.assertEqual(self.client.delete(latest+"?all_versions=true").status_code,409)
         sd.finish_evaluation(attempt["id"], error="offline")
         self.assertEqual(self.client.delete(latest+"?all_versions=true").status_code,204)

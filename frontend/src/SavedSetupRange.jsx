@@ -111,7 +111,8 @@ function Comparison({ windows, custom }) {
   </section>
 }
 
-function SetupHistory({ context, side, history }) {
+function SetupHistory({ context, snapshot, history }) {
+  const side = snapshot.entry.direction
   const { alignment, custom_alignment: custom, factor_history: factors } = context.history
   const scope = context.full ? 'Full setup' : 'Captured session'
   const groups = [[custom ? scope : scope + ' · Custom range', alignment]]
@@ -119,30 +120,34 @@ function SetupHistory({ context, side, history }) {
   return <section className="review-detail sr-history">
     <h5>Alignment with the proposed {side}</h5>
     <div className="sr-alignment">
-      {groups.map(([name, group]) => <section key={name}>
-        <b>{name} · {group.total} H4</b>
-        <AlignmentDistribution hold={group} alignment={holdAlignmentText(group, side, true)} />
-      </section>)}
+      {groups.map(([name, group]) => {
+        const text = holdAlignmentText(group, side, true)
+        return <section key={name}>
+          <b>{name} · {group.total} H4</b>
+          <small>Average net {text.averageNet} · {group.total === 1 ? 'Latest net' : 'Last two nets'} {text.recentNets}</small>
+          <AlignmentDistribution hold={group} alignment={text} />
+        </section>
+      })}
     </div>
-    <ScoreHistory history={history} />
+    <ScoreHistory history={history} facts={snapshot.catalog?.facts} rules={snapshot.rule_evaluation?.rule_set} />
     {factors?.length > 0 && <FactorChanges history={factors} setup />}
   </section>
 }
 
-export default function SavedSetupRange({ review, snapshot, windows, onOpen }) {
+export default function SavedSetupRange({ review, snapshot, windows, onOpen, assessment }) {
   const context = review.score_context
   const { custom } = context
   const count = custom?.candle_count
   const maximum = snapshot.rule_evaluation?.rule_set?.max_points
   const rows = savedRangeCandles(snapshot, context)
   const showBars = rows.length > 1 && rows.every(row => netScoreDisplay(row, maximum)?.width != null)
-  const timeline = review.status === 'completed' ? assessmentTimeline(review, snapshot) : null
-  const canShowPrice = timeline?.rows.some(row => row.id === 'custom')
+  const timeline = review.status === 'completed' ? assessmentTimeline(review, snapshot, assessment) : null
+  const customWindow = timeline?.rows.find(row => row.id === 'custom')
   return <div className="review-overview sr-review">
     <div className="sr-heading">
       <h4 className="review-title">Saved range</h4>
       {count > 0 && <span>{count} H4 {count === 1 ? 'candle' : 'candles'}</span>}
-      {canShowPrice && <button type="button" onClick={() => onOpen('timeline')}>View on chart <span aria-hidden="true">→</span></button>}
+      {customWindow && <button type="button" onClick={() => onOpen('timeline', customWindow.id)}>View on chart <span aria-hidden="true">→</span></button>}
     </div>
     <div className="sr-dates">
       <time dateTime={custom?.start}>{stamp(custom?.start)}</time> → <time dateTime={custom?.end}>{stamp(custom?.end)}</time>
@@ -153,9 +158,9 @@ export default function SavedSetupRange({ review, snapshot, windows, onOpen }) {
     </div>
     {context.source === 'reconstructed' && <small>Earlier scores were reconstructed for this assessment.</small>}
     <Comparison windows={windows} custom={custom} />
-    {review.result.score_comparison && <div className="review-note">
+    {assessment === 'strategy' && review.result.score_comparison && <div className="review-note">
       <h5>AI interpretation</h5><p>{review.result.score_comparison}</p>
     </div>}
-    {timeline?.setupHistory && <SetupHistory context={context} side={snapshot.entry.direction} history={timeline.setupHistory} />}
+    {timeline?.setupHistory && <SetupHistory context={context} snapshot={snapshot} history={timeline.setupHistory} />}
   </div>
 }

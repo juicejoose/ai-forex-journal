@@ -1,6 +1,6 @@
 from datetime import datetime
 from uuid import UUID
-import json
+import assessment_inputs
 import logging
 
 from fastapi import APIRouter, HTTPException, Query, Response
@@ -194,18 +194,22 @@ def setup_router(get_client):
             raise HTTPException(404, "Setup snapshot not found.")
         return Response(status_code=204)
 
+    @router.get("/setup-snapshots/{snapshot_id}/evaluations/{evaluation_id}/inputs")
+    def inputs(snapshot_id: UUID, evaluation_id: UUID):
+        return assessment_inputs.read_inputs("setup", snapshot_id, evaluation_id)
+
     @router.post("/setup-snapshots/{snapshot_id}/evaluate")
     def evaluate(snapshot_id: UUID, entry: SetupEvaluateInput):
         record = read(snapshot_id)
         model = openai_model()
         try:
-            context = db.previous_score_context(snapshot_id, entry.request_id)
+            retry, context = db.evaluation_preflight(snapshot_id, entry.request_id)
             if context is not None:
                 start = entry.range_start or datetime.fromisoformat(context["latest"]["start"])
                 if (context.get("reconstruction_key") != entry.reconstruction_key
                         or datetime.fromisoformat(context["custom"]["start"]) != start):
                     raise db.SetupConflict("This AI request ID belongs to a different score range.")
-            else:
+            elif not retry:
                 context, rows = scores.assessment_inputs(record["snapshot"], entry.range_start, entry.reconstruction_key)
                 snapshot = record["snapshot"]
                 # Earlier captures can use only releases already archived at their original cutoff.
@@ -236,10 +240,9 @@ def setup_router(get_client):
         response = None
         try:
             evidence = ai.assessment_snapshot(record["snapshot"], attempt["score_context"])
-            response = get_client().responses.create(model=model, instructions=ai.INSTRUCTIONS,
-                input=json.dumps(ai.ai_input(evidence), allow_nan=False, separators=(",", ":")),
-                text={"format": ai.response_format(evidence)}, reasoning={"effort": "medium"},
-                max_output_tokens=6000, service_tier="default", store=False)
+            request = assessment_inputs.prepare_request("setup", attempt["id"], model, ai.INSTRUCTIONS,
+                                                        ai.ai_input(evidence), ai.response_format(evidence))
+            response = get_client().responses.create(**request)
             if response.status != "completed":
                 raise InvalidJournalEvidence("The AI response was incomplete.")
             result = ai.parse_assessment(response.output_text, evidence)

@@ -1,0 +1,102 @@
+.review-tree {
+  --wire: color-mix(in srgb, var(--text) 48%, var(--bg));
+  --ink: color-mix(in srgb, var(--accent) 75%, var(--text-h));
+  overflow-wrap: anywhere;
+}
+.review-tree .tree-actions { display: flex; gap: .35rem; }
+.review-tree .tree-actions button:disabled { opacity: .5; pointer-events: none; }
+.tree-root { width: min(100%, 30rem); margin: .75rem auto 0; }
+.tree-root .tree-node { border-color: var(--wire); }
+.tree-fork {
+  position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 1.5rem;
+}
+.tree-fork::before, .tree-branch::before, .tree-branch .tree-node::before, .tree-branch .tree-node::after {
+  content: ''; position: absolute; pointer-events: none; border: 0 solid var(--wire);
+}
+.tree-fork::before { top: 0; left: 50%; height: .75rem; border-left-width: 2px; }
+.tree-branch {
+  --wire: color-mix(in srgb, var(--ink) 44%, var(--bg));
+  --rail: .95rem; --gap: .48rem; position: relative; min-width: 0; padding-inline: .45rem;
+}
+.tree-calculation { --ink: var(--market); }
+.tree-branch::before {
+  top: -.75rem; height: .75rem; left: 50%; width: 50%;
+  border-width: 2px 0 0 2px; border-top-left-radius: 9px;
+}
+.tree-branch:last-child::before {
+  left: 0; border-width: 2px 2px 0 0; border-radius: 0 9px 0 0;
+}
+.tree-guide {
+  padding: .5rem .7rem; background: color-mix(in srgb, var(--ink) 8%, var(--bg));
+  border: 1px solid var(--wire); border-radius: 8px;
+}
+.review-tree .tree-guide h5 { display: flex; align-items: center; gap: .45rem; color: var(--ink); }
+.coach-dialog .review-tree .tree-guide p { font-size: .73rem; line-height: 1.42; margin: .25rem 0 0; color: var(--text-h); }
+.tree-step {
+  flex: none; width: 1.27rem; height: 1.27rem; display: grid; place-items: center;
+  font-size: .73rem; font-weight: 650; border-radius: 50%; color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 15%, var(--bg));
+}
+.tree-links { display: flex; flex-wrap: wrap; column-gap: .85rem; }
+.tree-node {
+  position: relative; border: 1px solid var(--line); border-radius: 9px;
+  color: var(--text-h); background: var(--bg);
+}
+.tree-branch .tree-node { margin: var(--gap) 0 0 calc(2 * var(--rail)); }
+.tree-branch .tree-node::before, .tree-branch .tree-node::after {
+  left: calc(-1 * var(--rail) - 1px); top: calc(-1 * var(--gap) - 2px); border-left-width: 2px;
+}
+.tree-branch .tree-node::before { bottom: -1px; }
+.tree-branch .tree-node:last-child::before { display: none; }
+.tree-branch .tree-node::after {
+  width: var(--rail); height: calc(1.58rem + var(--gap)); border-bottom-width: 2px; border-bottom-left-radius: 8px;
+}
+.coach-dialog .review-tree .tree-toggle {
+  justify-content: space-between; padding: .48rem .67rem; min-height: 44px; border-radius: inherit;
+  color: var(--text-h); border: 0; width: 100%;
+}
+.tree-node:has(> .tree-toggle:is(:hover,[aria-expanded=true])) { border-color: var(--ink); }
+.coach-dialog .review-tree .tree-toggle:is(:hover,[aria-expanded=true]) {
+  background: color-mix(in srgb, var(--ink) 5%, var(--bg));
+}
+.review-tree .tree-toggle svg { color: var(--ink); }
+.tree-toggle[aria-expanded=true] svg { transform: rotate(90deg); }
+.tree-caption { display: grid; gap: .13rem; flex: 1; min-width: 0; }
+.tree-name { display: flex; flex-wrap: wrap; gap: .18rem .45rem; justify-content: space-between; align-items: center; }
+.tree-name strong { font-size: .8rem; font-weight: 600; }
+.tree-value {
+  --tone: var(--ink);
+  font-size: .71rem; font-weight: 600; border-radius: 5px; padding: .11rem .34rem; color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 9%, var(--bg));
+}
+.tree-description { font-weight: 450; color: var(--text); font-size: .72rem; }
+.tree-detail { padding: .6rem .7rem; }
+.tree-detail dl { margin: 0; }
+.tree-detail dl > div {
+  position: relative; border-left: 1px solid var(--wire); padding: 0 0 .6rem .7rem; margin-left: .16rem;
+}
+.tree-detail dl > div:last-child { padding-bottom: 0; }
+.tree-detail dl > div::before {
+  content: ''; width: 6px; height: 6px; background: var(--ink); border-radius: 50%; position: absolute;
+  left: -3.5px; top: .36rem;
+}
+.tree-detail dt { color: var(--ink); font-size: .71rem; font-weight: 600; }
+.tree-detail dd { font-size: .76rem; margin: .08rem 0 0; white-space: pre-line; }
+.coach-dialog .review-tree .tree-link {
+  border: 0; padding: .2rem 0; color: var(--ink); margin-top: .35rem;
+}
+.coach-dialog .review-tree .tree-link:hover { text-decoration: underline; text-underline-offset: .15rem; }
+
+@container overview (max-width: 38rem) {
+  .tree-fork { display: block; padding: 0 0 0 1rem; }
+  .tree-fork::before { display: none; }
+  .tree-branch { --rail: .62rem; padding: .85rem 0 0; }
+  .tree-branch:first-child::after {
+    content: ''; position: absolute; left: -.7rem; top: 0; bottom: 0; border-left: 2px solid var(--wire);
+  }
+  .tree-fork .tree-branch::before {
+    top: 0; left: -.7rem; width: .7rem; height: 1.9rem;
+    border-width: 0 0 2px 2px; border-radius: 0 0 0 8px;
+  }
+  .review-tree .tree-actions { flex-wrap: wrap; }
+}

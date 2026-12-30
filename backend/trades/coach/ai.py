@@ -1,18 +1,17 @@
 """Bounded coach input and structured references to Python-owned trade evidence."""
 import json
-import re
 from datetime import datetime
 from pydantic import Field, ValidationError
 import independent_review as independent
 import overall_assessment as overall
-from journals.grounding import StrictModel, InvalidJournalEvidence, _check_explanation
+from journals.grounding import StrictModel, InvalidJournalEvidence
 from market.zone_history import history_description
 from market.zone_patterns import pattern_description
 from trades.coach.zone_context import coach_zone_context
 from trades.coach.readout import build_readout, current_zone_events
 from trades.coach.premise import PremiseCheck, validate_premise
 
-PROMPT_VERSION='trade_coach_v17_overrides'
+PROMPT_VERSION='trade_coach_v18_overrides'
 
 
 class CoachAssessment(StrictModel):
@@ -65,6 +64,8 @@ A missing trade-period average does not erase an available latest-candle score. 
 zone history cannot establish the absence of a pattern. Always acknowledge known conflicts.
 
 Unrealized pips are midpoint estimates, not broker liquidation values or proof a trade is good.
+When unrealized.pips is null, leave performance unknown. Never infer a gain, loss or
+price movement since entry from a pre-entry reference or its distances to levels and zones.
 Only initial stop/target levels are recorded. They are not confirmed current management levels;
 never invent a moved stop, an exit, stop execution, target fill, profit guarantee or discipline grade.
 The entry score may be reconstructed retrospectively. When trade_edited_at is present, trade details may have been corrected retrospectively. Entry notes and review notes are separate
@@ -192,7 +193,13 @@ def build_catalog(snapshot):
     for row in snapshot['recent_candles']:
         add(f"Recent in-trade H4 close {row['close_time']}: {row['direction']}, net {show(row['net_score'])}.",scope='recent',result=row)
     ref=snapshot['reference_price'];price=snapshot['unrealized']
-    add(f"Reference {ref['value']:.5f} at {ref['time']} ({ref['basis']}); midpoint price result {price['pips']} pips. This is not a broker exit quote and excludes spread and fees.",required=True,reference=ref,unrealized=price)
+    if price['pips'] is None:
+        reference_text = (f"The H4 close of {ref['value']:.5f} at {ref['time']} was before entry. "
+                          "Estimated pips are unavailable.")
+    else:
+        reference_text = (f"Reference {ref['value']:.5f} at {ref['time']} ({ref['basis']}); "
+                          f"midpoint price result {price['pips']} pips. This is not a broker exit quote and excludes spread and fees.")
+    add(reference_text, required=True, reference=ref, unrealized=price)
     levels=snapshot['initial_levels']
     add('Initial stop: '+str(levels['initial_stop_loss']['price'] or 'not recorded')+'; initial target: '+str(levels['initial_take_profit']['price'] or 'not recorded')+'. Current management levels have not been confirmed; distances are absolute pip distances from the reference, not order fills.',required=True,initial_levels=levels)
     zone_rows = snapshot.get('earlier_zone_candles', []) + snapshot['source_candles']
@@ -225,7 +232,10 @@ def build_catalog(snapshot):
     if not snapshot['zones']: limitations.append('No support/resistance zones were supplied.')
     if any(z['history']['status'] == 'partial_history' for z in snapshot['zones']):
         limitations.append('Some zone history is incomplete. Counts and frequencies cover only observed candles.')
-    if snapshot['quote']['status']!='available':limitations.append('Fresh quote unavailable: price context uses the last completed H4 close, not a live quote.')
+    if price['pips'] is None:
+        limitations.append('The reference and its distances to zones and initial levels describe the market before entry. No price at or after entry was available.')
+    elif snapshot['quote']['status']!='available':
+        limitations.append('Fresh quote unavailable: price context uses the last completed H4 close, not a live quote.')
     if not snapshot['covers_latest_close']:limitations.append('The latest scheduled H4 close is missing; the available evidence is older.')
     if not snapshot['recent_candles']:limitations.append('No H4 candle has closed during the hold; the latest context is the entry candle.')
     if full['candle_count'] and full['direction']=='insufficient_data':
@@ -265,8 +275,7 @@ def parse(raw,snapshot):
         result=CoachAssessment.model_validate(json.loads(raw,object_pairs_hook=unique))
         validate_premise(result.premise_checks, snapshot)
         for text in (result.summary, result.main_concern, *(c.explanation for c in result.premise_checks)):
-            _check_explanation(text)
-            if re.search(r'\b(guaranteed|guarantees|certain profit|buy now|sell now|close the trade|hold the trade)\b|\bconfirmed (breakout|retest|rejection|reversal)\b',text,re.I):raise ValueError('Unsupported instruction or certainty')
+            independent.check_interpretation(text)
         catalog=snapshot['catalog'];facts={f['id']:f for f in catalog['facts']};conditions={c['id']:c for c in catalog['conditions']}
         independent.validate_independent_review(result.independent_review, facts, conditions, snapshot.get('market_context'))
         overall.validate(result.overall_assessment, snapshot, facts)
