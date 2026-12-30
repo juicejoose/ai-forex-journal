@@ -1,4 +1,4 @@
-import ZoneCard, { ZoneRow } from './ZoneCard.jsx'
+import ZoneCard, { CriticalZoneInput, ZoneRow } from './ZoneCard.jsx'
 import { draftOrigin } from './tradeZones.js'
 
 export function TradeZoneRow({zone, source, children}) {
@@ -18,6 +18,7 @@ export function TradeZoneInputs({zone, maxOrigin, onChange, onRemove, onRestore,
     </select></label>}
     <label className="trade-zone-origin">Origin time (optional) · {Intl.DateTimeFormat().resolvedOptions().timeZone}
       <input type="datetime-local" value={zone.originAt} max={maxOrigin || undefined} onChange={e=>onChange({originAt:e.target.value, pickedOrigin:null})} /></label>
+    <CriticalZoneInput zone={zone} onChange={onChange} />
     {originPicker && !maxOrigin && <small className="trade-wide">Enter the trade time to pick an origin from the chart.</small>}
     {originPicker && <button className="trade-pick-origin" type="button" disabled={!originPicker.ready || !maxOrigin}
       aria-pressed={originPicker.key === zone.key} onClick={()=>originPicker.select(zone.key)}>

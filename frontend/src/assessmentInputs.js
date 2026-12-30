@@ -136,12 +136,27 @@ export function overallEvidence(review, snapshot) {
       !item.context_ids.every(id => Object.hasOwn(readings, id))) return null
   const pending = snapshot.catalog.readout?.hold_closes === 0
   const weighting = savedWeighting(review, snapshot)
-  if (!weighting && (review.prompt_version?.endsWith('_weighting') ||
+  if (!weighting && (review.prompt_version?.endsWith('_weighting') || review.prompt_version?.endsWith('_overrides') ||
       (snapshot.trade ? snapshot : review.score_context)?.weighting ||
       ['strongly_supported', 'strongly_contradicted', 'neutral'].includes(item.verdict))) return null
   const label = pending ? 'Awaiting H4 close' : overallLabels[item.verdict]
+  const overrides = weighting?.overrides
+  const adjusted = overrides && item.verdict !== weighting.verdict
+  const opinion = item.second_opinion
+  let advisory = null
+  if (overrides && typeof opinion?.would_downgrade === 'boolean' &&
+      (!opinion.would_downgrade || overrides.one_step) && typeof opinion.explanation === 'string' &&
+      Array.isArray(opinion.fact_ids) && opinion.fact_ids.every(id => facts.get(id)?.text) &&
+      Array.isArray(opinion.context_ids) && opinion.context_ids.every(id => ['structure', 'daily', 'weekly'].includes(id) && readings[id]) &&
+      Array.isArray(opinion.rule_ids) && opinion.rule_ids.every(id => overrides.triggers.includes(id)) &&
+      (opinion.fact_ids.length || opinion.context_ids.length || opinion.rule_ids.length)) {
+    advisory = { ...opinion, hypothetical: opinion.would_downgrade ? overrides.one_step : weighting.verdict,
+      facts: opinion.fact_ids.map(id => facts.get(id).text),
+      readings: opinion.context_ids.map(id => readings[id].join(' · ')) }
+  }
   return { verdict: item.verdict, tone: item.verdict.replace('strongly_', ''), weighting,
-    label: Number.isFinite(weighting?.score) ? label + ' · ' + signedPoints(weighting.score) + '/100' : label,
+    adjusted, advisory,
+    label: adjusted ? label + ' · Adjusted' : Number.isFinite(weighting?.score) ? label + ' · ' + signedPoints(weighting.score) + '/100' : label,
     classification: savedClassification(review, snapshot),
     explanation: item.explanation, cited, readings: item.context_ids.map(id => [...readings[id], id]) }
 }

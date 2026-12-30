@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setupChartZones, setupEditForm, setupEditRequest, setupRequest } from '../src/setupEvaluation.js'
 import { copySetupZones, zoneCopyOptions, zoneSources } from '../src/setupZoneReuse.js'
+import { zoneDrafts, tradeZoneEdits, zoneInputs } from '../src/tradeZones.js'
 
 const cutoff = '2026-11-03T22:00:00Z'
 const source = {
@@ -13,6 +14,25 @@ const source = {
   ],
 }
 const draft = () => setupEditForm({ entry: { direction: 'long', title: 'Independent setup', zones: [] } })
+
+test('a critical designation survives copying, trade review and edits, and can be cleared independently', () => {
+  const critical = structuredClone(source)
+  critical.zones[0].critical = true
+  const form = draft()
+  form.zones = copySetupZones(critical, [], [0])
+  assert.equal(setupEditRequest(form, 'edit', cutoff).zones[0].critical, true)
+  form.zones[0].critical = false
+  assert.equal('critical' in setupEditRequest(form, 'edit', cutoff).zones[0], false)
+  const context = { entry_zones: critical.zones }
+  const edits = { entryZonesEdited: true, entryZoneCorrections: zoneDrafts(critical.zones) }
+  assert.equal(zoneInputs(edits.entryZoneCorrections, Date.parse(cutoff), 'entry')[0].critical, true)
+  edits.entryZoneCorrections[0].critical = false
+  edits.entryZoneCorrections[1].critical = true
+  const updated = tradeZoneEdits(context, edits, cutoff, Date.parse(cutoff)).entry_zone_corrections
+  assert.equal('critical' in updated[0], false)
+  assert.equal(updated[1].critical, true)
+  assert.equal(critical.zones[0].critical, true)
+})
 
 test('reuse shows only other setups with zones at or before the current cutoff', () => {
   const items = [source, { ...source, id: 'editing' }, { ...source, id: 'future', cutoff_at: cutoff },

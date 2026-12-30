@@ -201,7 +201,7 @@ def fetch_snapshot(identifier):
 
 def _zone_inputs(snapshot):
     """Project only user inputs, including for older snapshots with enriched zones."""
-    fields = ("label", "kind", "lower", "upper", "timeframe", "origin_at", "observed_at")
+    fields = ("label", "kind", "lower", "upper", "timeframe", "origin_at", "observed_at", "critical")
     zones = snapshot["entry"].get("zones", snapshot.get("zones", []))
     return [{key: zone[key] for key in fields if key in zone} for zone in zones]
 

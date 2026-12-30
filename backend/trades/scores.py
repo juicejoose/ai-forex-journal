@@ -63,8 +63,15 @@ def build_scores(record, saved, now):
     if expected:
         warmup, selected = timeline._history(start,end)
         selected = [c for c in selected if c.complete and entered < c.close_time <= end]
-        if [c.open_time for c in selected] != expected:
-            raise md.MarketDataError('A candle that should have closed during this trade is missing. Retry when the provider data is available; missing candles are not scored as zero.',503)
+        received = [c.open_time for c in selected]
+        if received != expected:
+            missing = sorted(set(expected) - set(received))
+            if not missing:
+                raise md.MarketDataError('The trade candles do not match the EUR/USD trading schedule.', 503)
+            stamp = missing[0].astimezone(md.NY).strftime('%b %d, %Y at %I:%M %p %Z')
+            raise md.MarketDataError(
+                f'The completed H4 candle starting {stamp} is missing. Retry when OANDA has the data. '
+                'Missing candles are never scored as zero.', 503)
         series = warmup[-md.WARMUP_COUNT:] + selected
         indicators = md._indicator_rows(series,md.WARMUP_COUNT-2)
         catalog = {f'C{i+1}':c for i,c in enumerate(indicators[2:])}

@@ -161,7 +161,7 @@ function ZoneDetails({ zone, onSelect, trade }) {
             </button></li>)}</ul>
         </details>
         <details className="zh-definitions"><summary>How these observations are counted</summary>
-          <p>A visit groups consecutive H4 candles whose high–low ranges overlap the zone, including its edges. It does not count individual intrabar touches. Normal weekend closures do not split consecutive trading candles.</p>
+          <p>A visit groups consecutive H4 candles whose high–low ranges overlap the zone, including its edges. It does not count individual intrabar touches. Scheduled market closures do not split consecutive trading candles.</p>
           <p>Followup starts from the last overlapping candle’s close and covers up to three following completed, non-overlapping candles. It stops at a new visit, an unexpected data gap, or the cutoff. Positive/negative movement describes price change, not a trade outcome.</p>
           <p>The origin is your annotation. Visit counts do not establish when a zone formed or its strength. Rejection, breakout and retest matches, when available, are evaluated separately below.</p>
         </details>

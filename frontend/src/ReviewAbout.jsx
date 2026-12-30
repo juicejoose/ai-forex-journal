@@ -20,6 +20,10 @@ export function AssessmentGuide({ review, snapshot }) {
         onClick={() => setSelected(i)}>{full}</button>)}
     </div>}
     {classified && <p className="rd-help">Each label explains the input’s purpose. The columns show how each assessment can use it.</p>}
+    {(snapshot.trade ? snapshot : review.score_context)?.weighting?.overrides && <p className="rd-help">
+      Python checks recent H4 scores, changes of character and critical zones after weighting. Only Python can lower the official verdict.
+      The AI gives a separate opinion about the same baseline in Conditional overrides.
+    </p>}
     <Legend className="rd-legend">
       {classified ? <summary>Evidence classification &amp; legend</summary> : <h5>Legend</h5>}
       {classified && <p className="rd-help">The four factors and H4 structure are primary signals. Score history shows whether alignment persisted.
@@ -65,6 +69,7 @@ export function AssessmentRecord({ review, snapshot }) {
       <h5>{snapshot.trade ? 'Trade review' : 'Setup assessment'}</h5>
       <span className="rd-pill" data-tone={complete ? 'positive' : 'caution'}>{review.status}</span>
     </div>
+    {snapshot.market_closure && <p className="rd-help">Market closed at cutoff — {snapshot.market_closure.name}. Prices through {reviewStamp(snapshot.data_through)}.</p>}
     <dl className="rd-stats rd-times">{timing.map(([label, time]) => <div key={label}>
       <dt>{label}</dt><dd>{reviewStamp(time)}</dd>
     </div>)}</dl>

@@ -56,6 +56,20 @@ class MonthTests(MonthCase):
         self.enterContext(patch.object(month, "worker", return_value=nullcontext(Mock())))
         super().setUp()
 
+    def test_month_and_calendar_skip_only_closed_fx_sessions(self):
+        end = datetime(2027, 1, 8, tzinfo=timezone.utc)
+        with db.get_connection() as con:
+            dates = month.missing_dates(con, "2026-12", end)
+            self.assertIn("2026-12-24", dates)
+            self.assertNotIn("2026-12-25", dates)
+            self.assertIn("2026-12-31", dates)
+            self.assertNotIn("2027-01-01", month.missing_dates(con, "2027-01", end))
+            self.assertIn("2026-11-26", month.missing_dates(con, "2026-11", end))
+        calendar = self.client.get("/journals/calendar?month=2026-12").json()
+        self.assertEqual(calendar["closures"], {"2026-12-25": "Christmas Day"})
+        options = self.client.get("/range-journal/options").json()
+        self.assertEqual(options["closures"]["2026-12-25"], "Christmas Day")
+
     def test_preview_weekday_cutoffs_dst_and_any_saved_journal(self):
         self.manual("2026-10-19")
         preview = self.client.get(URL, params={"month": "2026-10"}).json()

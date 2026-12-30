@@ -12,6 +12,7 @@ class SetupZone(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     label: str = Field(min_length=1, max_length=80)
     kind: Literal["support", "resistance"]
+    critical: bool = Field(default=False, strict=True, exclude_if=lambda value: not value)
     lower: Price
     upper: Price
     timeframe: Literal["H4", "D1", "W1"] = "H4"

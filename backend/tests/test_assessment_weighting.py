@@ -142,7 +142,7 @@ class WeightingTests(unittest.TestCase):
         frozen.update(review_inputs(frozen, setup_rows=rows))
         answer = valid_assessment(snap, weighted=True)
         result = ai.parse_assessment(json.dumps(answer), frozen)
-        self.assertEqual(result["overall_assessment"]["verdict"], frozen["weighting"]["verdict"])
+        self.assertEqual(result["overall_assessment"]["verdict"], frozen["weighting"]["overrides"]["final_verdict"])
         for field, value in (("score", 100), ("verdict", "supported"), ("fact_ids", ["unknown"])):
             bad = deepcopy(answer)
             bad["overall_assessment"][field] = value

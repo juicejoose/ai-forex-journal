@@ -26,7 +26,7 @@ export default function TradeSessionScore({session, evidenceId, onShowEvidence})
         <p>{score.coverage}</p>
         {score.detail && <small>{score.detail}</small>}
         {!fresh && <small>Refresh needed · Last checked {sessionTime(view.as_of)}</small>}
-        {view.market_state === 'weekend_closed' && <small>Market closed · Friday session</small>}
+        {view.market_closure && <small>Market closed — {view.market_closure.name} · {formatDay(view.journal_date)}</small>}
       </>}
   </div>
 }
@@ -35,6 +35,7 @@ export function TradeSessionEvidence({view, evidenceId, headingRef, onOpenTodayB
   const ruleSet = view.rule_evaluation?.rule_set
   return <details className="trade-score-details trade-session-evidence">
     <summary className="trade-score-evidence-heading" id={evidenceId} ref={headingRef}>Today’s session score evidence</summary>
+    {view.market_closure && <p className="trade-help">Market closed — {view.market_closure.name}. Reopens {sessionTime(view.market_closure.reopens_at)}.</p>}
     <p className="trade-help">The session score for {formatDay(view.journal_date)} gives equal weight to each completed H4 candle, including candles that closed before trade entry.</p>
     <p className="trade-help">The New York session runs from {sessionTime(view.session.start)} to {sessionTime(view.session.end)}. {ruleSet && `Four-factor v${ruleSet.version}. `}Last checked {sessionTime(view.as_of)}.</p>
     {view.rule_evaluation?.candles.length > 0 ? <TradeCandleScoreTable label="Today's session candle scores"

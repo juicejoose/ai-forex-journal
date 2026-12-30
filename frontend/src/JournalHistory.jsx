@@ -64,6 +64,7 @@ export default function JournalHistory({ active, onOpen, onDelete, deletingId, b
   const loadingEntries = !entries
   const today = newYorkToday()
   const days = new Map((calendar?.data?.days ?? []).map((day) => [day.date, day]))
+  const closures = calendar?.data?.closures ?? {}
   const selectedDay = days.get(view.date)
   const selectedRange = formatSessionRangePips(selectedDay?.session_high, selectedDay?.session_low)
   const cells = calendarCells(view.month)
@@ -180,6 +181,7 @@ export default function JournalHistory({ active, onOpen, onDelete, deletingId, b
                 const count = savedDay?.journal_count ?? 0
                 const label = [
                   `${formatDay(date)}.`,
+                  closures[date] && `Market closed for ${closures[date]}.`,
                   loadingCalendar || calendar?.error ? 'Saved entries unavailable.' : `${countLabel(count)}.`,
                   count > 0 && `EUR/USD session change ${Number.isFinite(change) ? changeText : 'unavailable'}.`,
                   count > 0 && `Strategy average net score ${Number.isFinite(averageNet) ? `${formatAverageNet(averageNet)} points` : 'unavailable'}.`,
@@ -192,6 +194,7 @@ export default function JournalHistory({ active, onOpen, onDelete, deletingId, b
                     aria-controls="journal-day-entries" tabIndex={view.date === date ? 0 : -1}
                     onClick={() => selectDate(date)} onKeyDown={(event) => calendarKeyDown(event, date)} disabled={busy}>
                     <span className="jh-day-number">{Number(date.slice(-2))}</span>
+                    {closures[date] && !count && <span className="jh-day-metric" title={closures[date]}>Closed</span>}
                     {count > 0 && <>
                       <span className={`jh-day-change${changeText.length > 6 ? ' is-long' : ''}`} aria-hidden="true">{changeText}</span>
                       <span className="jh-day-metric jh-day-net" aria-hidden="true"
@@ -223,6 +226,7 @@ export default function JournalHistory({ active, onOpen, onDelete, deletingId, b
           <header className="jh-entries-heading">
             <span className="jh-eyebrow">SELECTED DATE</span>
             <h3 id="selected-date-heading">{formatDay(view.date)}</h3>
+            {closures[view.date] && <p className="jh-selected-source">Market closed — {closures[view.date]}</p>}
             {Number.isFinite(selectedDay?.change_percent) && <p className={`jh-session-change jh-text-${changeTone(selectedDay.change_percent)}`}>
               {formatChange(selectedDay.change_percent)}<span>EUR/USD session</span>
             </p>}
@@ -242,7 +246,8 @@ export default function JournalHistory({ active, onOpen, onDelete, deletingId, b
           {entries?.data?.total === 0 && <div className="jh-empty-state">
             <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect x="8" y="9" width="24" height="25" rx="4" stroke="currentColor" strokeWidth="1.5" /><path d="M8 17h24M14 6v7M26 6v7M15 24h10M15 28h6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
             <h4>No entries for this date</h4>
-            <p>Choose a marked day to read its journals, or save a new journal for this session.</p>
+            <p>{closures[view.date] ? 'There was no EUR/USD session for this date. Choose a trading day.'
+              : 'Choose a marked day to read its journals, or save a new journal for this session.'}</p>
           </div>}
           {entries?.data && entries.data.items.length > 0 && <ul className="jh-entry-list">
             {entries.data.items.map((journal) => {

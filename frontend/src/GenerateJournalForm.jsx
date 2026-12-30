@@ -25,7 +25,7 @@ export default function GenerateJournalForm({ pair, journalDate, timeframe, stra
             <div className="gf-field">
               <label htmlFor="journal-date">Journal date <span className="gf-required" aria-hidden="true">Required</span></label>
               <input id="journal-date" type="date" value={journalDate} onChange={(event) => onDateChange(event.target.value)} disabled={busy} aria-required="true" aria-describedby="session-help" />
-              <p id="session-help" className="gf-help">Choose a completed weekday session.</p>
+              <p id="session-help" className="gf-help">Choose a completed EUR/USD trading session. Weekends and market closures are excluded.</p>
             </div>
             <div className="gf-fixed-fields">
               <div className="gf-field"><label htmlFor="pair">Currency pair</label><input id="pair" type="text" value={pair} readOnly /></div>

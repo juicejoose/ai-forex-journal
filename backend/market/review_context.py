@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta
 from math import fsum, isclose, isfinite
 
+from market import hours
 from market.data import CANDLE_DURATION, NY, UTC, session_bounds
 from market.structure import swing_structure
 
@@ -13,13 +14,6 @@ RANGE_BARS = 6
 RANGE_MULTIPLE = 2
 
 
-def _previous_day(day):
-    day -= timedelta(days=1)
-    while day.weekday() >= 5:
-        day -= timedelta(days=1)
-    return day
-
-
 def _bars(rows, through):
     """Walk back from the saved close. A missing trading bar breaks H4 continuity."""
     by_close = {}
@@ -28,9 +22,8 @@ def _bars(rows, through):
         closed = datetime.fromisoformat(row["close_time"])
         if closed > through or row.get("complete") is False:
             continue
-        local = opened.astimezone(NY)
-        day = local.date() + timedelta(days=int(local.hour >= 17))
-        if day.weekday() >= 5 or closed - opened != CANDLE_DURATION:
+        day = hours.label_at(opened)
+        if not hours.is_session(day) or closed - opened != CANDLE_DURATION:
             continue
         start, _ = session_bounds(day)
         if (opened - start) % CANDLE_DURATION:
@@ -46,10 +39,7 @@ def _bars(rows, through):
     series = []
     while row := by_close.get(through):
         series.append(row)
-        through = datetime.fromisoformat(row["open_time"])
-        local = through.astimezone(NY)
-        if local.weekday() == 6 and local.hour == 17:
-            through = session_bounds(_previous_day(local.date()))[1]
+        through = hours.previous_close(datetime.fromisoformat(row["open_time"]))
     return list(reversed(series)), by_close
 
 
@@ -78,21 +68,26 @@ def _periods(by_close, through, weekly):
     # Each day ends at 17:00 New York. Never substitute a partial or older period.
     local = through.astimezone(NY)
     day = local.date()
-    if local.hour < 17 or day.weekday() >= 5:
-        day = _previous_day(day)
+    if local.hour < 17 or not hours.is_session(day):
+        day = hours.previous_session(day)
     if weekly:
-        day -= timedelta(days=(day.weekday() - 4) % 7)
+        friday = day + timedelta(days=4 - day.weekday())
+        # A Friday holiday makes the prior trading session the week's last.
+        if hours.previous_session(friday + hours.DAY) > day:
+            friday -= timedelta(days=7)
+        day = friday
     periods = []
     for _ in range(3):
-        start = session_bounds(day - timedelta(days=4 if weekly else 0))[0]
-        end = session_bounds(day)[1]
-        bars = [by_close.get(start + i * CANDLE_DURATION) for i in range(1, 31 if weekly else 7)]
+        first = hours.next_session(day - timedelta(days=4)) if weekly else day
+        last = hours.previous_session(day + hours.DAY) if weekly else day
+        start, end = session_bounds(first)[0], session_bounds(last)[1]
+        bars = [by_close.get(at + CANDLE_DURATION) for at in hours.scheduled_bars(start, end)]
         if not all(bars):
             break
         periods.append({"start": start.isoformat(), "end": end.isoformat(), "open": bars[0]["open"],
                         "high": max(b["high"] for b in bars), "low": min(b["low"] for b in bars),
                         "close": bars[-1]["close"]})
-        day = day - timedelta(days=7) if weekly else _previous_day(day)
+        day = day - timedelta(days=7) if weekly else hours.previous_session(day)
     periods.reverse()
     direction = None
     if len(periods) == 3:

@@ -16,6 +16,16 @@ export default function ZoneCard({count, onAdd, onReuse, disabled, children}) {
   </fieldset>
 }
 
+export function CriticalZoneInput({ zone, onChange }) {
+  const support = zone.kind === 'support'
+  return <label className="critical-zone">
+    <input type="checkbox" checked={Boolean(zone.critical)} onChange={e => onChange({ critical: e.target.checked })} />
+    <span>Critical zone
+      <small>For {support ? 'longs' : 'shorts'}, an H4 close {support ? 'below support' : 'above resistance'} caps support at Mixed evidence until a close {support ? 'above' : 'below'} the zone.</small>
+    </span>
+  </label>
+}
+
 function price(value) {
   return value && Number.isFinite(Number(value)) ? Number(value).toFixed(5) : '—'
 }
@@ -24,7 +34,7 @@ export function ZoneRow({zone, source, origin, startOpen, children}) {
   const summary = <>
     <span className="zone-line"><strong>{zone.label || 'Unnamed zone'}</strong><span>{source}</span></span>
     <span className="zone-line">
-      <span>{zone.kind === 'support' ? 'Support' : 'Resistance'} · {zone.timeframe}</span>
+      <span>{zone.kind === 'support' ? 'Support' : 'Resistance'} · {zone.timeframe}{zone.critical && ' · Critical'}</span>
       <span>{price(zone.lower)} – {price(zone.upper)}</span>
     </span>
     {origin && <small>Origin · <time dateTime={origin}>{setupTime(origin)}</time></small>}

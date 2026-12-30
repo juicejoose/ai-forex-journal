@@ -7,6 +7,30 @@ export const componentNames = {
 
 export const signedPoints = n => Number.isFinite(n) ? (n > 0 ? '+' : '') + n : '—'
 
+export const overrideNames = {
+  opposing_choch: 'Opposing change of character', two_closes: 'Two opposing closes',
+  three_closes: 'Sustained opposition', critical_zone: 'Critical zone broken',
+}
+
+function consistentVerdict(value, review, through) {
+  const official = review.result?.overall_assessment?.verdict
+  const rules = value.overrides
+  if (!rules) return !review.prompt_version?.endsWith('_overrides') && value.verdict === official
+  if (rules.version !== 1 || !Array.isArray(rules.triggers) || !Array.isArray(rules.recent) || rules.recent.length > 3 ||
+      (rules.opposing_choch_at && !(Date.parse(rules.opposing_choch_at) <= through)) ||
+      !Array.isArray(rules.critical_zones) || rules.final_verdict !== official ||
+      rules.triggers.includes('critical_zone') !== rules.critical_zones.some(z => z?.status === 'broken') ||
+      !rules.triggers.every(id => Object.hasOwn(overrideNames, id)) ||
+      !rules.recent.every(c => Number.isFinite(c?.net_score) && Date.parse(c.close_time) <= through) ||
+      !rules.critical_zones.every(z => z?.id && (!z.broken_at || Date.parse(z.broken_at) <= through) &&
+        (!z.reclaimed_at || Date.parse(z.reclaimed_at) <= through))) return false
+  const step = value.verdict === 'strongly_supported' ? 'supported' : value.verdict === 'supported' ? 'mixed' : null
+  const capped = rules.triggers.some(id => ['three_closes', 'critical_zone'].includes(id))
+  const severity = capped ? 'cap' : rules.triggers.length ? 'step' : 'none'
+  return rules.one_step === step && rules.severity === severity &&
+    official === (step && rules.triggers.length ? capped ? 'mixed' : step : value.verdict)
+}
+
 export function savedWeighting(review, snapshot) {
   const value = (snapshot.trade ? snapshot : review.score_context)?.weighting
   if (!value) return null
@@ -14,7 +38,7 @@ export function savedWeighting(review, snapshot) {
   const through = Date.parse(value.through)
   if (value.version !== 1 || value.side !== side || !['long', 'short'].includes(side) ||
       through !== Date.parse(snapshot.data_through) || !(through <= Date.parse(snapshot.cutoff_at)) ||
-      value.verdict !== review.result?.overall_assessment?.verdict ||
+      !consistentVerdict(value, review, through) ||
       !Array.isArray(value.components) || ![4, 5].includes(value.max_points)) return null
   if (value.limitation) {
     return value.verdict === 'insufficient_evidence' && value.score === null && value.coverage === 0 &&

@@ -139,7 +139,10 @@ export default function TodayPage({ active, busy, onBusyChange, onDirtyChange, o
               <span className="today-coverage"><strong>{view.session.candle_count} / 6</strong> closed</span>
             </div>
             {!fresh && <p className="today-notice" role="status">Refresh needed · Last checked {stamp(view.as_of)}.</p>}
-            {view.market_state === 'weekend_closed' && <p className="today-notice">Weekend closure · Showing the latest Friday session. The next scheduled opening is {stamp(view.next_open)}.</p>}
+            {view.market_closure && <p className="today-notice" role="status">
+              Market closed — {view.market_closure.name}. Reopens {stamp(view.market_closure.reopens_at)}.
+              {snapshot?.data_through && <> Showing completed H4 data through {stamp(snapshot.data_through)}.</>}
+            </p>}
             <ol className="today-slots" aria-label="Six session candles">{view.slots.map(slot => <li key={slot.candle_id} className={`today-slot today-${slot.status}`}
               aria-label={`${slot.candle_id} · ${clock(slot.open_time)} – ${clock(slot.close_time)} · ${slot.status === 'completed' ? 'Completed' : slot.status === 'forming' ? 'Forming, score pending' : 'Upcoming, pending'}`}>
               <span aria-hidden="true">{slot.status === 'completed' ? '✓' : slot.status === 'forming' ? formingSymbol : '·'}</span><strong aria-hidden="true">{slot.candle_id}</strong>

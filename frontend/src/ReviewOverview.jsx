@@ -1,5 +1,7 @@
 import { scoreDirection, signedScore } from './tradeScores.js'
 import { netScoreDisplay } from './reviewScores.js'
+import { overallLabels } from './assessmentInputs.js'
+import { signedPoints } from './assessmentWeighting.js'
 import './ReviewOverview.css'
 
 const icons = {
@@ -27,14 +29,20 @@ function Verdict({ overall, forming, snapshot, onOpen }) {
   return <section className="review-verdict" aria-label="Overall AI assessment" data-tone={waiting ? 'waiting' : overall.tone}>
     <div className="review-line">
       <h4><span className="review-medallion"><Icon name={waiting ? 'waiting' : overall.tone} /></span>
-        <span><small>{overall.weighting ? 'Weighted assessment' : 'Overall AI assessment'}</small>{overall.label}</span>
+        <span><small>{overall.weighting?.overrides ? 'Official assessment · Python' : overall.weighting ? 'Weighted assessment' : 'Overall AI assessment'}</small>{overall.label}</span>
       </h4>
       <button type="button" onClick={() => onOpen('verdict')}>Why this verdict <Icon name="arrow" /></button>
     </div>
     <p>{overall.explanation}</p>
-    {overall.weighting && <button className="review-weight-link" type="button" onClick={() => onOpen('weighting')}>
-      {overall.weighting.score !== null && 'Coverage ' + overall.weighting.coverage + '% · '}View weighting <Icon name="arrow" />
-    </button>}
+    {overall.weighting && <div className="review-weight-links">
+      <button className="review-weight-link" type="button" onClick={() => onOpen('weighting')}>
+        {overall.adjusted ? 'Baseline · ' + overallLabels[overall.weighting.verdict] + ' ' + signedPoints(overall.weighting.score) + '/100'
+          : (overall.weighting.score !== null ? 'Coverage ' + overall.weighting.coverage + '% · ' : '') + 'View weighting'} <Icon name="arrow" />
+      </button>
+      {overall.weighting.overrides && <button className="review-weight-link" type="button" onClick={() => onOpen('overrides')}>
+        Overrides &amp; AI second opinion <Icon name="arrow" />
+      </button>}
+    </div>}
     {forming?.hasAlert && <button type="button" className="review-provisional" onClick={() => onOpen('forming')}>
       <span>{forming.headline} · Unconfirmed</span><Icon name="arrow" />
     </button>}

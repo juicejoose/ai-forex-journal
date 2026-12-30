@@ -25,6 +25,17 @@ class SessionJournalTests(ScoredJournalTestCase):
         context = build_summary_context(self.snapshot, self.evaluation)
         self.ai.return_value.output_text = json.dumps(valid_scored_commentary(context))
 
+    def test_holiday_auto_save_and_previously_queued_closure(self):
+        eve = datetime(2026, 12, 24, 22, tzinfo=timezone.utc)
+        self.assertEqual(schedule.configure(True, eve)["next_date"], "2026-12-28")
+        with db.get_connection(write=True) as con:
+            con.execute("UPDATE journal_schedule SET next_date='2026-12-25',ready_at=? WHERE id=1",
+                        ((eve + timedelta(days=1)).isoformat(),))
+        schedule.init_schedule()
+        self.assertEqual(schedule.get_schedule()["next_date"], "2026-12-28")
+        schedule.run_due(main._automatic_draft, eve + timedelta(days=2))
+        self.market.assert_not_called()
+
     def test_api_is_opt_in_and_repeated_enable_preserves_pending_date(self):
         self.assertFalse(self.client.get(URL).json()["enabled"])
         schedule.run_due(main._automatic_draft, CLOSE)

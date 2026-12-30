@@ -4,7 +4,8 @@ import './GenerateJournalForm.css'
 
 export default function CustomRangeForm({ start, end, notes, options, optionsError, onRetry,
   onStart, onEnd, onNotes, onSubmit, busy, loading, error }) {
-  const details = customRangeDetails(start, end, options?.max_calendar_days ?? 31)
+  const details = customRangeDetails(start, end, options?.max_calendar_days ?? 31, options?.closures)
+  const closures = Object.entries(options?.closures ?? {}).filter(([date]) => date >= start && date <= end)
   return <section className="generate-form" aria-labelledby="custom-heading">
     <header className="page-heading">
       <div>
@@ -23,12 +24,13 @@ export default function CustomRangeForm({ start, end, notes, options, optionsErr
             <p className="gf-help">Both dates are included. Up to {options?.max_calendar_days ?? 31} calendar days.</p>
             <div className="gf-fixed-fields"><div className="gf-field"><label htmlFor="custom-pair">Currency pair</label><input id="custom-pair" value="EUR/USD" readOnly /></div><div className="gf-field"><label htmlFor="custom-timeframe">Candle timeframe</label><input id="custom-timeframe" value="4 hours" readOnly /></div></div>
             <div className="gf-window"><span className="gf-window-label">FULL NEW YORK SESSIONS</span>
-              <p>Each trading date covers 5 PM the previous day through 5 PM on that date. Weekends are skipped.</p>
-              <p>The selected end date’s 5 PM cutoff must have passed. Missing weekday candles stop generation.</p></div>
+              <p>Each session runs from 5 PM the previous day to 5 PM on the selected trading date. Weekends and scheduled EUR/USD closures are skipped.</p>
+              <p>The end date’s 5 PM cutoff must have passed. Missing scheduled candles stop generation.</p></div>
           </section>
           <section className="gf-card cr-coverage" aria-live="polite"><h3>Your analysis window</h3>
             {details.error ? <p>{details.error}</p> : <><strong>{details.dates.length} trading sessions · {details.candleCount} candles</strong>
               <p>{formatDay(details.firstOpenDate)} at 5 PM<br />through {formatDay(details.lastCloseDate)} at 5 PM</p><p>America/New_York · Daylight saving time is handled automatically.</p></>}
+            {start && end && closures.map(([day, name]) => <p key={day}>{formatDay(day)} · {name} · Market closed</p>)}
           </section>
         </div>
         <div className="gf-main-column">

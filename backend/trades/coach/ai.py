@@ -12,7 +12,7 @@ from trades.coach.zone_context import coach_zone_context
 from trades.coach.readout import build_readout, current_zone_events
 from trades.coach.premise import PremiseCheck, validate_premise
 
-PROMPT_VERSION='trade_coach_v16_weighting'
+PROMPT_VERSION='trade_coach_v17_overrides'
 
 
 class CoachAssessment(StrictModel):
@@ -26,7 +26,7 @@ class CoachAssessment(StrictModel):
     watch_conditions: list[str] = Field(max_length=4)
     invalidation_conditions: list[str] = Field(max_length=4)
     independent_review: independent.IndependentReview
-    overall_assessment: overall.OverallExplanation
+    overall_assessment: overall.ReviewedExplanation
 
 
 INSTRUCTIONS='''You are a technical review copilot for an already-open, manually recorded EUR/USD H4 trade.
@@ -241,6 +241,7 @@ def ai_input(snapshot):
             'entry_zones_corrected':snapshot.get('entry_zones_corrected', False),
             'cutoff_at':snapshot['cutoff_at'],'data_through':snapshot['data_through'],'rule_set':snapshot['rule_set'],
             'market_context':snapshot.get('market_context'),
+            'market_closure':snapshot.get('market_closure'),
             'forming_candle':snapshot.get('forming_candle'),
             'overall_basis':overall.basis(snapshot),
             'evidence_classification':snapshot.get('evidence_classification'),

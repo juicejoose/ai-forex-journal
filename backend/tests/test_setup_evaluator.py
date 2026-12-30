@@ -65,7 +65,9 @@ def sample_overall(catalog, limited=False, *, weighted=False):
     conflict = next((f["id"] for f in facts if f["role"] == "conflicts"), None)
     verdict = ("insufficient_evidence" if limited else "mixed" if support and conflict else
                "supported" if support else "contradicted" if conflict else "insufficient_evidence")
-    return {**({} if weighted or catalog.get("weighting") else {"verdict": verdict}),
+    advisory = {"would_downgrade": False, "explanation": "The supplied factors do not warrant an additional caution.",
+                "fact_ids": [support or conflict or facts[0]["id"]], "context_ids": [], "rule_ids": []}
+    return {**({"second_opinion": advisory} if weighted or catalog.get("weighting") else {"verdict": verdict}),
             "explanation": "The factor readings need to be considered alongside the risk of overlapping evidence.",
             "fact_ids": [key for key in (support, conflict) if key] or [facts[0]["id"]],
             "context_ids": ["blind_spots"]}
@@ -324,9 +326,10 @@ class SetupPersistenceAndAPITests(unittest.TestCase):
         self.assertEqual(first["status"], "completed")
         self.assertEqual(first["provider_model"], "test-model")
         self.assertEqual(first["requested_model"], "gpt-6.2-sol")
-        self.assertEqual(first["prompt_version"], "setup_review_v16_weighting")
+        self.assertEqual(first["prompt_version"], "setup_review_v17_overrides")
         self.assertEqual(first["result"]["overall_assessment"], {
-            **sample_overall(self.snap["catalog"], weighted=True), "verdict": first["score_context"]["weighting"]["verdict"]})
+            **sample_overall(self.snap["catalog"], weighted=True),
+            "verdict": first["score_context"]["weighting"]["overrides"]["final_verdict"]})
         self.assertEqual(first["result"]["independent_review"], sample_independent_review(self.snap["catalog"]))
         self.assertEqual(self.client.post(url, json=body).json(), first)
         self.provider.assert_called_once()

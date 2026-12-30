@@ -30,7 +30,7 @@ function ZoneChoices({ source, existing, onApply }) {
           <input type="checkbox" checked={checked} disabled={duplicate || (!checked && full)} onChange={() => toggle(index)} />
           <span>
             <strong>{zone.label}</strong>
-            <span>{zone.kind === 'support' ? 'Support' : 'Resistance'} · {zone.timeframe ?? 'H4'} · {zone.lower} – {zone.upper}</span>
+            <span>{zone.kind === 'support' ? 'Support' : 'Resistance'} · {zone.timeframe ?? 'H4'} · {zone.lower} – {zone.upper}{zone.critical && ' · Critical'}</span>
             {zone.origin_at && <small>Origin · {setupTime(zone.origin_at)}</small>}
             {duplicate ? <small>Already in this setup</small> : label !== zone.label && <small>Copies as “{label}”</small>}
           </span>

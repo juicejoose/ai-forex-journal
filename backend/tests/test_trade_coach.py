@@ -160,6 +160,41 @@ class CoachTests(unittest.TestCase):
 
     def url(self,record):return '/trades/'+record['id']+'/coach-reviews'
 
+    def test_refresh_over_christmas_then_reopen_and_reject_missing_real_close(self):
+        from tests.test_market_hours import christmas_feed, HOLIDAY, EVE, REOPEN
+        source = christmas_feed()
+        self.market.side_effect = None
+        self.market.return_value = source
+        Clock.value = HOLIDAY
+        with patch.object(td, 'datetime', Clock), patch.object(sm, 'datetime', Clock):
+            record = self.create(entry_at='2026-12-24T10:00:00-05:00')
+            first = self.review(record)
+            snap = first['snapshot']
+            self.assertEqual(snap['data_through'], EVE.isoformat())
+            self.assertTrue(snap['covers_latest_close'])
+            self.assertEqual(len(snap['full_trade']['candles']), 2)
+            self.assertIsNone(snap['forming_candle'])
+            self.assertEqual(snap['reference_price']['basis'], 'last_completed_close')
+            self.quote.assert_not_called()
+            sent = json.loads(self.ai.call_args.kwargs['input'])
+            self.assertEqual(sent['market_closure']['name'], 'Christmas Day')
+            self.assertEqual(sent['weighting']['through'], EVE.isoformat())
+            Clock.value = REOPEN + timedelta(hours=4)
+            self.quote.side_effect = md.MarketDataError('No quote in this fixture')
+            after = self.review(record)['snapshot']
+            self.assertIsNone(after['market_closure'])
+            self.assertEqual(len(after['full_trade']['candles']), 3)
+            self.assertEqual(len(after['weighting']['overrides']['recent']), 3)
+            self.assertEqual(after['data_through'], Clock.value.isoformat())
+            self.assertEqual(self.client.get(self.url(record)+'/'+first['id']).json()['snapshot'], snap)
+            # Even an older, genuinely missing bar in the same trade must still block the review.
+            source['candles'] = [r for r in source['candles'] if r['time'] != (EVE-timedelta(hours=4)).isoformat()]
+            failed = self.client.post(self.url(record), json={'request_id': str(uuid4())}).json()
+            self.assertEqual(failed['status'], 'failed')
+            self.assertIn('missing', failed['error_message'])
+            self.assertIn('Dec 24, 2026 at 01:00 PM EST', failed['error_message'])
+            self.assertEqual(self.ai.call_count, 2)
+
     def review(self,record,body=None):
         response=self.client.post(self.url(record),json=body or {'request_id':str(uuid4())})
         self.assertEqual(response.status_code,200,response.text)
@@ -242,7 +277,8 @@ class CoachTests(unittest.TestCase):
         self.assertEqual(payload['evidence_classification'], snap['evidence_classification'])
         self.assertEqual(payload['weighting'], snap['weighting'])
         self.assertEqual([c['candle_count'] for c in snap['weighting']['components'][:2]], [1, 5])
-        self.assertEqual(review['result']['overall_assessment']['verdict'], snap['weighting']['verdict'])
+        self.assertEqual(review['result']['overall_assessment']['verdict'], snap['weighting']['overrides']['final_verdict'])
+        self.assertIn('second_opinion', review['result']['overall_assessment'])
         groups = snap['evidence_classification']['groups']
         self.assertEqual(groups['score_history']['category'], 'primary_signal')
         self.assertEqual(groups['score_history']['use'], 'context')
@@ -270,6 +306,7 @@ class CoachTests(unittest.TestCase):
         snap['market_context']['weekly']['direction'] = 'falling' if bullish else 'rising'
         answer = assessment(ai.ai_input(snap))
         answer['overall_assessment'] = {
+            'second_opinion': answer['overall_assessment']['second_opinion'],
             'verdict': 'mixed', 'explanation': 'The latest signal and weekly closes disagree.',
             'fact_ids': [fact['id']], 'context_ids': ['weekly'],
         }
@@ -277,7 +314,7 @@ class CoachTests(unittest.TestCase):
             ai.parse(json.dumps(answer), snap)
         answer['overall_assessment'].pop('verdict')
         parsed = ai.parse(json.dumps(answer), snap)
-        self.assertEqual(parsed['overall_assessment']['verdict'], snap['weighting']['verdict'])
+        self.assertEqual(parsed['overall_assessment']['verdict'], snap['weighting']['overrides']['final_verdict'])
         self.assertEqual(parsed['assessment'], original['strategy_alignment'])
         self.assertNotEqual(parsed['assessment'], 'mixed')
         self.assertEqual(snap['catalog']['readout'], original)
@@ -287,7 +324,7 @@ class CoachTests(unittest.TestCase):
                              entry_observations='I was watching a speech.')
         review = self.review(record, {'request_id':str(uuid4()), 'observations':'New review-only note.'})
         snap = review['snapshot']
-        self.assertEqual(review['prompt_version'], 'trade_coach_v16_weighting')
+        self.assertEqual(review['prompt_version'], 'trade_coach_v17_overrides')
         self.assertEqual(review['result']['premise_checks'][0]['excerpt'], record['entry']['entry_reason'])
         facts = snap['premise_evidence']
         for f in facts:
@@ -480,7 +517,7 @@ class CoachTests(unittest.TestCase):
         for x,y in zip(left,right):self.assertEqual(y['role'],{'supports':'conflicts','conflicts':'supports'}.get(x['role'],x['role']))
 
     def test_coach_inherits_drawn_trade_zones_with_or_without_a_linked_setup(self):
-        zone = {'label':'Logged floor','kind':'support','lower':'1.105','upper':'1.106'}
+        zone = {'label':'Logged floor','kind':'support','lower':'1.105','upper':'1.106','critical':True}
         saved = sd.store_snapshot(uuid4(),{},snapshot())
         for setup_id,source in ((None,'trade_entry_zones'),(saved['id'],'setup_and_trade_entry_zones')):
             record = self.create(entry_zones=[zone],setup_id=setup_id)
@@ -488,8 +525,11 @@ class CoachTests(unittest.TestCase):
             self.assertEqual(inherited['zone_source'],source)
             expected = [z['label'] for z in saved['snapshot']['zones']] if setup_id else []
             self.assertEqual([z['label'] for z in inherited['zones']], [*expected,zone['label']])
+            self.assertTrue(inherited['zones'][-1]['critical'])
+            self.assertEqual(inherited['weighting']['overrides']['critical_zones'][0]['id'], inherited['zones'][-1]['id'])
             override = self.review(record,{'request_id':str(uuid4()),'zones':[]})['snapshot']
             self.assertEqual(override['zones'],[])
+            self.assertEqual(override['weighting']['overrides']['critical_zones'],[])
             self.assertEqual(override['entry_score'],inherited['entry_score'])
             self.assertEqual(override['full_trade'],inherited['full_trade'])
 

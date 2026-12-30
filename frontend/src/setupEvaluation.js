@@ -79,6 +79,7 @@ export function setupRequest(form, requestId, preview = null) {
 export function savedZoneForm(zone, key) {
   return {
     key, saved: true, label: zone.label, kind: zone.kind, timeframe: zone.timeframe ?? 'H4',
+    ...(zone.critical ? { critical: true } : {}),
     lower: String(zone.lower), upper: String(zone.upper), observedAt: zone.observed_at,
     originalOrigin: zone.origin_at, originAt: zone.origin_at ? localInputTime(zone.origin_at) : '',
   }
@@ -134,6 +135,7 @@ export function setupEditRequest(form, requestId, cutoffAt) {
       origin = value === zone.originalOrigin ? value : date.toISOString()
     }
     return { label, kind: zone.kind, lower, upper, timeframe: zone.timeframe,
+      ...(zone.critical ? { critical: true } : {}),
       ...(zone.observedAt ? { observed_at: zone.observedAt } : {}), ...(origin ? { origin_at: origin } : {}) }
   })
   const plan = form.assessmentMode === 'market_setup' ? null : tradePlanRequest(form.tradePlan, form.direction)

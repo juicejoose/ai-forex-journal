@@ -3,19 +3,17 @@
 import json
 import os
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime
 from math import isfinite
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
-from zoneinfo import ZoneInfo
 
+from market import hours
+from market.hours import NY, UTC, H4 as CANDLE_DURATION
 from market.indicators import ema, rsi, sma, sma_nullable, squeeze_momentum
 
 
-NY = ZoneInfo("America/New_York")
-UTC = timezone.utc
-CANDLE_DURATION = timedelta(hours=4)
 WARMUP_COUNT = 300
 CHART_HISTORY_COUNT = 60
 EMA_PERIOD = 20
@@ -56,10 +54,7 @@ def session_bounds(journal_date: date) -> tuple[datetime, datetime]:
     """Return UTC bounds; create both 5 p.m. boundaries in New York first."""
     if journal_date == date.min:
         raise MarketDataError("Choose a later journal date.", 422)
-    previous_date = journal_date - timedelta(days=1)
-    start = datetime.combine(previous_date, time(17), tzinfo=NY)
-    end = datetime.combine(journal_date, time(17), tzinfo=NY)
-    return start.astimezone(UTC), end.astimezone(UTC)
+    return hours.bounds(journal_date)
 
 
 def _fetch_candles(end: datetime | None, count: int = WARMUP_COUNT + 50, *, start: datetime | None = None) -> dict:
@@ -137,6 +132,10 @@ def _parse_candles(data: dict, cutoff: datetime, *, include_forming=False) -> li
                     or local.minute or local.second or local.microsecond):
                 raise ValueError("Misaligned H4 candle")
 
+            if hours.label_at(opened_at) in hours.CLOSED_SESSIONS:
+                continue
+            if not item["complete"] and hours.closure_at(cutoff):
+                continue
             prices = [float(item["mid"][key]) for key in ("o", "h", "l", "c")]
             opened, high, low, closed = prices
             if (any(not isfinite(value) or value <= 0 for value in prices)
@@ -158,6 +157,8 @@ def _parse_candles(data: dict, cutoff: datetime, *, include_forming=False) -> li
 def get_market_data(journal_date: date, *, include_source=False, source_history=WARMUP_COUNT) -> dict:
     """Fetch history and calculate indicators; return the requested session only."""
     start, end = session_bounds(journal_date)
+    if journal_date in hours.CLOSED_SESSIONS:
+        raise MarketDataError(f"Market closed — {hours.CLOSED_SESSIONS[journal_date]}. Choose a trading date.", 422)
     if end > datetime.now(UTC):
         raise MarketDataError(
             "This session has not finished. Choose a date whose 5 p.m. New York cutoff has passed.", 422
@@ -171,7 +172,7 @@ def get_market_data(journal_date: date, *, include_source=False, source_history=
     retrieved_at = datetime.now(UTC)
     candles = _parse_candles(raw, end)
     session = [candle for candle in candles if start <= candle.open_time < end]
-    expected = [start + index * CANDLE_DURATION for index in range(6)]
+    expected = list(hours.scheduled_bars(start, end))
     if not session:
         raise MarketDataError("No completed candles are available for this session. Choose another date.", 422)
     if [candle.open_time for candle in session] != expected:

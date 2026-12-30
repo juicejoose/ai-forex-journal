@@ -11,7 +11,7 @@ from market.zone_history import history_summary, history_description
 from market.zone_patterns import pattern_summary, pattern_description
 from setups.trade_plan import trade_plan_description
 
-PROMPT_VERSION = "setup_review_v16_weighting"
+PROMPT_VERSION = "setup_review_v17_overrides"
 
 
 class SetupAssessment(StrictModel):
@@ -32,11 +32,11 @@ class SetupZoneAssessment(SetupAssessment):
 
 
 class WeightedSetupAssessment(SetupAssessment):
-    overall_assessment: overall.OverallExplanation
+    overall_assessment: overall.ReviewedExplanation
 
 
 class WeightedZoneAssessment(SetupZoneAssessment):
-    overall_assessment: overall.OverallExplanation
+    overall_assessment: overall.ReviewedExplanation
 
 
 INSTRUCTIONS = """
@@ -427,6 +427,7 @@ def ai_input(snapshot):
         "assessment_mode": "planned_trade" if snapshot.get("trade_plan") else "market_setup",
         "cutoff_at": snapshot["cutoff_at"], "data_through": snapshot["data_through"],
         "prior_session_context": snapshot["prior_session_context"],
+        "market_closure": snapshot.get("market_closure"),
         "score_windows": snapshot.get("score_windows"),
         "market_context": snapshot.get("market_context"),
         "forming_candle": snapshot.get("forming_candle"),

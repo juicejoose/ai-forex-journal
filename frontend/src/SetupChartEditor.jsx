@@ -12,7 +12,7 @@ export default function SetupChartEditor({ preview, calendar, editing = false, z
   const visibleZones = useMemo(() => setupChartZones(zones, preview.snapshot.cutoff_at), [zones, preview.snapshot.cutoff_at])
   const extra = useChartContext(market, {
     setupId: editing ? preview.id : undefined,
-    formingAt: !editing && preview.snapshot.mode === 'live' ? preview.snapshot.cutoff_at : null,
+    formingAt: !editing && preview.snapshot.mode === 'live' && !preview.snapshot.market_closure ? preview.snapshot.cutoff_at : null,
   })
   const point = value => {
     if (disabled || !drawing) return
@@ -43,6 +43,7 @@ export default function SetupChartEditor({ preview, calendar, editing = false, z
       ? `Select a completed origin candle for ${zones.find(zone => zone.key === drawing.key)?.label || 'this zone'}.`
       : drawing.first === undefined ? 'Select the first price boundary.'
         : `First boundary ${drawing.first.toFixed(5)} · Select the second boundary.`)}</p>
+    {preview.snapshot.market_closure && <p className="se-notice">Market closed at cutoff — {preview.snapshot.market_closure.name}. Completed data through {setupTime(preview.snapshot.data_through)}.</p>}
     {preview.snapshot.prior_session_context && <p className="se-help">No candle has closed in this session. The chart and scores show the previous completed session.</p>}
     {visibleZones.length < zones.length && <p className="se-error" role="alert">
       Zones copied from later setups are hidden. Remove those zones or choose a later cutoff before saving.

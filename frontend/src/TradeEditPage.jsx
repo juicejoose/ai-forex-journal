@@ -16,7 +16,7 @@ const fieldNames = {title:'Trade name', direction:'Direction', entry_price:'Entr
 function zoneText(zone) {
   if (!zone) return 'Removed'
   return zone.label + ' (' + zone.kind + ', ' + zone.timeframe + ', ' + zone.lower + '–' + zone.upper +
-    (zone.origin_at ? ', origin ' + setupTime(zone.origin_at) : '') + ')'
+    (zone.critical ? ', critical' : '') + (zone.origin_at ? ', origin ' + setupTime(zone.origin_at) : '') + ')'
 }
 
 function dateLabel(key,value) {
@@ -44,7 +44,7 @@ function EntryZoneRow({original, zone, maxOrigin, onChange, originPicker}) {
     <button type="button" onClick={restore}>Restore original</button>
   </li>
   const corrected = ['label','kind','lower','upper','timeframe'].some(key => zone[key] !== original[key]) ||
-    (draftOrigin(zone) || null) !== (original.origin_at || null)
+    Boolean(zone.critical) !== Boolean(original.critical) || (draftOrigin(zone) || null) !== (original.origin_at || null)
   return <TradeZoneRow zone={zone} source={corrected ? 'Trade entry · Corrected' : 'Trade entry'}>
     {corrected && <p className="trade-help">Original · {zoneText(original)}</p>}
     <p className="trade-help">Corrections update the chart and future reviews. Entry checks keep the original levels.</p>

@@ -63,6 +63,6 @@ function PatternRules({ patterns }) {
     <p><strong>Retest:</strong> {patterns.rules.retest}</p>
     <p><strong>Attempt invalidation:</strong> {patterns.rules.invalidation}</p>
     <p>{patterns.rules.boundaries}</p>
-    <p>Inside closes keep the attempt open. Returning outside from an inside close does not itself count as a held retest or restart the six-candle window. Expiry means the window ended without a hold; it is not a trade loss. Normal market weekends do not consume candles.</p>
+    <p>Inside closes keep the attempt open. Returning outside from an inside close does not itself count as a held retest or restart the six-candle window. Expiry means the window ended without a hold. Scheduled market closures do not consume candles.</p>
   </details>
 }
