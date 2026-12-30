@@ -19,6 +19,7 @@ import database as db
 from trades import storage as td
 from trades.coach import storage as cd
 from trades.coach import evidence as cm
+from trades.coach import outcomes
 from trades.coach import ai
 from market import data as md
 from setups import evidence as sm
@@ -201,6 +202,126 @@ class CoachTests(unittest.TestCase):
         result=response.json()
         self.assertEqual(result['status'],'completed',result.get('error_message'))
         return result
+
+    def outcome(self, record, review, now, expected=200):
+        path = self.url(record) + '/' + review['id'] + '/outcome'
+        with patch.object(outcomes, 'datetime', Clock), patch.object(Clock, 'value', now):
+            response = self.client.get(path)
+        self.assertEqual(response.status_code, expected, response.text[:250])
+        return response.json()
+
+    def test_outcome_preserves_market_path_after_exit_and_keeps_actual_fills_separate(self):
+        record = self.create(entry_price='1.12600', initial_stop_loss=None, initial_take_profit=None)
+        review = self.review(record)
+        later = NOW + timedelta(hours=56)
+        self.market.side_effect = provider(later)
+        self.market.reset_mock()
+        before = self.outcome(record, review, NOW)
+        self.assertEqual(before['outcome']['closes'], [])
+        self.assertTrue(all(c['status'] == 'pending' for c in before['outcome']['checkpoints']))
+        self.market.assert_not_called()
+        open_view = self.outcome(record, review, later)
+        self.assertIsNone(open_view['execution']['actual_pips'])
+        self.assertEqual(len(open_view['outcome']['closes']), 12)
+        self.assertEqual(self.market.call_count, 1)
+        self.assertEqual(self.market.call_args.kwargs['start'], NOW + timedelta(hours=2))
+        self.assertEqual(open_view['outcome']['reference'], review['snapshot']['reference_price'])
+        self.assertEqual(open_view['outcome']['reference']['value'], 1.127)
+        # The fourth bar spans the recorded exit. It remains review-only context.
+        exited = NOW + timedelta(hours=15)
+        body = full_exit(exit_price='1.12550', exit_at=exited.isoformat())
+        closed = self.client.post('/trades/'+record['id']+'/close', json=body).json()
+        with db.get_connection() as con:
+            original = list(con.iterdump())
+        saved = self.outcome(record, review, later)
+        self.assertEqual(saved['outcome'], open_view['outcome'])
+        self.assertEqual(saved['execution']['actual_pips'], '-5.0')
+        self.assertEqual(saved['execution']['actual_pips'], closed['result']['pips'])
+        self.assertEqual(saved['execution']['review_to_exit_pips'], -15)
+        self.assertEqual(saved['execution']['exit_at'], exited.isoformat())
+        self.assertEqual(self.client.get(self.url(record)+'/'+review['id']).json(), review)
+        with db.get_connection() as con:
+            self.assertEqual(list(con.iterdump()), original)
+        self.assertEqual(self.ai.call_count, 1)
+        self.assertNotIn('outcome', review['snapshot'])
+
+    def test_outcome_short_direction_and_different_reviews_use_their_own_references(self):
+        record = self.create(direction='short', initial_stop_loss=None, initial_take_profit=None)
+        first = self.review(record)
+        Clock.value = NOW + timedelta(hours=4)
+        later = NOW + timedelta(hours=60)
+        self.market.side_effect = provider(later)
+        self.quote.side_effect = md.MarketDataError('Offline')
+        second = self.review(record)
+        closed = self.client.post('/trades/'+record['id']+'/close', json=full_exit(
+            exit_at=(NOW+timedelta(hours=10)).isoformat(), exit_price='1.12550')).json()
+        one = self.outcome(record, first, later)
+        two = self.outcome(record, second, later)
+        self.assertEqual(one['outcome']['side'], 'short')
+        self.assertEqual(one['execution']['review_to_exit_pips'], 15)
+        self.assertEqual(one['execution']['actual_pips'], closed['result']['pips'])
+        self.assertEqual(one['outcome']['closes'][0]['pips'], round((1.127-one['following'][0]['close'])*10000, 2))
+        self.assertNotEqual(one['outcome']['first_open'], two['outcome']['first_open'])
+        self.assertEqual(two['outcome']['reference']['basis'], 'last_completed_close')
+        self.assertEqual(two['outcome']['reference'], second['snapshot']['reference_price'])
+        self.assertEqual(two['review_id'], second['id'])
+        self.assertEqual(self.ai.call_count, 2)
+
+    def test_outcome_gap_and_forming_candle_never_advance_checkpoints(self):
+        record = self.create()
+        review = self.review(record)
+        later = NOW + timedelta(hours=15)
+        self.market.side_effect = provider(later)
+        data = self.outcome(record, review, later)
+        self.assertEqual(len(data['following']), 3)
+        self.assertEqual([c['status'] for c in data['outcome']['checkpoints']], ['complete', 'pending', 'pending'])
+        raw = provider(later)(None, start=NOW)
+        raw['candles'].pop(1)
+        self.market.side_effect = None
+        self.market.return_value = raw
+        gap = self.outcome(record, review, later)['outcome']
+        self.assertEqual(len(gap['closes']), 1)
+        self.assertTrue(all(c['status'] == 'gap' for c in gap['checkpoints']))
+        self.assertEqual(self.ai.call_count, 1)
+
+    def test_outcome_for_backdated_exit_or_corrected_entry_is_market_only(self):
+        for corrected in (False, True):
+            record = self.create()
+            review = self.review(record)
+            if corrected:
+                entry = {k:v for k,v in record['entry'].items() if k != 'setup_id'}
+                entry.update(direction='short', initial_stop_loss=None, initial_take_profit=None)
+                edit = self.client.post('/trades/'+record['id']+'/edits', json={
+                    'request_id': str(uuid4()), 'entry': entry, 'expected_revision': 0, 'exit': None})
+                self.assertEqual(edit.status_code, 200, edit.text[:240])
+            exit_at = NOW + timedelta(hours=4 if corrected else -1)
+            saved = self.client.post('/trades/'+record['id']+'/close', json=full_exit(exit_at=exit_at.isoformat()))
+            self.assertEqual(saved.status_code, 200, saved.text[:200])
+            latest = NOW + timedelta(hours=56)
+            self.market.side_effect = provider(latest)
+            data = self.outcome(record, review, latest)
+            self.assertEqual(data['execution']['same_entry'], not corrected)
+            self.assertEqual(data['review_revision'], 0)
+            self.assertEqual(data['execution']['trade_revision'], int(corrected))
+            self.assertIsNone(data['execution']['review_to_exit_pips'])
+            self.assertEqual(data['outcome']['side'], 'long')
+            self.assertEqual(data['execution']['actual_pips'], saved.json()['result']['pips'])
+
+    def test_outcome_rejects_wrong_trade_unfinished_or_missing_review_before_market_access(self):
+        a, b = self.create(), self.create()
+        review = self.review(a)
+        pending, _ = cd.reserve(a['id'], CoachRequest(request_id=uuid4()), 'test', 'test')
+        self.market.reset_mock()
+        later = NOW + timedelta(days=3)
+        self.outcome(b, review, later, 404)
+        self.outcome(a, {'id': str(uuid4())}, later, 404)
+        self.outcome(a, pending, later, 409)
+        cd.finish(pending['id'], error='Offline')
+        self.outcome(a, pending, later, 409)
+        self.market.assert_not_called()
+        self.market.side_effect = md.MarketDataError('Market data unavailable', 503)
+        self.outcome(a, review, later, 503)
+        self.assertEqual(self.ai.call_count, 1)
 
     def test_coach_freezes_entry_schedule_and_only_exposes_a_later_result_at_review(self):
         from events.sources import FED_FEED, fed_month

@@ -6,6 +6,7 @@ import ReviewZoneEvidence from './ReviewZoneEvidence.jsx'
 import { ReviewAnalysis } from './ReviewOverview.jsx'
 import { tradeReviewWindows } from './reviewScores.js'
 import ReviewReader from './ReviewReader.jsx'
+import TradeCoachOutcome from './TradeCoachOutcome.jsx'
 import { AlignmentDistribution, FactorChanges, ScoreHistory } from './ReviewScoreHistory.jsx'
 import { coachScoreHistory } from './tradeCoachTimeline.js'
 import { alignmentChange, coachLabels, premiseStatus } from './tradeCoach.js'
@@ -74,7 +75,7 @@ function HoldSummary({ alignment, hold }) {
   </>
 }
 
-export default function TradeCoachReview({ review, labels, alignment, initialSection }) {
+export default function TradeCoachReview({ review, record, labels, alignment, initialSection, onSectionChange }) {
   const [zoneId, setZoneId] = useState(null)
   const { snapshot, result, hold_alignment: hold } = review
   const { catalog } = snapshot
@@ -121,7 +122,9 @@ export default function TradeCoachReview({ review, labels, alignment, initialSec
   const windows = tradeReviewWindows(snapshot)
   const title = result?.overall_assessment ? 'Trade assessment' : labels ? 'Coach interpretation'
     : coachLabels[result?.assessment] + ' · earlier review method'
-  return <ReviewReader review={review} snapshot={snapshot} sections={sections} initialSection={initialSection} windows={windows}>
+  return <ReviewReader review={review} snapshot={snapshot} sections={sections} initialSection={initialSection} windows={windows}
+    onSectionChange={onSectionChange}
+    outcome={review.status === 'completed' && <TradeCoachOutcome review={review} record={record} />}>
     {result && <ReviewAnalysis title={title} noteTitle="Main concern" note={result.main_concern}>
       <p>{result.summary}</p>
       <CoachSignals review={review} labels={labels} alignment={alignment} />
