@@ -5,6 +5,8 @@ import { signedPips } from './assessmentOutcome.js'
 import { reviewStamp } from './reviewDetails.js'
 import { samples, validReport, breakdown, horizons, pairNames } from './performance.js'
 import PerformanceReviews from './PerformanceReviews.jsx'
+import PerformanceFactors from './PerformanceFactors.jsx'
+import SplitBar from './PerformanceBar.jsx'
 import './PerformancePage.css'
 
 const percent = rate => rate == null ? '—' : (rate * 100).toFixed(1) + '%'
@@ -18,18 +20,6 @@ function Switch({ label, options, value, set }) {
     {options.map(([key, name]) => <button type="button" key={key} aria-pressed={value === key}
       onClick={() => set(key)}>{name}</button>)}
   </div>
-}
-
-function SplitBar({ stats }) {
-  const { n, favorable, flat, adverse } = stats
-  const label = n ? `${favorable} favorable, ${flat} flat, ${adverse} adverse` : 'No completed outcomes'
-  return <span className="pf-bar" role="img" aria-label={label} title={label}>
-    {n > 0 && <>
-      <i style={{ width: favorable / n * 100 + '%' }} />
-      <i style={{ width: flat / n * 100 + '%' }} />
-      <i style={{ width: adverse / n * 100 + '%' }} />
-    </>}
-  </span>
 }
 
 function Metrics({ view, horizon }) {
@@ -97,62 +87,78 @@ function Comparison({ view }) {
   </section>
 }
 
-function Method({ report }) {
+function Method({ report, factors }) {
   const { skipped } = report
   return <details className="pf-card pf-method">
     <summary>How results are counted</summary>
     <p>Dates use the saved evidence cutoff in New York. Forward reviews were completed by the first measured candle’s open. Retrospective reviews include historical setups, edited setup versions, corrected trade entries, reviews at or after exit and later assessments.</p>
     <p>The first-review option takes the earliest eligible assessment for each setup family or trade in the selected group, before checking results. Every review can include overlapping windows. Individual outcomes can also overlap across different trades.</p>
     <p>Each checkpoint measures the change from the saved quote midpoint or last H4 close. That reference can predate the cutoff. Positive pips favor the proposed side, including on a contradicted setup. A flat close counts in the denominator. Missing and pending outcomes do not.</p>
+    {factors && <>
+      <p>Each factor uses the last completed H4 reading saved with that assessment. Aligned supports the proposed direction, opposed conflicts with it, and neutral means a recorded zero. A zero net can include offsetting points. For a short, bearish signals align and a price drop is favorable.</p>
+      <p>Each review counts once per available factor, including half-point and two-point readings. The same review can appear in several rows. Subrows split observations by point magnitude, momentum pace or zone pattern. The strategy version filter applies after first-review selection.</p>
+      <p>Market structure uses the saved swing direction. Daily and weekly directions and the strongest latest zone match come from the saved assessment weights. Tied opposing matches and checked zones with no match are neutral. Missing signals are excluded. These comparisons describe associations and do not isolate any single factor’s effect.</p>
+    </>}
     <p>Average extremes use the largest favorable and adverse moves through each checkpoint. The dashboard measures market movement. It does not estimate trading profit or the probability of winning. Python and AI can both favor a downgrade while choosing different final labels.</p>
     {report.source === 'trade' && <p>While open only requires a checkpoint closing by the exact exit time and a matching entry. The reference price can predate the entry.</p>}
     <p>Excluded · {skipped.no_verdict} without an overall verdict · {skipped.insufficient} with insufficient evidence · {skipped.invalid} unverified records, including any with unreadable dates.</p>
   </details>
 }
 
-function Dashboard({ report }) {
+function Dashboard({ report, factors, horizon, setHorizon }) {
   const trade = report.source === 'trade'
   const methods = new Set(report.rows.map(row => row.method))
   const [method, setMethod] = useState('weighted')
   const [side, setSide] = useState('both')
   const [every, setEvery] = useState(false)
   const [cohort, setCohort] = useState(null)
-  const [horizon, setHorizon] = useState(6)
+  const [version, setVersion] = useState('all')
+  const [expanded, setExpanded] = useState({})
   const [baseline, setBaseline] = useState(false)
   const [heldOnly, setHeldOnly] = useState(false)
   const selectedMethod = methods.has(method) ? method : report.rows[0]?.method
   const weighted = selectedMethod === 'weighted'
-  const groups = samples(report.rows, { method: selectedMethod, side, every })
+  const versions = [...new Set(report.rows.filter(row => row.method === selectedMethod)
+    .map(row => row.strategy_version ?? 'unknown'))].sort((a, b) => (Number(b) || 0) - (Number(a) || 0))
+  const selectedVersion = factors && versions.some(v => String(v) === version) ? version : 'all'
+  const filters = { method: selectedMethod, side, every, version: selectedVersion }
+  const groups = samples(report.rows, filters)
   const hasForward = report.rows.some(row => row.method === selectedMethod && row.timing === 'forward')
   const selected = cohort ?? (hasForward ? 'forward' : 'retrospective')
   const rows = groups[selected]
-  const repeats = every ? 0 : samples(report.rows, { method: selectedMethod, side, every: true })[selected].length - rows.length
-  const views = horizons.map(n => breakdown(rows, n, heldOnly, weighted && baseline))
+  const repeats = every ? 0 : samples(report.rows, { ...filters, every: true })[selected].length - rows.length
+  const views = horizons.map(n => breakdown(rows, n, heldOnly, weighted && baseline && !factors))
   const view = views[horizons.indexOf(horizon)]
   const count = view.totals.n
+  const sampleKey = [side, every, selected, horizon, heldOnly, selectedMethod, selectedVersion].join(':')
   if (!report.rows.length) return <>
     <section className="pf-card pf-empty">
       <h3>No eligible {trade ? 'Coach' : 'setup'} assessments in this period</h3>
       <p>Try a wider cutoff range. Reviews need a saved overall verdict and a price reference. No new AI review is requested here.</p>
-    </section><Method report={report} />
+    </section><Method report={report} factors={factors} />
   </>
   return <>
     <div className="pf-controls">
       <Switch label="Review timing" options={[[ 'forward', 'Forward · ' + groups.forward.length ],
         ['retrospective', 'Retrospective · ' + groups.retrospective.length]]} value={selected} set={setCohort} />
-      {methods.size > 1 && <select value={selectedMethod} aria-label="Assessment method" onChange={e => { setMethod(e.target.value); setCohort(null) }}>
+      {methods.size > 1 && <select value={selectedMethod} aria-label="Assessment method" onChange={e => { setMethod(e.target.value); setCohort(null); setVersion('all') }}>
         <option value="weighted">Weighted reviews</option><option value="legacy">Earlier AI reviews</option></select>}
       <select aria-label="Direction" value={side} onChange={e => setSide(e.target.value)}>
         <option value="both">Both directions</option><option value="long">Long only</option><option value="short">Short only</option>
       </select>
       <select aria-label="Repeated assessments" value={every ? 'all' : 'first'} onChange={e => setEvery(e.target.value === 'all')}>
         <option value="first">First per {trade ? 'trade' : 'setup'}</option><option value="all">Every review</option></select>
+      {factors && versions.length > 1 && <select aria-label="Four-factor strategy version" value={selectedVersion} onChange={e => setVersion(e.target.value)}>
+        <option value="all">All strategy versions</option>
+        {versions.map(v => <option value={v} key={v}>{v === 'unknown' ? 'Unknown version' : 'Four-factor v' + v}</option>)}
+      </select>}
       {trade && <label><input type="checkbox" checked={heldOnly} onChange={e => setHeldOnly(e.target.checked)} /> While open only</label>}
     </div>
     {rows.length ? <>
       <Metrics view={view} horizon={horizon} />
       <div className="pf-notes" role="status">
         {!weighted && <span>Earlier AI verdicts only. Weighting was not recorded.</span>}
+        {factors && new Set(rows.map(row => row.strategy_version)).size > 1 && <span>Multiple strategy versions · Rules may differ.</span>}
         {selected === 'retrospective' && <span>Retrospective sample · Later information may have been known.</span>}
         {every && <span>Repeated reviews may overlap.</span>}
         {repeats > 0 && <span>{repeats} repeat {repeats === 1 ? 'review' : 'reviews'} excluded.</span>}
@@ -161,20 +167,25 @@ function Dashboard({ report }) {
         {view.counts.gap > 0 && <span>Missing H4 candles in {view.counts.gap} {view.counts.gap === 1 ? 'review' : 'reviews'}.</span>}
         {view.counts.unavailable > 0 && <span role="alert">Prices unavailable for {view.counts.unavailable} {view.counts.unavailable === 1 ? 'review' : 'reviews'}. Try refreshing.</span>}
       </div>
-      <div className="pf-analysis">
-        <Verdicts view={view} baseline={baseline} setBaseline={setBaseline} weighted={weighted} />
-        <Horizons views={views} horizon={horizon} set={setHorizon} />
-      </div>
-      {weighted && <Comparison view={view} />}
-      <PerformanceReviews key={[side, every, selected, horizon, heldOnly, selectedMethod, baseline].join(':')}
-        view={view} horizon={horizon} trade={trade} weighted={weighted} baseline={weighted && baseline} />
-    </> : <p className="pf-card pf-empty">No matching reviews. Change the timing or direction filter.</p>}
-    <Method report={report} />
+      {factors ? <PerformanceFactors key={sampleKey} view={view} horizon={horizon} weighted={weighted}
+        trade={trade} expanded={expanded} setExpanded={setExpanded} /> : <>
+        <div className="pf-analysis">
+          <Verdicts view={view} baseline={baseline} setBaseline={setBaseline} weighted={weighted} />
+          <Horizons views={views} horizon={horizon} set={setHorizon} />
+        </div>
+        {weighted && <Comparison view={view} />}
+        <PerformanceReviews key={sampleKey + baseline}
+          view={view} horizon={horizon} trade={trade} weighted={weighted} baseline={weighted && baseline} />
+      </>}
+    </> : <p className="pf-card pf-empty">No matching reviews. Try another timing, direction or strategy version.</p>}
+    <Method report={report} factors={factors} />
   </>
 }
 
 export default function PerformancePage() {
   const [source, setSource] = useState('setup')
+  const [factors, setFactors] = useState(false)
+  const [horizon, setHorizon] = useState(6)
   const [period, setPeriod] = useState('90')
   const [dates, setDates] = useState(null)
   const [custom, setCustom] = useState(false)
@@ -236,6 +247,13 @@ export default function PerformancePage() {
       <button type="submit">Apply dates</button>
     </form>}
     {error && <p role="alert" className="pf-card">{error} {report && 'Showing the previous report.'}</p>}
-    {report ? <Dashboard key={query} report={report} /> : loading && <p role="status">Loading saved verdicts and completed H4 candles…</p>}
+    <div className="pf-line pf-view">
+      <Switch label="Performance view" options={[[false, 'Overview'], [true, 'Factor Performance']]} value={factors} set={setFactors} />
+      {factors && <div className="pf-controls"><span>After cutoff</span>
+        <Switch label="Completed H4 candles after cutoff" options={horizons.map(n => [n, n + ' H4'])} value={horizon} set={setHorizon} />
+      </div>}
+    </div>
+    {report ? <Dashboard key={query} report={report} factors={factors} horizon={horizon} setHorizon={setHorizon} />
+      : loading && <p role="status">Loading saved verdicts and completed H4 candles…</p>}
   </div>
 }

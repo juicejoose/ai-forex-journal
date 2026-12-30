@@ -254,6 +254,16 @@ The favorable rate divides the count of positive directional changes by all comp
 
 `GET /assessment-performance?source=setup&days=90` and `GET /assessment-performance?source=trade&start=2026-10-01&end=2026-10-31` are read-only. The server checks stored evidence, groups nearby review windows into shared OANDA reads and uses the same directional H4 calculation as the individual outcome views. Changing source, date range or refreshing loads fresh market history. Local filters reuse the response. No OpenAI requests, new tables or updates to historical assessments are involved.
 
+### Factor Performance
+
+Under **Performance**, choose **Setup Evaluator** or **Trades AI Coach** and open **Factor Performance**. The same date range, timing group, repeat policy, direction, exit filter and completed 3, 6 or 12 H4 checkpoint apply. The summary cards cover the whole selected sample. Each cell shows the number of completed reviews with that reading, the percentage that moved in the proposed direction and the mean directional change in pips. Select a cell to see the exact contributing reviews.
+
+The four rules and their net use the latest completed H4 candle captured for each assessment. The Coach uses its review-time reading, which can differ from the entry reading. For a short, a bearish signal is aligned and a drop in price is favorable, even in the opposed column. A zero net can include offsetting points. An unavailable reading only excludes that review from the affected rows. Older assessments retain their original strategy version. When several versions are present, the version filter applies after first-review selection.
+
+Expand EMA20 vs SMA190, RSI or the four-factor net to compare point magnitudes. Expand momentum to compare pace. Weighted assessments also include swing direction, daily and weekly direction, and the strongest saved zone match. Expanding zones separates rejection, breakout, held retest, opposing matches and no pattern. Unchecked zones have no reading.
+
+Each available factor gets one observation per review, regardless of its weight. Because rows can share reviews, they describe associations and cannot establish a factor’s independent effect. The tab uses the existing report response. Switching views and opening details makes no provider requests and never changes scores or verdicts.
+
 ## Individual setup outcomes
 
 Open a saved setup and expand **Setup outcome** below the chart, even without an AI review. For one specific assessment, use **AI setup assessment → Expand → Assessment outcome**. The comparison uses that assessment’s saved weighted baseline, official Python verdict and eligible AI second opinion. Older assessments may have no saved comparison. All reviews of the same setup version share one market path. A new assessment of an old cutoff is not a new forward observation.

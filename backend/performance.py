@@ -82,6 +82,7 @@ def _summary(item, cutoff, now):
         timing = "forward"
     fields = ("review_id", "subject_id", "group_id", "title", "side", "strategy_version")
     return {**{key: item[key] for key in fields}, **_decisions(item, cutoff),
+            "data_through": item["data_through"], "factors": item.get("factors", {}),
             "reference": {key: ref[key] for key in ("value", "basis", "time")},
             "cutoff_at": cutoff.isoformat(), "assessed_at": assessed.isoformat(),
             "timing": timing, "exit_at": exit_at.isoformat() if exit_at else None}
