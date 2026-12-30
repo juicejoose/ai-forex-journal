@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
-import MarketReview from './MarketReview.jsx'
+import { MarketReviewWithContext } from './MarketReview.jsx'
+import useChartContext from './useChartContext.js'
+import SetupOutcome from './SetupOutcome.jsx'
 import TradeEventCard from './TradeEventCard.jsx'
 import { setupCalendar } from './tradeEvents.js'
 import TradeCandleScoreTable from './TradeCandleScoreTable.jsx'
@@ -25,7 +27,7 @@ import { scoreDirection, scoreNumber, signedScore } from './tradeScores.js'
 const labels = { supported: 'Supported', contradicted: 'Contradicted', mixed: 'Mixed evidence', insufficient_evidence: 'Insufficient evidence' }
 const displayPrice = value => Number.isFinite(value) ? value.toFixed(5) : '—'
 
-function Assessment({ attempt, snapshot }) {
+function Assessment({ attempt, snapshot, outcome }) {
   const { result, score_context: scores } = attempt
   const [zoneId, setZoneId] = useState(null)
   const zones = Object.values(scores?.zone_reviews ?? {})
@@ -45,7 +47,8 @@ function Assessment({ attempt, snapshot }) {
     context.length > 0 && { id: 'context', label: 'Price & setup context', content: <PriceContext snapshot={snapshot} items={context} /> },
   ]
   const scoresForOverview = windows.map(([name, score]) => [name, score?.complete ? score : null])
-  return <ReviewReader review={attempt} snapshot={snapshot} sections={sections} windows={scoresForOverview}>
+  return <ReviewReader review={attempt} snapshot={snapshot} sections={sections} windows={scoresForOverview}
+    outcome={<SetupOutcome {...outcome} snapshot={snapshot} attempt={attempt} />}>
     <ReviewAnalysis title="Setup assessment" badge={result.overall_assessment && <Verdict result={result} />}
       noteTitle="Score comparison" note={result.score_comparison}>
       <p>{result.explanation}</p>
@@ -58,7 +61,7 @@ function Verdict({ result }) {
   return <strong className={`se-verdict se-${result.assessment}`}>{labels[result.assessment]}</strong>
 }
 
-function SavedAssessments({ completed, snapshot, renderRangeNotice }) {
+function SavedAssessments({ completed, snapshot, renderRangeNotice, outcome }) {
   const [selectedId, setSelectedId] = useState(completed[0].id)
   const attempt = completed.find(item => item.id === selectedId) ?? completed[0]
   return <section className="se-ai-reviews se-assessment" aria-label="Saved AI assessments">
@@ -73,11 +76,11 @@ function SavedAssessments({ completed, snapshot, renderRangeNotice }) {
         <span className="se-help">Assessed {setupTime(attempt.completed_at)}</span>}
     </div>
     {renderRangeNotice(attempt)}
-    <Assessment key={attempt.id} attempt={attempt} snapshot={snapshot} />
+    <Assessment key={attempt.id} attempt={attempt} snapshot={snapshot} outcome={outcome} />
   </section>
 }
 
-function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, help, renderRangeNotice, children }) {
+function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, help, renderRangeNotice, children, outcome }) {
   const dialog = useRef(null)
   const trigger = useRef(null)
   const [expanded, setExpanded] = useState(false)
@@ -125,7 +128,7 @@ function AssessmentCard({ snapshot, rangeStart, action, busy, error, completed, 
         {error && <p className="se-error" role="alert">{error}</p>}
         {children}
         {(!latest || !action) && help}
-        {latest && <SavedAssessments completed={completed} snapshot={snapshot} renderRangeNotice={renderRangeNotice} />}
+        {latest && <SavedAssessments completed={completed} snapshot={snapshot} renderRangeNotice={renderRangeNotice} outcome={outcome} />}
         {action && <footer className="se-row">
           {rangeStart && <span className="se-help">Selected start for next assessment · {rangeLabel(rangeStart)} ET</span>}
           {action}
@@ -220,9 +223,15 @@ function ScoreEvidence({ title, data, detailsRef, reconstructed, children }) {
   </details>
 }
 
-function SetupDetails({ snapshot, full, fullRef, range, rangeRef, zoneDetails }) {
+function SetupDetails({ snapshot, full, fullRef, range, rangeRef, zoneDetails, outcome, latestAssessment }) {
   const { entry, market_data: market, catalog, trade_plan: plan } = snapshot
   return <div className="se-card se-details">
+    <details>
+      <summary>Setup outcome · 3, 6 &amp; 12 H4 candles</summary>
+      <div className="review-overview review-detail">
+        <SetupOutcome {...outcome} snapshot={snapshot} attempt={latestAssessment} latest />
+      </div>
+    </details>
     <ScoreEvidence title="Full setup" data={full.data} detailsRef={fullRef} reconstructed={full.reconstructed}>
       <p>Each close has equal weight. The first {full.data?.history_count} candles precede the {snapshot.prior_session_context ? 'prior' : 'captured'} session.
         {' '}The final {snapshot.rule_evaluation.candles.length} {snapshot.rule_evaluation.candles.length === 1 ? 'row uses' : 'rows use'} its saved scores.
@@ -254,6 +263,7 @@ export default function SetupReview({ record, active, disabled, busy, error, onR
   const evaluation = snapshot.rule_evaluation
   const full = useFullSetupScore(record, active && Boolean(evaluation))
   const chartSnapshot = useMemo(() => setupChartSnapshot(snapshot, false, full.data ?? null), [snapshot, full.data])
+  const extra = useChartContext(active ? chartSnapshot : null, { includeAfter: true, setupId: record.id })
   const fullRef = useRef(null)
   const rangeRef = useRef(null)
   const startButton = useRef(null)
@@ -269,6 +279,7 @@ export default function SetupReview({ record, active, disabled, busy, error, onR
     setShowFuture(!showFuture)
     try { localStorage.setItem(candlePreference, showFuture ? 'hidden' : 'shown') } catch { /* Keep this view until the setup closes. */ }
   }
+  const outcome = { extra, hidden: !showFuture, onReveal: toggleFuture }
   const [rangeMode, setRangeMode] = useState('closed')
   const picking = rangeMode === 'pick' || rangeMode === 'invalid'
   const candles = full.data?.candles ?? evaluation?.candles
@@ -332,7 +343,7 @@ export default function SetupReview({ record, active, disabled, busy, error, onR
       </div>}
       {selectedZone && <ZoneHistoryCard {...zoneHistory} />}
       <TradeEventCard calendar={calendar} />
-      <AssessmentCard snapshot={snapshot} rangeStart={range?.start} busy={busy} error={error} completed={completed} renderRangeNotice={renderRangeNotice}
+      <AssessmentCard snapshot={snapshot} rangeStart={range?.start} busy={busy} error={error} completed={completed} renderRangeNotice={renderRangeNotice} outcome={outcome}
         action={!archived && <button type="button" className="se-primary" disabled={disabled || loadingScores || !range}
           onClick={() => onEvaluate(range.start, full.data?.reconstruction_key)}>
           {latest ? 'Request another assessment' : 'Generate AI assessment'}
@@ -351,11 +362,11 @@ export default function SetupReview({ record, active, disabled, busy, error, onR
     {range && rangeMode !== 'closed' && <SetupRangeControls range={range} candles={candles} onChange={changeOrigin}
       onClose={closeRange} picking={picking} onTogglePick={() => setRangeMode(picking ? 'edit' : 'pick')}
       invalidPick={rangeMode === 'invalid'} />}
-    {active && <div className="se-market"><MarketReview includeAfter snapshot={chartSnapshot} calendar={calendar.data}
+    {active && <div className="se-market"><MarketReviewWithContext includeAfter extra={extra} snapshot={chartSnapshot} calendar={calendar.data}
       futureCandles={{ shown: showFuture, toggle: toggleFuture }}
       evaluation={evaluation} zoneHistory={zoneHistory} onPickRangeStart={picking ? pickOrigin : undefined}
       rangeStart={range && (rangeMode !== 'closed' || range.candles.length > 1) ? chartTime(range.start) : null}
       renderSetupDetails={zoneDetails => <SetupDetails snapshot={snapshot} full={full} fullRef={fullRef}
-        range={range} rangeRef={rangeRef} zoneDetails={zoneDetails} />} /></div>}
+        range={range} rangeRef={rangeRef} zoneDetails={zoneDetails} outcome={outcome} latestAssessment={completed[0]} />} /></div>}
   </>
 }

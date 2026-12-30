@@ -229,6 +229,18 @@ Today refreshes the chart alongside completed-candle data while preserving the c
 
 The chart code loads when a market review is opened. TradingView attribution and a link appear below the chart. Full candle and strategy tables remain available for keyboard access and detailed evidence.
 
+## Individual setup outcomes
+
+Open a saved setup and expand **Setup outcome** below the chart, even without an AI review. For one specific assessment, use **AI setup assessment → Expand → Assessment outcome**. The comparison uses that assessment’s saved weighted baseline, official Python verdict and eligible AI second opinion. Older assessments may have no saved comparison. All reviews of the same setup version share one market path. A new assessment of an old cutoff is not a new forward observation.
+
+Python measures EUR/USD from the saved quote midpoint or last completed close. An age flag identifies an earlier reference. Only completed H4 candles opening at or after the cutoff count. For a 7 PM New York cutoff, the first eligible candle is 9 PM to 1 AM on a normal trading day. The gap between the reference and the first open can affect the reported change. No high or low from a candle spanning the cutoff is used.
+
+At 3, 6 and 12 eligible closes, the change is (close − reference) × 10,000 for a long, reversed for a short. Each checkpoint also shows the largest favorable and adverse movement in pips from the reference across all eligible highs and lows so far, bounded at zero on the opposite side. These are directional observations. They assume no entry, stop or target fill and do not measure trading profit. Select any bar for its individual close.
+
+**Refresh chart context** updates the results from the same later candles. **Hide future candles** hides both outcome views. Future closes stay pending, scheduled closures are skipped, and an unexpected gap blocks its checkpoint and all later ones. Historical captures, edits and assessments made after the window began carry timing labels to help identify hindsight.
+
+`GET /setup-snapshots/{id}/chart-context?include_after=true` returns this read-only derived view with the chart. The edit route without that flag still returns earlier candles only. Results are recalculated from provider history on refresh, never written to a snapshot, sent to OpenAI or used in scoring.
+
 ## Trade setup evaluator
 
 Open **Evaluate setup** in the sidebar:

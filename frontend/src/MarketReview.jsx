@@ -11,6 +11,11 @@ const MarketChart = lazy(() => import('./MarketChart.jsx'))
 
 export default function MarketReview({ snapshot, includeAfter = false, ...props }) {
   const extra = useChartContext(snapshot, {includeAfter})
+  return <MarketReviewWithContext {...props} snapshot={snapshot} includeAfter={includeAfter} extra={extra} />
+}
+
+// Setup outcomes and charts share one request, cache entry and refresh action.
+export function MarketReviewWithContext({ snapshot, includeAfter, extra, ...props }) {
   const hidden = props.futureCandles?.shown === false
   const chart = useMemo(() => hidden ? chartAtCutoff(extra.chart) : extra.chart, [hidden, extra.chart])
   return <>

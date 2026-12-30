@@ -26,11 +26,13 @@ export default function useChartContext(snapshot, {includeAfter=false, formingAt
           const params = new URLSearchParams({before_at:before})
           if (after) params.set('after_at',after)
           if (formingAt) params.set('forming_at',formingAt)
-          const path = setupId ? `/setup-snapshots/${setupId}/chart-context` : `/chart-context?${params}`
+          const path = setupId ? `/setup-snapshots/${setupId}/chart-context${after ? '?include_after=true' : ''}` : `/chart-context?${params}`
           const response = await fetch(API + path,{signal:controller.signal,cache:'no-store'})
           data = await response.json().catch(() => null)
           if (!response.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : 'Additional chart context is unavailable.')
-          if (!validChartContext(data,before,after,formingAt)) throw new Error('The server returned unsupported chart context. Check that the updated backend is running.')
+          if (!validChartContext(data,before,after,formingAt) || (setupId && after && data.setup_id !== setupId)) {
+            throw new Error('The server returned unsupported chart context. Check that the updated backend is running.')
+          }
           if (cacheable) cache.set(key,{data,expires:Date.now()+(after ? 55000 : 3600000)})
           while (cache.size > 20) cache.delete(cache.keys().next().value)
         }
