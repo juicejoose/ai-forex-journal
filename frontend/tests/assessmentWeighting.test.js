@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { overallEvidence } from '../src/assessmentInputs.js'
-import { savedWeighting, signedPoints } from '../src/assessmentWeighting.js'
+import { componentReading, savedWeighting, signedPoints } from '../src/assessmentWeighting.js'
+import { decisionModel } from '../src/reviewDecision.js'
 
 const close = '2026-10-20T21:00:00Z'
 const open = '2026-10-20T17:00:00Z'
@@ -61,10 +62,12 @@ test('pending trades and older qualitative reviews have no invented score', () =
   snapshot.catalog.readout = { hold_closes: 0 }
   review.result.overall_assessment.verdict = weighting.verdict
   assert.equal(overallEvidence(review, snapshot).label, 'Awaiting H4 close')
+  assert.equal(decisionModel(review, snapshot, overallEvidence(review, snapshot)).kind, 'limited')
   delete snapshot.weighting
   assert.equal(overallEvidence(review, snapshot), null)
   review.prompt_version = 'trade_coach_v15_classification'
   assert.equal(overallEvidence(review, snapshot).weighting, null)
+  assert.equal(decisionModel(review, snapshot, overallEvidence(review, snapshot)).kind, 'qualitative')
 })
 
 function comparison(trade) {
@@ -80,6 +83,69 @@ function comparison(trade) {
   } })
   return saved
 }
+
+function decision({ review, snapshot }) {
+  return decisionModel(review, snapshot, overallEvidence(review, snapshot))
+}
+
+test('both decision pages keep the baseline, official cap and AI suggestion separate', () => {
+  for (const trade of [false, true]) {
+    const saved = comparison(trade)
+    const before = structuredClone(saved)
+    const model = decision(saved)
+    assert.equal(model.kind, 'weighted')
+    assert.equal(model.baseline, 'Strongly supported')
+    assert.equal(model.official, 'Mixed evidence')
+    assert.deepEqual(model.triggers, ['Critical zone broken'])
+    assert.equal(model.opinion.title, 'Would lower to Supported')
+    assert.deepEqual(model.groups.map(group => group.points), [55, 15, null, null])
+    assert.equal(model.groups[0].partial, false)
+    assert.deepEqual(saved, before)
+    saved.review.result.overall_assessment.second_opinion.rule_ids = ['two_closes']
+    assert.equal(decision(saved).opinion.title, 'Unavailable')
+    assert.equal(decision(saved).official, model.official)
+  }
+})
+
+test('the decision page preserves short-side signs and distinguishes neutral from missing inputs', () => {
+  const saved = example(true)
+  const { weighting, snapshot } = saved
+  snapshot.trade.direction = weighting.side = 'short'
+  weighting.components[0].net_score = -5
+  weighting.components.find(part => part.key === 'structure').direction = 'falling'
+  Object.assign(weighting.components.find(part => part.key === 'daily'), { points: 0, direction: 'mixed' })
+  weighting.coverage = 82
+  const model = decision(saved)
+  assert.deepEqual(model.groups.map(group => group.points), [55, 15, null, 0])
+  assert.equal(model.groups[3].partial, true)
+  assert.equal(model.opinion, null)
+})
+
+test('an active trigger cannot lower a mixed baseline and tied zones explain the mixed score', () => {
+  const saved = comparison(false)
+  const { weighting } = saved
+  Object.assign(weighting.components[0], { net_score: 0, points: 0 })
+  Object.assign(weighting.components.find(part => part.key === 'zones'), { points: 0, event: 'opposed' })
+  Object.assign(weighting, { score: 15, coverage: 90, verdict: 'mixed' })
+  weighting.overrides.one_step = null
+  const model = decision(saved)
+  assert.equal(model.official, 'Mixed evidence')
+  assert.match(model.band, /opposing zone/)
+  assert.equal(componentReading(model.groups[2].parts[0]), 'Equally strong opposing matches')
+  assert.match(model.ruleText, /baseline stands/)
+  assert.equal(model.opinion.title, 'No downgrade available')
+})
+
+test('no decision is reconstructed from invalid, future or pre-verdict evidence', () => {
+  const saved = comparison(true)
+  saved.weighting.overrides.recent[0].close_time = '2027-01-01T00:00:00Z'
+  assert.equal(decision(saved).kind, 'unavailable')
+  delete saved.snapshot.weighting
+  delete saved.review.result.overall_assessment
+  assert.equal(decision(saved).kind, 'unavailable')
+  saved.review.prompt_version = 'trade_coach_v7'
+  assert.equal(decision(saved).kind, 'early')
+})
 
 test('both readers keep the baseline, Python cap and hypothetical one-step label separate', () => {
   for (const trade of [false, true]) {

@@ -23,7 +23,7 @@ function Icon({ name }) {
   </svg>
 }
 
-function Verdict({ overall, forming, snapshot, onOpen }) {
+function Verdict({ overall, forming, snapshot, onOpen, completed }) {
   if (!overall) return <p className="coach-overall-missing">Overall assessment unavailable · Check saved evidence</p>
   const waiting = snapshot.catalog.readout?.hold_closes === 0
   return <section className="review-verdict" aria-label="Overall AI assessment" data-tone={waiting ? 'waiting' : overall.tone}>
@@ -34,12 +34,15 @@ function Verdict({ overall, forming, snapshot, onOpen }) {
       <button type="button" onClick={() => onOpen('verdict')}>Why this verdict <Icon name="arrow" /></button>
     </div>
     <p>{overall.explanation}</p>
-    {overall.weighting && <div className="review-weight-links">
-      <button className="review-weight-link" type="button" onClick={() => onOpen('weighting')}>
+    {(completed || overall.weighting) && <div className="review-weight-links">
+      {completed && <button className="review-weight-link" type="button" onClick={() => onOpen('decision')}>
+        How the AI decides <Icon name="arrow" />
+      </button>}
+      {overall.weighting && <button className="review-weight-link" type="button" onClick={() => onOpen('weighting')}>
         {overall.adjusted ? 'Baseline · ' + overallLabels[overall.weighting.verdict] + ' ' + signedPoints(overall.weighting.score) + '/100'
           : (overall.weighting.score !== null ? 'Coverage ' + overall.weighting.coverage + '% · ' : '') + 'View weighting'} <Icon name="arrow" />
-      </button>
-      {overall.weighting.overrides && <button className="review-weight-link" type="button" onClick={() => onOpen('overrides')}>
+      </button>}
+      {overall.weighting?.overrides && <button className="review-weight-link" type="button" onClick={() => onOpen('overrides')}>
         Overrides &amp; AI second opinion <Icon name="arrow" />
       </button>}
     </div>}
@@ -96,7 +99,8 @@ export default function ReviewOverview({ review, snapshot, overall, independent,
   const check = independent?.check
   if (!result) return <p>This review has no AI assessment. The captured evidence is available in the section menu.</p>
   return <div className="review-overview">
-    {result.overall_assessment && <Verdict overall={overall} forming={forming} snapshot={snapshot} onOpen={onOpen} />}
+    {result.overall_assessment && <Verdict overall={overall} forming={forming} snapshot={snapshot}
+      completed={review.status === 'completed'} onOpen={onOpen} />}
     <ScoreStrip windows={windows} maximum={rules?.max_points} onOpen={review.status === 'completed' ? onOpen : null} />
     <div className="review-analyses">
       {children}

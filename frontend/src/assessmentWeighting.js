@@ -12,6 +12,26 @@ export const overrideNames = {
   three_closes: 'Sustained opposition', critical_zone: 'Critical zone broken',
 }
 
+const eventNames = { retest_held: 'Held retest', rejection: 'Rejection', breakout: 'Breakout',
+  opposed: 'Equally strong opposing matches', no_match: 'No rule match' }
+
+export function componentReading(part, maximum) {
+  if (part.candle_count === 0) return 'Empty period · weight redistributed'
+  if (part.points === null) return 'Unavailable'
+  if (part.candle_count) {
+    const count = part.candle_count
+    return count + ' H4 · ' + (count === 1 ? 'net ' : 'avg net ') +
+      (part.net_score > 0 ? '+' : '') + part.net_score.toFixed(2) + '/' + maximum
+  }
+  if (part.key === 'zones') return eventNames[part.event]
+  if (part.key === 'persistence') {
+    if (!part.strength) return 'Mixed swings'
+    const age = part.confirmed_bars_ago
+    return part.strength + ' · ' + (age === 0 ? 'just confirmed' : age + (age === 1 ? ' close ago' : ' closes ago'))
+  }
+  return part.direction
+}
+
 function consistentVerdict(value, review, through) {
   const official = review.result?.overall_assessment?.verdict
   const rules = value.overrides
