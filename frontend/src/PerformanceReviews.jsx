@@ -9,7 +9,7 @@ import { factorNames, reading } from './factorPerformance.js'
 const statusLabel = { pending: 'Pending', gap: 'Data gap', unavailable: 'Unavailable', outside: 'After exit', revised: 'Entry changed' }
 const size = 10
 
-function ReviewRow({ item, trade, weighted, horizon, baseline, factors }) {
+function ReviewRow({ item, trade, weighted, horizon, baseline, factors, ExtraDetails }) {
   const { row, point, status } = item
   const move = status === 'complete' ? point.pips : null
   const age = referenceAge((Date.parse(row.cutoff_at) - Date.parse(row.reference.time)) / 1000)
@@ -34,6 +34,7 @@ function ReviewRow({ item, trade, weighted, horizon, baseline, factors }) {
       {trade && <div><small>Recorded exit</small>{row.exit_at ? reviewStamp(row.exit_at) : 'Still open'}</div>}
       {move !== null && <div><small>Max favorable / adverse</small>
         {signedPips(point.favorable_pips)} / {signedPips(point.adverse_pips)} pips</div>}
+      {ExtraDetails && <ExtraDetails row={row} />}
       {factors && <>
         <div className="pf-frozen"><small>Saved signals · Latest completed H4{row.data_through && ' · ' + reviewStamp(row.data_through)}</small></div>
         {Object.entries(factorNames([item], weighted)).map(([key, label]) =>
@@ -43,7 +44,7 @@ function ReviewRow({ item, trade, weighted, horizon, baseline, factors }) {
   </details>
 }
 
-export default function PerformanceReviews({ view, horizon, trade, weighted, baseline, factors, selection, clear }) {
+export default function PerformanceReviews({ view, horizon, trade, weighted, baseline, factors, selection, clear, ExtraDetails }) {
   const [filter, setFilter] = useState('all')
   const [page, setPage] = useState(0)
   const rows = (selection?.matches ?? view.items).filter(item => {
@@ -72,7 +73,8 @@ export default function PerformanceReviews({ view, horizon, trade, weighted, bas
       <span>{horizon} H4 · pips</span>
     </div>
     {rows.slice(index * size, index * size + size).map(item =>
-      <ReviewRow key={item.row.review_id} item={item} trade={trade} weighted={weighted} horizon={horizon} baseline={baseline} factors={factors} />)}
+      <ReviewRow key={item.row.review_id} item={item} trade={trade} weighted={weighted} horizon={horizon}
+        baseline={baseline} factors={factors} ExtraDetails={ExtraDetails} />)}
     {!rows.length && <p>No reviews match this filter.</p>}
     {rows.length > size && <div className="pf-line pf-pager">
       <button type="button" disabled={!index} onClick={() => setPage(index - 1)}>Newer</button>
