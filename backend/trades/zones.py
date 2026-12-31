@@ -1,8 +1,7 @@
 """Trade zone inputs and read-only history for the displayed H4 timeline."""
 from datetime import datetime
 
-from market.zone_history import analyze_zone_history
-from market.zone_patterns import analyze_zone_patterns
+from market.zone_review import capture_zone_history
 from setups.evidence import zone_evidence
 from setups.models import SetupZone
 
@@ -46,8 +45,7 @@ def timeline_zone_history(context, rows, cutoff):
         if late:
             zone['history'] = {'status': 'after_cutoff', 'origin_at': zone['origin_at']}
         else:
-            zone['history'] = analyze_zone_history(zone, source, cutoff)
-            zone['patterns'] = analyze_zone_patterns(zone, source, cutoff, zone['history'])
+            capture_zone_history(zone, source, cutoff)
         zones.append(zone)
     return {'cutoff_at': cutoff.isoformat(), 'data_through': last['close_time'],
             'last_close': last['close'], 'zones': zones}

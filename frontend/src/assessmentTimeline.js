@@ -10,6 +10,7 @@ import { structureWindows } from './structureWindows.js'
 import { eventBar } from './timelineEvents.js'
 import { weightedWindows } from './weightedWindows.js'
 import { zonePriceBand } from './ZoneBands.js'
+import { roleLabel, savedRole } from './zoneRoles.js'
 
 const h4 = 4 * 3600
 
@@ -78,7 +79,23 @@ export function assessmentTimeline(review, snapshot, assessment = 'overall', str
       missing.push(label)
       return
     }
-    windows.push({ id, label, first, last, detail, context, band: zone && zonePriceBand(zone), markers })
+    const band = zone && zonePriceBand(zone)
+    const row = { id, label, first, last, detail, context, band, markers }
+    // The AI receives a bounded summary. Render the full chronology only when
+    // the frozen chart and the assessed zone describe the same role at cutoff.
+    const summary = savedRole(zone)
+    if (band && summary && assessment !== 'overall') {
+      const source = snapshot.zones?.find(item => item.id === zone.id)
+      const roles = savedRole(source)
+      if (roles && Array.isArray(roles.events) && roles.events.length === summary.event_count &&
+          ['kind', 'label', 'lower', 'upper'].every(key => source[key] === zone[key]) &&
+          ['state', 'role', 'since', 'coverage_start', 'coverage_end'].every(key => roles[key] === summary[key])) {
+        row.roleZone = source
+        row.detail += ' At cutoff · ' + roleLabel(summary) +
+          '. The saved band shows support in green, resistance in red and a potential change in amber. Role changes add no points.'
+      }
+    }
+    windows.push(row)
   }
 
   let setupHistory = null

@@ -25,9 +25,11 @@ def assessment_zones(snapshot, range_start):
     reviews = {}
     for zone in zones:
         history, patterns = zone["history"], zone["patterns"]
+        roles = zone.get("role_history", {})
         if (any(item.get("coverage_end") and datetime.fromisoformat(item["coverage_end"]) > end
-                for item in (history, patterns))
-                or any(datetime.fromisoformat(event["close_time"]) > end for event in patterns["events"])):
+                for item in (history, patterns, roles))
+                or any(datetime.fromisoformat(event["close_time"]) > end
+                       for item in (patterns, roles) for event in item.get("events", []))):
             raise MarketDataError("The saved zone events extend beyond the setup cutoff.", 409)
         review = zone_review_context(zone, source, boundary, periods=("before_range", "in_range"),
                                      anchor="last_visit_before_range")

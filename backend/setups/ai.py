@@ -8,9 +8,11 @@ import overall_assessment as overall
 from journals.grounding import StrictModel, InvalidJournalEvidence
 from market.zone_history import history_summary, history_description
 from market.zone_patterns import pattern_summary, pattern_description
+from market.zone_review import ROLE_GUIDANCE
+from market.zone_roles import role_summary
 from setups.trade_plan import trade_plan_description
 
-PROMPT_VERSION = "setup_review_v17_overrides"
+PROMPT_VERSION = "setup_review_v18_overrides"
 
 
 class SetupAssessment(StrictModel):
@@ -201,7 +203,7 @@ score windows or related indicators, whether a zone has a relevant rule match
 or only proximity, and which confirmation is still missing. Focus on the most
 material issue. Only discuss plan placement in planned_trade mode. Never assume
 a fill, suggest a trade or judge a historical setup by the outcome.
-""" + overall.INSTRUCTIONS
+""" + overall.INSTRUCTIONS + ROLE_GUIDANCE
 
 
 def build_catalog(snapshot):
@@ -237,7 +239,9 @@ def build_catalog(snapshot):
     if plan:
         fact(trade_plan_description(plan), trade_plan=plan)
     for zone in snapshot["zones"]:
-        zone_context = {key: value for key, value in zone.items() if key not in ("history", "patterns")}
+        zone_context = {key: value for key, value in zone.items() if key not in ("history", "patterns", "role_history")}
+        if zone.get("role_history"):
+            zone_context["role_history"] = role_summary(zone["role_history"])
         history_text = ""
         if "history" in zone:
             zone_context["history"] = history_summary(zone["history"])

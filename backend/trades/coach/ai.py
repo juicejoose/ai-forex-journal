@@ -7,11 +7,12 @@ import overall_assessment as overall
 from journals.grounding import StrictModel, InvalidJournalEvidence
 from market.zone_history import history_description
 from market.zone_patterns import pattern_description
+from market.zone_review import ROLE_GUIDANCE
 from trades.coach.zone_context import coach_zone_context
 from trades.coach.readout import build_readout, current_zone_events
 from trades.coach.premise import PremiseCheck, validate_premise
 
-PROMPT_VERSION='trade_coach_v18_overrides'
+PROMPT_VERSION='trade_coach_v19_overrides'
 
 
 class CoachAssessment(StrictModel):
@@ -146,7 +147,7 @@ any tension between factor alignment and observed price action. Focus on the
 most material issue. With no new close, use the entry baseline only and keep
 later confirmation pending. Never use current profit or loss to judge the
 entry, assume current management levels, or tell the trader how to manage it.
-''' + overall.INSTRUCTIONS
+''' + overall.INSTRUCTIONS + ROLE_GUIDANCE
 
 
 def build_catalog(snapshot):

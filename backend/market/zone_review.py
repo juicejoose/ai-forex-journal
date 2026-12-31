@@ -2,9 +2,32 @@
 from datetime import datetime
 
 from market.zone_history import _next_open, analyze_zone_history, history_summary
-from market.zone_patterns import pattern_summary
+from market.zone_patterns import analyze_zone_patterns, pattern_summary
+from market.zone_roles import analyze_zone_roles, role_summary
 
 VISIT_LIMIT = 5
+
+ROLE_GUIDANCE = """
+Use a zone's role_history only as descriptive context in the individual review
+and independent perspective. The original kind is the user's annotation. A break
+starts a potential role. A held retest from the breakout side establishes the
+new role under the H4 rule. A late_retest does the same after the first six closes.
+A reclaim before a hold restores the prior role. A gap leaves the role unknown.
+Describe only the saved state and dated events. The newest five role events may
+omit older transitions. at_boundary is the role through the entry or custom range
+start, using the supplied levels retrospectively, not proof of prior knowledge.
+Do not turn role changes into directional pattern matches, recommendations,
+extra points, override triggers or a reason to downgrade a verdict. The original
+zone kind still governs scored patterns, critical levels and forming observations.
+Never infer a role from a forming candle or fill in missing role history.
+"""
+
+
+def capture_zone_history(zone, source, cutoff):
+    """Share the same completed evidence across setup, trade chart and coach."""
+    history = analyze_zone_history(zone, source, cutoff)
+    zone.update(history=history, patterns=analyze_zone_patterns(zone, source, cutoff, history),
+                role_history=analyze_zone_roles(zone, source, cutoff))
 
 
 def _pattern_windows(patterns, source, boundary, periods):
@@ -47,7 +70,7 @@ def _pattern_windows(patterns, source, boundary, periods):
 
 def zone_review_context(zone, source, boundary, *, periods, anchor):
     """Keep original pattern and visit details in the snapshot, send a compact chronology."""
-    context = {k: v for k, v in zone.items() if k not in ('history', 'patterns')}
+    context = {k: v for k, v in zone.items() if k not in ('history', 'patterns', 'role_history')}
     history = history_summary(zone['history'])
     visits = zone['history']['visits']
     prices = {datetime.fromisoformat(row['close_time']): row for row in source}
@@ -63,12 +86,15 @@ def zone_review_context(zone, source, boundary, *, periods, anchor):
     history['recent_visits'] = [detailed_visit(v) for v in visits[-VISIT_LIMIT:]]
     history['omitted_visits'] = max(0, len(visits) - VISIT_LIMIT)
     history[anchor] = None
+    prior = None
     if zone.get('origin_at') and datetime.fromisoformat(zone['origin_at']) <= boundary:
         # Rebuild at the earlier cutoff. A visit or its follow-up can straddle the boundary.
         prior = analyze_zone_history(zone, source, boundary)
         if prior['visits']:
             history[anchor] = detailed_visit(prior['visits'][-1])
 
+    if zone.get('role_history'):
+        context['role_history'] = role_summary(zone['role_history'], boundary, prior)
     patterns = pattern_summary(zone['patterns'])
     patterns['events_without_full_detail'] = patterns.pop('omitted_events')
     patterns['windows'] = _pattern_windows(zone['patterns'], source, boundary, periods)

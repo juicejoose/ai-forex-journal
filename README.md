@@ -403,6 +403,18 @@ In **Evaluate setup → AI setup assessment**, choose a custom start and generat
 
 Each new assessment keeps the comparison for its selected range. Python supplies all recorded pattern events, five recent visits with candle details, the last visit as it stood before the range and three recent close-position changes per zone. Visits spanning the boundary can appear in both views and count once. The saved cutoff applies even when later chart candles are visible. Origins older than the saved history show **Partial history**. Without an origin, the assessor can still use price position. Earlier assessments retain their original evidence. The prompt version is `setup_review_v8_zone_history`.
 
+### Dynamic zone roles in Trades and Setup Evaluator
+
+Give a zone an origin and open **Zone history** to see its original role and its role at the cutoff. Expand **Role history** to jump to the H4 candle behind a change. The chart shows support in green, resistance in red, a potential change in amber and unavailable role history in gray. A change takes effect at the close, so the band changes color on the next candle.
+
+- A completed H4 close crossing below support starts **Potential resistance**. A later candle confirms resistance if the previous close was below the zone, the candle touches it and it closes below again. The same rules apply in reverse above resistance.
+- The first six completed candles are the regular retest window. Tracking continues for as long as the available history allows. A hold from candle seven onward is a **Late retest**. Before confirmation, a close back through the far edge reclaims the prior role. After confirmation, another reversal needs its own break and held retest.
+- Only completed candles from the origin through the cutoff or trade exit can change a role. An unscheduled gap interrupts tracking. Trade charts and coach reviews can cover different amounts of earlier history, so check the coverage when a role is unknown.
+
+New setup captures and trade coach snapshots save the chronology under `role_history` (`zone_roles_v1`). The individual assessment and AI Second Eye receive the role at entry or the range start, the role at cutoff and up to five recent events per zone. **Zone comparison** shows this context. Earlier captures and reviews retain their saved evidence.
+
+Role changes add no points. The original zone type still governs the pattern rules below, weighting and conditional overrides. For example, a hold on H4 candle eight can confirm resistance in role history while the original six-candle retest window remains expired.
+
 **Rejection, breakout and retest rules:** `backend/market/zone_patterns.py` uses exact drawn boundaries (zero buffer) and completed H4 candles only. Edge contact counts as a touch; an exact-edge close remains inside. There is no candle-colour, wick/body-ratio, volume or extra indicator requirement. Original zone labels remain fixed:
 
 - **Bullish support rejection:** the previous close is above the upper edge; the next candle's range overlaps the zone and it closes above the upper edge again. Bearish resistance rejection mirrors this below the lower edge.

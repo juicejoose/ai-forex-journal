@@ -14,7 +14,8 @@ from fastapi.testclient import TestClient
 
 import database
 from market import data as md
-from setups import ai, storage
+from overall_assessment import review_inputs
+from setups import ai, scores, storage
 from setups.zone_review import assessment_zones
 from tests.test_setup_evaluator import ENVIRONMENT, NOW, inputs, main, range_payload, valid_assessment
 
@@ -124,6 +125,36 @@ class SetupZoneReviewTests(unittest.TestCase):
         self.assertEqual(zone['latest_match']['relation'], 'conflicts')
         self.assertEqual(zone['latest_match']['event_id'], during['events'][-1]['id'])
         self.assertNotIn('through_entry', zone['patterns']['windows'])
+
+    def test_role_context_is_frozen_at_range_start_without_affecting_the_score(self):
+        result = self.evaluate(dict(request_id=str(uuid4()), range_start=self.start))
+        sent = json.loads(self.provider.call_args.kwargs['input'])
+        fact = next(f for f in sent['facts'] if 'zone' in f['evidence'])
+        roles = fact['evidence']['zone']['role_history']
+        self.assertEqual(fact['role'], 'context')
+        self.assertEqual(roles['original_role'], 'resistance')
+        self.assertEqual(roles['at_boundary']['state'], 'potential')
+        self.assertEqual(roles['at_boundary']['role'], 'support')
+        self.assertEqual(roles['state'], 'confirmed')
+        self.assertEqual(roles['role'], 'resistance')
+        self.assertNotIn('events', roles)
+        self.assertEqual(roles, result['score_context']['zone_reviews']['Z1']['role_history'])
+        self.assertIn('role_history', self.provider.call_args.kwargs['instructions'])
+        original = deepcopy(self.snap)
+        for zone in original['zones']:
+            zone.pop('role_history')
+        original['catalog'] = ai.build_catalog(original)
+        self.assertNotIn('role_history', assessment_zones(original, self.start)['Z1'])
+        _, rows = scores.assessment_inputs(original, datetime.fromisoformat(self.start), None)
+        context = {**result['score_context'], 'zone_reviews': assessment_zones(original, self.start)}
+        baseline = review_inputs(ai.assessment_snapshot(original, context), setup_rows=rows)
+        self.assertEqual(baseline['weighting'], sent['weighting'])
+
+    def test_saved_role_events_after_cutoff_are_rejected(self):
+        bad = deepcopy(self.snap)
+        bad['zones'][0]['role_history']['events'][-1]['close_time'] = '2099-01-01T00:00:00Z'
+        with self.assertRaises(md.MarketDataError):
+            assessment_zones(bad, self.start)
 
     def test_same_rejection_supports_a_short_and_earlier_reactions_are_only_context(self):
         raw, body = fixture()

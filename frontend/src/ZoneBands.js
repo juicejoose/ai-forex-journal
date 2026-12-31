@@ -52,7 +52,7 @@ export class ZoneBands {
         if ([a,b,top,bottom].some(value => value === null || !Number.isFinite(value))) continue
         const left = Math.max(0, a), right = Math.min(mediaSize.width, b)
         if (right <= left || bottom < 0 || top > mediaSize.height) continue
-        const color = zoneColor(band.kind)
+        const color = band.color ?? zoneColor(band.kind)
         ctx.save()
         ctx.fillStyle = color + '24'
         ctx.fillRect(left, top, right-left, Math.max(1,bottom-top))
@@ -64,7 +64,7 @@ export class ZoneBands {
         const y = band.kind === 'support'
           ? Math.min(bottom + 10, mediaSize.height - 8)
           : Math.max(top - 10, 8)
-        if (!this.history || (right-left >= 50 && !labels.some(other => Math.abs(other-y) < 14))) {
+        if ((!this.history && !band.state) || (right-left >= 50 && !labels.some(other => Math.abs(other-y) < 14))) {
           ctx.fillStyle = color
           ctx.font = '11px sans-serif'
           ctx.textBaseline = 'middle'

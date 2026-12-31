@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { tradeZoneSelection, tradeZoneGroups } from './tradeZones.js'
 import { ZoneHistoryCard, ZoneHistoryContent } from './SetupZoneHistory.jsx'
+import { RoleBadge } from './ZoneRolePanel.jsx'
+import { savedRole } from './zoneRoles.js'
 import { patternLabel } from './setupPatterns.js'
 import { API } from './api.js'
 import { chartStamp, chartTime } from './marketChartData.js'
@@ -20,13 +22,15 @@ const stamp = value => chartStamp(chartTime(value))
 const zoneSources = {setup: 'Linked setup', entry: 'Trade entry', edits: 'Trade edit'}
 
 function TradeChartZones({groups, count, editButton, corrected, history, selection, controls, closed, detailsRef}) {
+  const showRoles = selection.zones.some(savedRole)
   return <details className="trade-chart-details zone-history" ref={detailsRef}>
     <summary>Support &amp; resistance · Zone history ({count})</summary>
     {editButton}
     {corrected && <p className="trade-help">Entry zone corrections are applied here. Original levels are under Entry reasoning &amp; observations.</p>}
     {count ? <div className="trade-score-table" tabIndex={0} role="region" aria-label="Saved chart zones">
       <table><thead><tr>
-        {['Zone', 'Type', 'Price range', 'Timeframe', 'Source', 'Origin (New York)', 'Last H4 close', 'Last H4 range'].map(label =>
+        {['Zone', ...(showRoles ? ['Original role', closed ? 'Role at exit' : 'Latest role'] : ['Type']),
+          'Price range', 'Timeframe', 'Source', 'Origin (New York)', 'Last H4 close', 'Last H4 range'].map(label =>
           <th key={label} scope="col">{label}</th>)}
       </tr></thead><tbody>
         {Object.entries(groups).flatMap(([source, zones]) => zones.map(zone => {
@@ -35,6 +39,7 @@ function TradeChartZones({groups, count, editButton, corrected, history, selecti
           return <tr key={source + ':' + zone.label}>
             <th scope="row">{current && current.id + ' · '}{zone.label}</th>
             <td>{zone.kind === 'support' ? 'Support' : 'Resistance'}</td>
+            {showRoles && <td>{savedRole(current) ? <RoleBadge value={savedRole(current)} /> : '—'}</td>}
             <td>{zone.lower}–{zone.upper}</td>
             <td>{zone.timeframe}</td><td>{current?.provenance === 'entry_correction' ? 'Entry correction' : zoneSources[source]}</td>
             <td>{zone.origin_at ? <time dateTime={zone.origin_at}>{stamp(zone.origin_at)}</time> : 'Unspecified'}</td>

@@ -16,6 +16,7 @@ from tests.test_setup_evaluator import main, ENVIRONMENT, quote_at, snapshot, sa
 from tests.test_trade_log import trade, full_exit
 from tests.test_trade_timeline import provider, at, NOW, ENTERED
 import database as db
+from overall_assessment import review_inputs
 from trades import storage as td
 from trades.coach import storage as cd
 from trades.coach import evidence as cm
@@ -469,7 +470,7 @@ class CoachTests(unittest.TestCase):
                              entry_observations='I was watching a speech.')
         review = self.review(record, {'request_id':str(uuid4()), 'observations':'New review-only note.'})
         snap = review['snapshot']
-        self.assertEqual(review['prompt_version'], 'trade_coach_v18_overrides')
+        self.assertEqual(review['prompt_version'], 'trade_coach_v19_overrides')
         self.assertEqual(review['result']['premise_checks'][0]['excerpt'], record['entry']['entry_reason'])
         facts = snap['premise_evidence']
         for f in facts:
@@ -710,6 +711,18 @@ class CoachTests(unittest.TestCase):
         zones = [f['evidence']['zone'] for f in sent['facts'] if 'zone' in f['evidence']]
         self.assertEqual(len(zones), 2)
         self.assertEqual(zones[1]['history']['status'], 'not_requested')
+        self.assertEqual(zones[1]['role_history']['state'], 'unknown')
+        roles = zones[0]['role_history']
+        self.assertEqual(roles['original_role'], 'support')
+        self.assertIn('at_boundary', roles)
+        self.assertEqual(roles['recent_events'], snapshot['zones'][0]['role_history']['events'][-5:])
+        self.assertNotIn('events', roles)
+        self.assertIn('role_history', self.ai.call_args.kwargs['instructions'])
+        legacy = deepcopy(snapshot)
+        for zone in legacy['zones']:
+            zone.pop('role_history')
+        legacy['catalog'] = ai.build_catalog(legacy)
+        self.assertEqual(review_inputs(legacy)['weighting'], sent['weighting'])
         windows = zones[0]['patterns']['windows']
         self.assertEqual(windows['since_entry']['eligible_closes'], 6)
         received = windows['through_entry']['events'] + windows['since_entry']['events']

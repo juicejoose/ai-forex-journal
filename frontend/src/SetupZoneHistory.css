@@ -19,6 +19,7 @@
 .se-zone-history strong { color: var(--text-h); }
 .se-zone-history select { width: 100%; min-height: 2rem; padding: .25rem .4rem; }
 .se-zone-history p { margin: .18rem 0 0; }
+.se-zone-history .zh-price-role { display: flex; align-items: center; flex-wrap: wrap; gap: .12rem .5rem; }
 .se-zone-history .zh-zone-list { margin: .3rem 0 0; padding: 0; list-style: none; max-height: 7.2rem; overflow-y: auto; }
 .zh-zone-list:focus-visible { outline: 2px solid var(--accent); }
 .zh-zone-list li { padding: .18rem 0; line-height: 1.43; border-top: 1px solid var(--border); }

@@ -9,6 +9,8 @@ import { timelineView } from './timelineRoles.js'
 import TimelineAnnotations from './TimelineAnnotations.jsx'
 import WeightedWindows from './WeightedWindows.jsx'
 import { ZoneBands, zoneColor } from './ZoneBands.js'
+import { roleBands, roleColor } from './zoneRoleChart.js'
+import { roleLabel } from './zoneRoles.js'
 import './AssessmentTimeline.css'
 
 function EvidenceChart({ candles, active, focused, entryPosition, trade, initialFirst, annotations, onPoint }) {
@@ -100,7 +102,10 @@ function EvidenceChart({ candles, active, focused, entryPosition, trade, initial
     series.priceScale().applyOptions({
       scaleMargins: active.band?.kind === 'support' ? { top: 0.12, bottom: 0.3 } : margins,
     })
-    zones.setBands(active.band ? [active.band] : [], { history: true })
+    const zoneBands = active.roleZone
+      ? roleBands([active.band], [active.roleZone], candles.map((candle, i) => ({ time: rows[i].time, candle })))
+      : active.band ? [active.band] : []
+    zones.setBands(zoneBands, { history: true })
     series.setData(rows)
     markers.setMarkers(active.markers ?? [])
     entryPriceLine?.applyOptions({ title: active.markers?.length ? '' : 'Entry' })
@@ -177,6 +182,7 @@ export default function AssessmentTimeline({ review, snapshot, overall, selected
   }
   const active = options.find(row => row.id === selected) ?? options.find(row => row.id === model.preferred) ?? options[0]
   const { band } = active
+  const currentRole = active.roleZone?.role_history
   const forming = candles[active.last].complete === false
   const cited = annotations.byWindow.get(active.id)
   function pick(id, event) {
@@ -215,8 +221,8 @@ export default function AssessmentTimeline({ review, snapshot, overall, selected
               {annotations.pins.map(pin => <option key={pin.id} value={pin.id}>{pin.label}</option>)}
             </optgroup>}
           </select>
-          {band && <b className="se-map-zone" style={{ '--zone-color': zoneColor(band.kind) }}>
-            {band.kind === 'range' ? 'H4 range' : band.kind === 'support' ? 'Support' : 'Resistance'} · {band.lower.toFixed(5)}
+          {band && <b className="se-map-zone" style={{ '--zone-color': currentRole ? roleColor(currentRole) : zoneColor(band.kind) }}>
+            {currentRole ? roleLabel(currentRole) + ' at cutoff' : band.kind === 'range' ? 'H4 range' : band.kind === 'support' ? 'Support' : 'Resistance'} · {band.lower.toFixed(5)}
             {band.upper !== band.lower && <>–{band.upper.toFixed(5)}</>}
           </b>}
           <span>EUR/USD H4 · {rangeLabel(candles[active.first].open_time)} – {rangeLabel(candles[active.last].close_time)} ET{forming && ' · Partial'}</span>

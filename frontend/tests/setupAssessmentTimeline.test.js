@@ -17,6 +17,23 @@ const saved = first => ({ complete: true, start: candles[first].open_time, end: 
 const scores = { full: saved(0), custom: saved(2), session: saved(1), latest: saved(3) }
 const review = { score_context: scores, result: { overall_assessment: {} } }
 
+test('role bands are saved context in individual reviews only, with no mixing across snapshots', () => {
+  const role = { version: 'zone_roles_v1', original_role: 'support', role: 'resistance', state: 'potential',
+    status: 'covered', since: at(60), coverage_start: at(0), coverage_end: at(64) }
+  const zone = { id: 'Z1', label: 'Floor', kind: 'support', lower: '1.124', upper: '1.125',
+    history: { coverage_start: at(0), coverage_end: at(64) } }
+  const saved = { ...zone, role_history: { ...role, events: [{ kind: 'break', close_time: at(60) }] } }
+  const context = { ...zone, role_history: { ...role, event_count: 1 } }
+  const attempt = { ...review, score_context: { ...scores, zone_reviews: { Z1: context } } }
+  const row = (type, source) => assessmentTimeline(attempt, { ...snapshot, zones: [source] }, type)
+    .rows.find(item => item.id === 'zone-Z1')
+  assert.equal(row('strategy', saved).roleZone, saved)
+  assert.equal(row('market', saved).roleZone, saved)
+  assert.equal(row('overall', saved).roleZone, undefined)
+  assert.equal(row('market', { ...saved, upper: '1.126' }).roleZone, undefined)
+  assert.equal(row('strategy', zone).roleZone, undefined)
+})
+
 function expanded() {
   const rows = Array.from({ length: 163 }, (_, i) => ({
     ...price, open_time: at(4 * i), close_time: at(4 * i + 4),

@@ -1,5 +1,6 @@
 import { chartNumber, chartTime } from './marketChartData.js'
 import { patternMarkers } from './setupPatterns.js'
+import { roleMarkers } from './zoneRoleChart.js'
 import { zonePriceBand } from './ZoneBands.js'
 
 export function setupChartSnapshot(snapshot, extend = false, fullScore = snapshot?.full_setup_score) {
@@ -60,7 +61,7 @@ export function zoneChartMarkers(zone, rows, showCloses = false, showPatterns = 
   if (start !== null && candles.has(start)) markers.push({
     time: start, position: 'paneBottom', shape: 'square', color: '#d8a64b', text: 'Zone history',
   })
-  if (showPatterns) markers.push(...patternMarkers(zone?.patterns, rows))
+  if (showPatterns) markers.push(...roleMarkers(zone, candles, patternMarkers(zone?.patterns, rows)))
   return markers.sort((a, b) => a.time - b.time)
 }
 

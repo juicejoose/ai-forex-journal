@@ -326,7 +326,7 @@ class SetupPersistenceAndAPITests(unittest.TestCase):
         self.assertEqual(first["status"], "completed")
         self.assertEqual(first["provider_model"], "test-model")
         self.assertEqual(first["requested_model"], "gpt-6.2-sol")
-        self.assertEqual(first["prompt_version"], "setup_review_v17_overrides")
+        self.assertEqual(first["prompt_version"], "setup_review_v18_overrides")
         self.assertEqual(first["result"]["overall_assessment"], {
             **sample_overall(self.snap["catalog"], weighted=True),
             "verdict": first["score_context"]["weighting"]["overrides"]["final_verdict"]})

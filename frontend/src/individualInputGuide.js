@@ -53,7 +53,7 @@ const marketSections = [
 const uses = {
   'Entry baseline': ['Baseline', 'The last completed H4 at entry anchors comparisons. Later candles cannot change that reading.'],
   'Score windows': ['Comparison', 'The windows share candles. Agreement across them can reflect the same price move.'],
-  'Zone history': ['Prior visits', 'Earlier touches and patterns help explain how price behaved at the zone. They cannot confirm a fresh reaction.'],
+  'Zone history': ['Prior visits', 'Earlier touches, patterns and any saved role changes explain price behavior at the zone. Role changes add no points.'],
   'H4 structure': ['Trend', 'Higher highs and higher lows indicate rising structure. Lower highs and lower lows indicate falling structure. Mixed pairs are inconclusive.'],
   'Daily & weekly': ['Broader trend', 'Three strictly rising or falling closes show direction on each timeframe. Both use the same underlying H4 prices.'],
   'Swing context': ['Persistence', 'Repeated swings show how long a sequence has held. They do not predict how likely it is to continue.'],

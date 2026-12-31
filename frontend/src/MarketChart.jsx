@@ -7,6 +7,8 @@ import { allZoneMarkers, zoneBoundaryLines, zoneChartMarkers, zoneHistoryBands }
 import { chartShadeBounds, defaultChartRange, restoreDefaultView, rightOffset, zoomedRange, zoomOutStep } from './chartView.js'
 import { ChartMarkerRows } from './ChartMarkerRows.js'
 import { ZoneBands, zoneColor } from './ZoneBands.js'
+import { roleBands, roleColor } from './zoneRoleChart.js'
+import { roleLabel, savedRole } from './zoneRoles.js'
 import { draftBands, drawingPoint, savedSetupBands } from './setupDrawing.js'
 import { eventsByCandle } from './tradeEvents.js'
 import { tradeTimelineMarkers, timelineCandleState } from './tradeTimeline.js'
@@ -103,6 +105,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   const setupBands = useMemo(() => levels && !tradeTimeline ? savedSetupBands(levels, model.rows) : null,
     [levels, tradeTimeline, model.rows])
   const referenceZones = setupBands?.filter(band => band.referenceOnly) ?? []
+  const roles = useMemo(() => new Map(levels?.map(zone => [zone.label, savedRole(zone)])), [levels])
   const calendarMarkers = useMemo(() => eventsByCandle(calendar, model.rows), [calendar, model])
   const hasRows = model.rows.length > 0
   const formingRow = model.rows.find(row => row.candle.complete === false)
@@ -325,15 +328,16 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     const api = apiRef.current
     if (!api) return
     if (setupBands) {
-      api.zoneBands.setBands(setupBands, { history: true })
+      api.zoneBands.setBands(roleBands(setupBands, levels, model.rows), { history: true })
       return
     }
     const bands = draftBands(draftZones ?? [], model.rows)
     if (Number.isFinite(drawing?.first) && model.rows.length) bands.push({
       lower: drawing.first, upper: drawing.first, start: 0, end: model.rows.length-1, kind: drawing.kind, label: 'First boundary',
     })
-    api.zoneBands.setBands(bands)
-  }, [setupBands, draftZones, drawing, model, identity])
+    // Only the history supplied by the trade timeline may recolor a trade zone.
+    api.zoneBands.setBands(tradeTimeline ? roleBands(bands, allZones ?? levels, model.rows) : bands)
+  }, [setupBands, draftZones, drawing, model, identity, tradeTimeline, allZones, levels])
 
   useEffect(() => {
     const api = apiRef.current
@@ -398,10 +402,17 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       {exitOpen != null && <span style={{ '--series-color': '#d89a37' }}>Exit · {chartStamp(exitAt)}</span>}
       {!entryChart && <span className="mc-period-key">{tradeTimeline ? 'candles during trade' : `${period.toLowerCase()} under review`}</span>}
       {hasFutureContext && <span className="mc-future-key">After cutoff · context only</span>}
-      {(setupBands ?? historyBands).map(band =>
-        <span key={band.label} style={{ '--series-color': tradeTimeline ? '#d8a64b' : zoneColor(band.kind) }}>
-          {zoneOverlay && 'User zone · '}{band.label}</span>)}</div>
-    {referenceZones.length > 0 && <p className="mc-help">Dashed boxes mark zones without observed history · {referenceZones.map(band => band.label).join(', ')}</p>}
+      {(setupBands ?? historyBands).map(band => {
+        const role = roles.get(band.label)
+        return role ? <span className="mc-zone-role" key={band.label} style={{ '--series-color': roleColor(role) }}>
+          {band.label} · {role.role && role.original_role !== role.role &&
+            (role.original_role === 'support' ? 'Support → ' : 'Resistance → ')}{roleLabel(role)} at cutoff</span> :
+          <span key={band.label} style={{ '--series-color': tradeTimeline ? '#d8a64b' : zoneColor(band.kind) }}>
+            {zoneOverlay && 'User zone · '}{band.label}</span>
+      })}</div>
+    {[...roles.values()].some(role => role?.events?.length || role?.state === 'unknown') &&
+      <p className="mc-help">Bands change after the H4 close · Green support · Red resistance · Amber potential · Gray reference only</p>}
+    {referenceZones.length > 0 && <p className="mc-help">Zones without observed history · {referenceZones.map(band => band.label).join(', ')}</p>}
     {controlsAbovePlot ? (
       <div className="mc-plot-bar">
         <div className="mc-plot-info">{candleDetails}</div>

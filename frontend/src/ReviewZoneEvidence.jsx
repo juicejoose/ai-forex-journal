@@ -3,6 +3,8 @@ import { assessmentTimeline } from './assessmentTimeline.js'
 import { chartStamp, chartTime } from './marketChartData.js'
 import { patternLabel, patternNames } from './setupPatterns.js'
 import { capturedZoneMatch, patternReading, savedZonePeriods, tradeZoneNotice, tradeZoneReading } from './reviewZoneComparison.js'
+import ZoneRolePanel, { RoleBadge } from './ZoneRolePanel.jsx'
+import { savedRole } from './zoneRoles.js'
 import './ReviewZoneEvidence.css'
 
 const stamp = value => chartTime(value) === null ? 'Unavailable' : chartStamp(chartTime(value))
@@ -23,7 +25,8 @@ function ZonePicker({ readings, active, onSelect, side }) {
     {readings.map(({ zone, reading }) => <button type="button" key={zone.id} data-zone={zone.kind}
       aria-pressed={zone.id === active.id} onClick={() => onSelect(zone.id)}>
       <b>{zone.label}</b>
-      <span>{zone.kind} · {zone.lower}–{zone.upper}</span>
+      <span>{savedRole(zone) && 'Original '}{zone.kind} · {zone.lower}–{zone.upper}</span>
+      <RoleBadge value={savedRole(zone)} />
       <MatchStatus reading={reading} side={side} />
     </button>)}
   </div>
@@ -37,12 +40,12 @@ function ZoneSnapshot({ zone, reading, side, onChart, notice, trade }) {
     ? plural(distance, 'pip') + ' ' + at : position(at)
   return <section className="zc-snapshot" data-zone={zone.kind} aria-label="Selected zone">
     <div className="zc-level">
-      <span>{zone.kind}</span><h5>{zone.label}</h5><span>{zone.lower} – {zone.upper}</span>
+      <span>{savedRole(zone) && 'Original '}{zone.kind}</span><h5>{zone.label}</h5><span>{zone.lower} – {zone.upper}</span>
       {onChart && <button type="button" onClick={onChart}>View on chart <span aria-hidden="true">→</span></button>}
     </div>
     <dl>
       <div>
-        <dt>Latest H4 pattern</dt>
+        <dt>Latest H4 pattern{savedRole(zone) && ' · Original role'}</dt>
         <dd>
           {reading.match && <strong>{patternLabel(reading.match)}</strong>}
           <MatchStatus reading={reading} side={side} />
@@ -79,7 +82,7 @@ function ZonePatterns({ zone, match, trade }) {
   return <>
     <table className="zc-table" aria-label={'H4 pattern comparison for ' + zone.label}>
       <thead><tr>
-        <th scope="col">Pattern <small>Count and rate</small></th>
+        <th scope="col">Pattern <small>{savedRole(zone) ? 'Original role' : 'Count and rate'}</small></th>
         {periods.map(period => <th key={period.name} scope="col">
           {period.name}<small>{plural(period.eligible_closes, 'eligible close')}</small>
         </th>)}
@@ -154,6 +157,7 @@ export default function ReviewZoneEvidence({ review, snapshot, zones, zoneId, on
     <ZonePicker readings={readings} active={zone} onSelect={onSelect} side={side} />
     <ZoneSnapshot zone={zone} reading={reading} side={side} trade={trade} notice={trade && tradeZoneNotice(zone, snapshot)}
       onChart={canShowPrice ? () => onOpen('timeline', chartId) : null} />
+    <ZoneRolePanel key={'roles-' + zone.id} zone={zone} boundaryLabel={trade ? 'At entry' : 'At range start'} />
     <ZonePatterns key={zone.id} zone={zone} match={reading.match} trade={trade} />
   </div>
 }

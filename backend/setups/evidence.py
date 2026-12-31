@@ -13,6 +13,8 @@ from urllib.request import Request, urlopen
 
 from market import data as md
 from market import hours, chart_context, forming, indicators, strategy_rules, today, zone_history, zone_patterns
+from market import zone_roles
+from market.zone_review import capture_zone_history
 from setups import scores, trade_plan
 
 
@@ -53,7 +55,7 @@ def _version_hash():
     """Fingerprint the calculation sources in a stable order, independent of their folders."""
     sources = (
         hours.__file__, indicators.__file__, md.__file__, strategy_rules.__file__, today.__file__,
-        __file__, zone_history.__file__, zone_patterns.__file__, trade_plan.__file__,
+        __file__, zone_history.__file__, zone_patterns.__file__, zone_roles.__file__, trade_plan.__file__,
         scores.__file__, chart_context.__file__, forming.__file__,
     )
     return hashlib.sha256(b"".join(Path(source).read_bytes() for source in sources)).hexdigest()
@@ -81,8 +83,7 @@ def zone_evidence(zones, reference, last_candle):
 def _analyze_zones(entry, reference, last, source, cutoff):
     zones = zone_evidence(entry.zones, reference, last)
     for zone in zones:
-        zone["history"] = zone_history.analyze_zone_history(zone, source, cutoff)
-        zone["patterns"] = zone_patterns.analyze_zone_patterns(zone, source, cutoff, zone["history"])
+        capture_zone_history(zone, source, cutoff)
     return zones
 
 

@@ -13,8 +13,9 @@ from trades.models import TradeAnalysisInput
 from trades.zones import entry_zone_inputs
 from trades.calculations import trade_outcome
 from trades.analysis import latest_scheduled_close
-from market.zone_history import analyze_zone_history, VERSION as HISTORY_VERSION
-from market.zone_patterns import analyze_zone_patterns, VERSION as PATTERN_VERSION
+from market.zone_history import VERSION as HISTORY_VERSION
+from market.zone_patterns import VERSION as PATTERN_VERSION
+from market.zone_review import capture_zone_history
 from trades.coach.premise import premise_evidence
 from market.score_history import recent_scores
 from trades.coach.zone_context import earlier_zone_candles
@@ -80,8 +81,7 @@ def build_snapshot(identifier,request):
     for index, zone in enumerate(zones):
         if zone_source == 'saved_trade_zones':
             zone['provenance'] = provenance[index]
-        zone['history']=analyze_zone_history(zone,zone_rows,cutoff)
-        zone['patterns']=analyze_zone_patterns(zone,zone_rows,cutoff,zone['history'])
+        capture_zone_history(zone, zone_rows, cutoff)
     sign=1 if entry['direction']=='long' else -1
     before=calculated['entry_score']['summary'];after=scores.directional_summary(latest,entry['direction'])
     delta=None if before['net_score'] is None or after['net_score'] is None else sign*(after['net_score']-before['net_score'])

@@ -96,6 +96,10 @@ class TimelineTests(unittest.TestCase):
         zone = result['zones'][0]
         self.assertEqual(zone['history']['candle_count'], 2)
         self.assertEqual(zone['patterns']['coverage_end'], result['data_through'])
+        self.assertEqual(zone['role_history']['coverage_end'], result['data_through'])
+        self.assertTrue(all(at(event['close_time']) <= at(result['data_through'])
+                            for event in zone['role_history']['events']))
+        self.assertNotIn('role_history', result['zones'][1])
         self.assertIsNone(zone['history']['visits'][-1]['followup']['last_candle'])
         for later in result['zones'][1:]:
             self.assertEqual(later['history']['status'], 'after_cutoff')

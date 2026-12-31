@@ -1,6 +1,8 @@
 import { lazy, Suspense } from 'react'
 import { chartStamp, chartTime } from './marketChartData.js'
 import { zoneEventLabel, zonePriceFacts } from './setupHistory.js'
+import ZoneRolePanel, { RoleBadge } from './ZoneRolePanel.jsx'
+import { savedRole } from './zoneRoles.js'
 import './SetupZoneHistory.css'
 
 const SetupZonePatterns = lazy(() => import('./SetupZonePatterns.jsx'))
@@ -10,7 +12,11 @@ const pips = (value, reason) => Number.isFinite(value) ? `${value > 0 ? '+' : ''
 const statuses = { covered: 'History covered', partial_history: 'Partial history', not_requested: 'Origin not set', no_completed_candles: 'No completed candles', after_cutoff: 'After trade cutoff' }
 const windowLabels = { complete: 'Full window', cutoff: 'Cutoff reached', next_visit: 'Next visit started', data_gap: 'Stopped at data gap' }
 
-const zoneLabel = zone => zone.label.toLowerCase() === zone.kind ? zone.label : `${zone.label} · ${zone.kind}`
+function zoneLabel(zone) {
+  const original = savedRole(zone) && zone.role_history.state !== 'original'
+  if (zone.label.toLowerCase() === zone.kind) return original ? `${zone.label} (original)` : zone.label
+  return `${zone.label} · ${original ? 'original ' : ''}${zone.kind}`
+}
 
 function ZonePicker({ zones, zone, allSelected, onZoneChange, ...props }) {
   return <select {...props} value={allSelected ? 'all' : zone.id} onChange={event => onZoneChange(event.target.value)}>
@@ -32,7 +38,8 @@ function ZoneList({ zones }) {
     {zones.map(zone => {
       const { history } = zone
       return <li key={zone.id}>
-        <strong><span className={`zh-${zone.kind}`}>{zone.id}</span> {zoneLabel(zone)}</strong>
+        <div><strong><span className={`zh-${zone.kind}`}>{zone.id}</span> {zoneLabel(zone)}</strong>
+          <RoleBadge value={savedRole(zone)} /></div>
         <div><span>{zone.lower}–{zone.upper}</span>
           <span>{history?.coverage_start
             ? <>{history.status === 'partial_history' && 'Partial · '}{history.visit_count} {history.visit_count === 1 ? 'visit' : 'visits'}</>
@@ -68,7 +75,8 @@ export function ZoneHistoryCard({ zones, selectedZone: zone, allSelected, onZone
 function ZoneSummary({ zone }) {
   const { history } = zone
   return <>
-    <p>{zone.lower}–{zone.upper} · {zone.timeframe} zone</p>
+    <p className="zh-price-role"><span>{zone.lower}–{zone.upper} · {zone.timeframe} zone</span>
+      <RoleBadge value={savedRole(zone)} /></p>
     {history?.coverage_start ? <>
       <ZoneMetrics history={history} />
       <p>{history.status === 'partial_history' && <strong>Partial history · </strong>}
@@ -81,12 +89,14 @@ function ZoneSummary({ zone }) {
 }
 
 function ZoneLevels({ zones, reference, lastClose }) {
+  const showRoles = zones.some(savedRole)
   return <div className="zh-levels">
     {zones.map(zone => <dl key={zone.id}>
       <div className={`zh-${zone.kind}`}>
         <dt>{zone.id} · {zoneLabel(zone)} · {zone.timeframe}</dt>
         <dd>{zone.lower === zone.upper ? zone.lower : `${zone.lower}–${zone.upper}`}</dd>
       </div>
+      {showRoles && <div><dt>Role at capture</dt><dd>{savedRole(zone) ? <RoleBadge value={zone.role_history} /> : '—'}</dd></div>}
       {zonePriceFacts(zone, reference, lastClose).map(([label, value]) =>
         <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
     </dl>)}
@@ -116,7 +126,7 @@ export function ZoneHistoryContent({ zones, selectedZone: zone, allSelected, onZ
         onChange={event => onShowPatterns(event.target.checked)} />Show pattern events on chart</label>}
     </div>
     {allSelected ? zones.map(item => <details className="zh-zone" key={item.id}>
-      <summary>{item.id} · {zoneLabel(item)} · {item.lower}–{item.upper}</summary>
+      <summary>{item.id} · {zoneLabel(item)} · {item.lower}–{item.upper} <RoleBadge value={savedRole(item)} /></summary>
       <ZoneDetails zone={item} onSelect={onSelect} trade={trade} />
     </details>) : <ZoneDetails key={zone.id} zone={zone} onSelect={onSelect} trade={trade} />}
   </>
@@ -138,6 +148,7 @@ function ZoneDetails({ zone, onSelect, trade }) {
         {history.origin_before_history && <p className="zh-notice">The origin is older than the earliest available candle, {stamp(history.available_from)}. Counts cover the displayed window only.</p>}
         {history.gap_count > 0 && <p className="zh-notice">{history.gap_count} unexpected gap(s) in the observed window. Groups on either side of a gap may be part of the same visit; followup movement stops at gaps.</p>}
         <ZoneMetrics history={history} />
+        <ZoneRolePanel zone={zone} onSelect={onSelect} />
         <p className="zh-help">Gold circles mark visit starts. V* marks a group already overlapping at the history boundary or after a gap. Zone lines begin with the observed window. Select an event below to inspect its candle.</p>
         <details><summary>Visit groups ({history.visit_count})</summary>
           {history.visits.length ? <div className="zh-table-scroll" role="region" aria-label="Zone visit groups" tabIndex={0}>
