@@ -8,6 +8,8 @@ from market.hours import next_open as _next_open, scheduled_bars
 
 VERSION = "zone_history_v1"
 FOLLOWUP_CANDLES = 3
+TESTING_VERSION = "zone_testing_v1"
+SUSTAINED_AFTER = 3
 
 
 def _stamp(value):
@@ -33,6 +35,8 @@ def _source_rows(source, cutoff):
     rows = []
     try:
         for original in source:
+            if isinstance(original, dict) and original.get("complete") is False:
+                continue
             closed = _stamp(original["close_time"])
             # Do not even inspect prices of candles that were not complete at cutoff.
             if closed > cutoff:
@@ -57,6 +61,39 @@ def _source_rows(source, cutoff):
 def _reference(row):
     return {"candle_id": row["candle_id"], "open_time": row["opened"].isoformat(),
             "close_time": row["closed"].isoformat(), "close": float(row["close"])}
+
+
+def _zone_testing(rows, ranges, visits, lower, upper):
+    """Classify each overlapping H4 range without assuming an intrabar path."""
+    counts = dict.fromkeys(("touch", "penetration", "full_span", "line_cross"), 0)
+    candles = []
+    width = upper - lower
+    sustained_visits = 0
+    for (first, last), visit in zip(ranges, visits, strict=True):
+        for index, row in enumerate(rows[first:last + 1], 1):
+            low, high = row["low"], row["high"]
+            if not width:
+                kind = "line_cross" if low < lower < high else "touch"
+            elif high == lower or low == upper:
+                kind = "touch"
+            elif low <= lower and high >= upper:
+                kind = "full_span"
+            else:
+                kind = "penetration"
+            overlap = min(upper, high) - max(lower, low)
+            counts[kind] += 1
+            # Mark only the confirming close and subsequent closes in this visit.
+            if index == SUSTAINED_AFTER:
+                sustained_visits += 1
+            candles.append({
+                **_reference(row), "visit_id": visit["id"], "index_in_visit": index,
+                "kind": kind, "sustained": index >= SUSTAINED_AFTER,
+                "low": float(low), "high": float(high), "close_position": row["position"],
+                "overlap_pips": _pips(overlap) if width else None,
+                "overlap_percent": float(100 * overlap / width) if width else None,
+            })
+    return {"version": TESTING_VERSION, "sustained_after": SUSTAINED_AFTER,
+            "sustained_visits": sustained_visits, "counts": counts, "candles": candles}
 
 
 def analyze_zone_history(zone, source, cutoff):
@@ -141,13 +178,15 @@ def analyze_zone_history(zone, source, cutoff):
         result["events"].append({"id": identifier, "kind": "visit_start", "visit_number": number,
                                  "boundary_start": visit["boundary_start"], **_reference(begin)})
     result["visit_count"] = len(ranges)
+    result["testing"] = _zone_testing(rows, ranges, result["visits"], low, high)
     result["events"].sort(key=lambda event: (event["open_time"], event["kind"], event["id"]))
     return result
 
 
 def history_summary(history):
     """Bounded AI context; full event lists stay in the immutable snapshot."""
-    summary = {key: value for key, value in history.items() if key not in ("visits", "events")}
+    # Per-candle zone tests are for chart inspection only.
+    summary = {key: value for key, value in history.items() if key not in ("visits", "events", "testing")}
     summary["recent_visits"] = history["visits"][-3:]
     summary["recent_close_changes"] = [event for event in history["events"] if event["kind"] == "close_position"][-3:]
     summary["omitted_visits"] = max(0, len(history["visits"])-3)

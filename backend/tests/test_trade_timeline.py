@@ -77,6 +77,8 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual(linked['history']['visit_count'], 1)
         self.assertEqual(linked['history']['candle_count'], 7)  # one before entry, six after
         self.assertEqual(corrected['history']['visit_count'], 0)
+        self.assertEqual(corrected['history']['testing']['candles'], [])
+        self.assertEqual(edit['history']['testing']['candles'][0]['visit_id'], 'Z3-V1')
         self.assertEqual(edit['history']['coverage_end'], result['data_through'])
         self.assertEqual(edit['history']['visits'][0]['id'], 'Z3-V1')
         self.assertTrue(any(e['kind'] == 'breakout' for e in edit['patterns']['events']))
@@ -95,6 +97,9 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual(at(result['data_through']), at('2026-11-09T13:00:00-05:00'))
         zone = result['zones'][0]
         self.assertEqual(zone['history']['candle_count'], 2)
+        contacts = zone['history']['testing']['candles']
+        self.assertEqual(contacts[-1]['close_time'], result['data_through'])
+        self.assertFalse(any(test['sustained'] for test in contacts))
         self.assertEqual(zone['patterns']['coverage_end'], result['data_through'])
         self.assertEqual(zone['role_history']['coverage_end'], result['data_through'])
         self.assertTrue(all(at(event['close_time']) <= at(result['data_through'])
@@ -103,6 +108,7 @@ class TimelineTests(unittest.TestCase):
         self.assertIsNone(zone['history']['visits'][-1]['followup']['last_candle'])
         for later in result['zones'][1:]:
             self.assertEqual(later['history']['status'], 'after_cutoff')
+            self.assertNotIn('testing', later['history'])
             self.assertNotIn('patterns', later)
             self.assertNotIn('last_close_position', later)
         rec['exit'] = full_exit(exit_at='2026-11-09T17:00:00-05:00')

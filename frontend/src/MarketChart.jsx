@@ -9,6 +9,7 @@ import { ChartMarkerRows } from './ChartMarkerRows.js'
 import { ZoneBands, zoneColor } from './ZoneBands.js'
 import { roleBands, roleColor } from './zoneRoleChart.js'
 import { roleLabel, savedRole } from './zoneRoles.js'
+import { zoneTestsByCandle } from './zoneTesting.js'
 import { draftBands, drawingPoint, savedSetupBands } from './setupDrawing.js'
 import { eventsByCandle } from './tradeEvents.js'
 import { tradeTimelineMarkers, timelineCandleState } from './tradeTimeline.js'
@@ -106,6 +107,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
   const levels = useMemo(() => zoneOverlay ? [zoneOverlay]
     : allZones?.map(zone => ({ ...zone, label: `${zone.id} · ${zone.label}` })), [zoneOverlay, allZones])
   const historyBands = useMemo(() => zoneHistoryBands(levels, zoneModel), [levels, zoneModel])
+  const testsByTime = useMemo(() => zoneTestsByCandle(levels, zoneModel), [levels, zoneModel])
   const setupBands = useMemo(() => levels && !tradeTimeline ? savedSetupBands(levels, model.rows) : null,
     [levels, tradeTimeline, model.rows])
   const referenceZones = setupBands?.filter(band => band.referenceOnly) ?? []
@@ -383,13 +385,14 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
       </span>
     </div>
   )
+  const zoneNotes = [...(testsByTime.get(inspected?.time) ?? []), ...(combined?.byTime.get(markerTime) ?? [])]
   const candleDetails = (
     <>
       <p className="mc-readout">{inspected && <>{candleLabel(inspected.candle)}{(tradeTimeline || inspected.candle.complete === false || inspected.candle.timeline_phase === 'after_review') && ` · ${timelineCandleState(inspected.candle)}`} · {inspected.candle.complete === false ? 'Latest' : 'Close'} <b>{chartNumber(inspected.candle.close)}</b> · {model.hasRsiMa ? 'RSI MA' : 'RSI14'} <b>{chartNumber(inspected.candle.indicators?.[model.hasRsiMa ? 'rsi14_sma14' : 'rsi14'], 2)}</b> · Momentum <b>{chartNumber(inspected.candle.indicators?.squeeze?.momentum)}</b></>}</p>
       {formingRow && <p className="mc-forming-note"><strong><span aria-hidden="true" style={{ color: formingColor }}>○</span> Forming H4</strong> · provisional prices and indicators · no strategy points{formingAsOf && ` · updated ${chartStamp(Date.parse(formingAsOf)/1000)}`}{frozen && ' · live context outside the captured assessment'}</p>}
-      {combined && <div className="mc-zone-readout" role="region" aria-label="Zone events for this candle" tabIndex={0}>
-        {combined.byTime.get(markerTime)?.map((event, i) => <span key={i}>{event}</span>) ??
-          (combined.byTime.size ? 'Hover over or select a marked candle to see all its zone events.' : 'No saved zone events in this chart window.')}
+      {(combined || testsByTime.size > 0) && <div className={combined ? 'mc-zone-readout' : 'mc-zone-readout mc-test-readout'} role="region" aria-label="Zone events for this candle" tabIndex={0}>
+        {zoneNotes.length ? zoneNotes.map((event, i) => <span key={i}>{event}</span>) :
+          (testsByTime.size || combined?.byTime.size ? 'Hover over or select a candle to see zone tests and events.' : 'No saved zone events in this chart window.')}
       </div>}
     </>
   )

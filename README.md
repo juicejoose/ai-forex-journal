@@ -403,6 +403,23 @@ In **Evaluate setup → AI setup assessment**, choose a custom start and generat
 
 Each new assessment keeps the comparison for its selected range. Python supplies all recorded pattern events, five recent visits with candle details, the last visit as it stood before the range and three recent close-position changes per zone. Visits spanning the boundary can appear in both views and count once. The saved cutoff applies even when later chart candles are visible. Origins older than the saved history show **Partial history**. Without an origin, the assessor can still use price position. Earlier assessments retain their original evidence. The prompt version is `setup_review_v8_zone_history`.
 
+### Zone testing in Trades and Setup Evaluator
+
+Set an origin for a zone, open **Zone history**, then expand **Zone testing**. Each row shows one completed H4 candle that overlapped the zone. Select its close time to locate it on the chart. Hovering over a candle or selecting it also shows its contact type for the selected zone or all zones.
+
+| Contact | High–low range |
+| --- | --- |
+| Edge touch | Reaches the boundary without entering the interior |
+| Penetration | Reaches inside the zone, including a range entirely inside, without covering both edges |
+| Full span | Includes both edges, even when the extremes equal those edges |
+| Line cross | For a single price, the low is strictly below and the high strictly above it. Ending at the line counts as a touch. |
+
+Overlap is the portion of the candle range inside the zone, in pips and as a percentage of the zone width. A single price has no width. These ranges cannot tell the order of intrabar movements or prove a breakout.
+
+**Sustained testing** begins at the third consecutive overlapping H4 close. The whole run counts as one visit, and the first two candles keep their original readings. A non-overlapping candle or unexpected gap resets the count. Scheduled closures preserve continuity. Forming candles and prices after the cutoff or exit are excluded.
+
+Python stores these observations as `history.testing` (`zone_testing_v1`) in new captures. Older setups keep their saved evidence. Save a new version to evaluate the original cutoff. This phase adds chart and history details only. The AI inputs, reaction scores, critical-zone rules and strategy weights stay unchanged.
+
 ### Dynamic zone roles in Trades and Setup Evaluator
 
 Give a zone an origin and open **Zone history** to see its original role and its role at the cutoff. Expand **Role history** to jump to the H4 candle behind a change. The chart shows support in green, resistance in red, a potential change in amber and unavailable role history in gray. A change takes effect at the close, so the band changes color on the next candle.

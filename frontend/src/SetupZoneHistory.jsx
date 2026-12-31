@@ -1,8 +1,9 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { chartStamp, chartTime } from './marketChartData.js'
 import { zoneEventLabel, zonePriceFacts } from './setupHistory.js'
 import ZoneRolePanel, { RoleBadge } from './ZoneRolePanel.jsx'
 import { savedRole } from './zoneRoles.js'
+import { overlapLabel, savedTesting, testLabel } from './zoneTesting.js'
 import './SetupZoneHistory.css'
 
 const SetupZonePatterns = lazy(() => import('./SetupZonePatterns.jsx'))
@@ -74,11 +75,14 @@ export function ZoneHistoryCard({ zones, selectedZone: zone, allSelected, onZone
 
 function ZoneSummary({ zone }) {
   const { history } = zone
+  const latest = savedTesting(history)?.candles.at(-1)
   return <>
     <p className="zh-price-role"><span>{zone.lower}–{zone.upper} · {zone.timeframe} zone</span>
       <RoleBadge value={savedRole(zone)} /></p>
     {history?.coverage_start ? <>
       <ZoneMetrics history={history} />
+      {latest && <p className="zh-latest-test">Latest test · <strong>{testLabel(latest)}</strong>
+        {latest.sustained && <span className="zh-test-sustained"> · Sustained</span>}</p>}
       <p>{history.status === 'partial_history' && <strong>Partial history · </strong>}
         {history.candle_count} completed H4 {history.candle_count === 1 ? 'candle' : 'candles'}</p>
     </> : <>
@@ -132,6 +136,42 @@ export function ZoneHistoryContent({ zones, selectedZone: zone, allSelected, onZ
   </>
 }
 
+function ZoneTesting({ zone, onSelect }) {
+  const [open, setOpen] = useState(false)
+  const testing = savedTesting(zone.history)
+  if (!testing) return null
+  const { counts, candles, sustained_after: threshold, sustained_visits: sustained } = testing
+  const line = Number(zone.lower) === Number(zone.upper)
+  return <details className="zh-testing" onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary>Zone testing · {candles.length} H4 {candles.length === 1 ? 'candle' : 'candles'} · {sustained} sustained {sustained === 1 ? 'visit' : 'visits'}</summary>
+    <div className="zh-test-counts">
+      <span>Edge touches <b>{counts.touch}</b></span>
+      {line ? <span>Line crosses <b>{counts.line_cross}</b></span> : <>
+        <span>Penetrations <b>{counts.penetration}</b></span>
+        <span>Full spans <b>{counts.full_span}</b></span>
+      </>}
+    </div>
+    <p className="zh-help">{line
+      ? 'An edge touch reaches the level. A line cross has a low below it and a high above it.'
+      : 'An edge touch reaches only the boundary. A penetration reaches inside. A full span covers both edges. Overlap measures the part of the zone inside the candle’s high–low range.'}
+      {' '}Sustained testing starts on the close of H4 candle #{threshold} in a continuous visit. A range alone cannot confirm a breakout.</p>
+    {open && candles.length > 0 && <div className="zh-table-scroll" role="region" aria-label="Zone tests by H4 candle" tabIndex={0}>
+      <table className="zh-tests"><thead><tr><th>H4 close · ET</th><th>Visit</th><th>Contact</th>
+        <th>Low – high</th><th>Close</th></tr></thead>
+        <tbody>{[...candles].reverse().map(test =>
+          <tr key={test.candle_id}>
+            <td><button type="button" onClick={() => onSelect(chartTime(test.open_time))}>{stamp(test.close_time)}</button></td>
+            <td>{test.visit_id.replace(`${zone.id}-`, '')} · H4 #{test.index_in_visit}
+              {test.sustained && <small className="zh-test-sustained">{test.index_in_visit === threshold ? 'Sustained from here' : 'Sustained'}</small>}</td>
+            <td>{testLabel(test)}{!line && <small>{overlapLabel(test)} overlap</small>}</td>
+            <td><span className="zh-mobile-label">Low – high</span>{test.low.toFixed(5)} – {test.high.toFixed(5)}</td>
+            <td><span className="zh-mobile-label">Close </span>{test.close.toFixed(5)}<small>{line && test.close_position === 'inside' ? 'at the level' : test.close_position + (line ? ' the level' : ' the zone')}</small></td>
+          </tr>)}</tbody>
+      </table>
+    </div>}
+  </details>
+}
+
 function ZoneDetails({ zone, onSelect, trade }) {
   const history = zone.history
   return <>
@@ -149,6 +189,7 @@ function ZoneDetails({ zone, onSelect, trade }) {
         {history.gap_count > 0 && <p className="zh-notice">{history.gap_count} unexpected gap(s) in the observed window. Groups on either side of a gap may be part of the same visit; followup movement stops at gaps.</p>}
         <ZoneMetrics history={history} />
         <ZoneRolePanel zone={zone} onSelect={onSelect} />
+        <ZoneTesting zone={zone} onSelect={onSelect} />
         <p className="zh-help">Gold circles mark visit starts. V* marks a group already overlapping at the history boundary or after a gap. Zone lines begin with the observed window. Select an event below to inspect its candle.</p>
         <details><summary>Visit groups ({history.visit_count})</summary>
           {history.visits.length ? <div className="zh-table-scroll" role="region" aria-label="Zone visit groups" tabIndex={0}>

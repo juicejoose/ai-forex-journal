@@ -32,6 +32,7 @@
 .zone-history .zh-zone > summary { min-height: 44px; padding: .65rem 0; color: var(--text-h); }
 .zh-zone[open] { padding-bottom: .75rem; }
 .se-zone-history .zh-empty, .se-zone-history .zh-metrics { border-top: 1px solid var(--border); padding-top: .35rem; margin: .35rem 0 0; }
+.se-zone-history .zh-latest-test { font-size: .67rem; }
 .se-zone-history .zh-metrics { grid-template-columns: 1fr; gap: .14rem; }
 .se-zone-history .zh-metrics > div { display: flex; justify-content: space-between; gap: .25rem; padding: 0; border: 0; grid-column: auto; }
 .se-zone-history .zh-metrics dd { margin: 0; font-size: .67rem; font-weight: 600; white-space: nowrap; }
@@ -54,6 +55,24 @@
 .zh-table-scroll th { background: var(--bg); text-align: left; position: sticky; top: 0; z-index: 1; }
 .zh-table-scroll :is(th,td) { padding: .6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
 .zh-table-scroll td small { display: block; font-size: .6rem; margin-top: .2rem; }
+.zh-testing { container-type: inline-size; }
+.zh-test-counts { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .7rem; margin: .45rem 0; }
+.zh-test-counts b, .zh-test-sustained { color: var(--accent); font-weight: 600; }
+.zh-table-scroll .zh-tests { min-width: 38rem; }
+.zh-tests td button { min-height: 2rem; font-variant-numeric: tabular-nums; }
+.zh-mobile-label { display: none; }
+@container (max-width: 38rem) {
+  .zh-table-scroll .zh-tests { min-width: 0; display: block; }
+  .zh-tests thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .zh-tests tbody { display: block; }
+  .zh-tests tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; padding: .6rem; }
+  .zh-tests tr + tr { border-top: 1px solid var(--border); }
+  .zh-table-scroll .zh-tests td { padding: 0; border: 0; }
+  .zh-tests td:first-child { grid-column: 1 / -1; }
+  .zh-tests td button { width: 100%; }
+  .zh-tests td:nth-child(odd) { text-align: right; }
+  .zh-mobile-label { display: block; color: var(--text); font-size: .6rem; }
+}
 .zh-events { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .4rem; list-style: none; padding: 0 !important; max-height: 20rem; overflow: auto; }
 .zh-events button { display: flex; flex-direction: column; text-align: left; gap: .25rem; width: 100%; }
 .zh-events span { font-size: .62rem; color: var(--text); }

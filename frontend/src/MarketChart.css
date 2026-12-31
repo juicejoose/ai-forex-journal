@@ -26,6 +26,8 @@
 .mc-readout b { color: var(--text-h); font-weight: 550; }
 .mc-zone-readout { display: flex; flex-wrap: wrap; gap: .15rem 1rem; height: 2.8rem; overflow: auto; align-content: start; font-size: .65rem; line-height: 1.75; }
 .mc-zone-readout span { color: var(--text-h); }
+.mc-test-readout { height: 1.5rem; }
+@media (max-width: 680px) { .mc-test-readout { height: 2.8rem; } }
 .mc-zone-readout:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .mc-plot-wrap { position: relative; isolation: isolate; }
 /* The time axis uses 28px and the two pane separators use 1px each. */

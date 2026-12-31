@@ -711,6 +711,11 @@ class CoachTests(unittest.TestCase):
         zones = [f['evidence']['zone'] for f in sent['facts'] if 'zone' in f['evidence']]
         self.assertEqual(len(zones), 2)
         self.assertEqual(zones[1]['history']['status'], 'not_requested')
+        self.assertEqual(snapshot['zones'][0]['history']['testing']['version'], 'zone_testing_v1')
+        self.assertNotIn('testing', zones[0]['history'])
+        without_testing = deepcopy(snapshot)
+        del without_testing['zones'][0]['history']['testing']
+        self.assertEqual(ai.build_catalog(without_testing), snapshot['catalog'])
         self.assertEqual(zones[1]['role_history']['state'], 'unknown')
         roles = zones[0]['role_history']
         self.assertEqual(roles['original_role'], 'support')

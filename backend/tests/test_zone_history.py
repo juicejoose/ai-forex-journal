@@ -183,6 +183,12 @@ class ZoneHistoryIntegrationTests(unittest.TestCase):
         self.assertIn("Observed H4 history", fact["text"])
         self.assertIn("recent_visits", fact["evidence"]["zone"]["history"])
         self.assertNotIn("events", fact["evidence"]["zone"]["history"])
+        self.assertEqual(history["testing"]["version"], "zone_testing_v1")
+        self.assertNotIn("testing", fact["evidence"]["zone"]["history"])
+        legacy = copy.deepcopy(snap)
+        del legacy["zones"][0]["history"]["testing"]
+        self.assertEqual(ai.build_catalog(legacy), snap["catalog"])
+        self.assertNotIn("testing", legacy["zones"][0]["history"])
         self.assertEqual(ai.parse_assessment(json.dumps(valid_assessment(snap)), snap)["assessment"], "mixed")
 
     def test_bad_origin_rejected_before_market_fetch(self):
