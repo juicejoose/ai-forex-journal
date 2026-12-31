@@ -28,6 +28,11 @@ def entry_chart_preview(at: AwareDatetime | None = None):
     return execute(entry_chart, at)
 
 
+@router.get('/trade-zone-sources')
+def zone_sources(cutoff_at: AwareDatetime, limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0)):
+    return execute(db.list_zone_sources, cutoff_at, limit, offset)
+
+
 @router.post('/trades',status_code=201)
 def create(entry:TradeInput): return execute(db.create_trade,entry)
 

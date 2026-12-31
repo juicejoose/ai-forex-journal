@@ -48,10 +48,7 @@
 .coach-field-list { list-style: none; margin: .35rem 0; padding: 0; }
 .trade-page .coach-dialog .coach-checkbox { flex-direction: row; align-items: center; min-height: 44px; gap: .6rem; }
 .trade-page .coach-dialog .coach-checkbox input { width: 18px; height: 18px; min-height: 18px; padding: 0; flex-shrink: 0; }
-.coach-zone { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; padding: .7rem; border: 1px solid var(--border); border-radius: 8px; margin: .5rem 0; }
-.coach-zone button { align-self: end; }
 @media(prefers-color-scheme:dark) { .trade-page .coach-stale { color: #f5c45e; } }
-@media(max-width:600px) { .coach-zone { grid-template-columns: minmax(0,1fr); } }
 
 .coach-signals { margin: 0; color: var(--text-h); }
 .coach-signals > div { display: flex; justify-content: space-between; gap: .55rem; padding: .16rem 0; }

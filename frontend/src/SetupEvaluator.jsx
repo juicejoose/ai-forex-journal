@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { API } from './api.js'
-import { setupRequest, setupEditForm, setupEditRequest, setupTime, setupZoneOrigin, previewRequest, setupPageOffset, clearCopiedEntry } from './setupEvaluation.js'
+import { setupRequest, setupEditForm, setupEditRequest, setupTime, setupZoneOrigin, setupZoneCutoff, previewRequest, setupPageOffset, clearCopiedEntry } from './setupEvaluation.js'
 import ZoneCard, { CriticalZoneInput, ZoneRow } from './ZoneCard.jsx'
 import SetupChartEditor from './SetupChartEditor.jsx'
 import TradeEventCard from './TradeEventCard.jsx'
@@ -29,10 +29,6 @@ async function request(path, body, signal, method = body === undefined ? 'GET' :
   }
   if (!data) throw new Error('The server returned an empty response.')
   return data
-}
-
-function loadZoneSources(offset, signal) {
-  return request(`/setup-snapshots?include_zones=true&limit=25&offset=${offset}`, undefined, signal)
 }
 
 export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, onRecordTrade }) {
@@ -398,7 +394,7 @@ export default function SetupEvaluator({ active, onBusyChange, onDirtyChange, on
     </div>
     {creating && reusingZones && <Suspense fallback={<p role="status">Loading zone picker…</p>}>
       <SetupZonePicker existing={form.zones} editingId={editing ? record.id : null}
-        cutoffAt={chart?.snapshot.cutoff_at ?? (mode === 'historical' ? asOf : null)} loadPage={loadZoneSources}
+        cutoffAt={setupZoneCutoff(chart?.snapshot, mode, asOf)}
         onCancel={() => setReusingZones(false)} onApply={zones => { edit({ zones }); setReusingZones(false) }} />
     </Suspense>}
     {deleteTarget && <DeleteSetupDialog setup={deleteTarget} pending={Boolean(busy)} error={deleteError}

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { setupChartZones, setupEditForm, setupEditRequest, setupRequest } from '../src/setupEvaluation.js'
+import { setupChartZones, setupEditForm, setupEditRequest, setupRequest, setupZoneCutoff } from '../src/setupEvaluation.js'
 import { copySetupZones, zoneCopyOptions, zoneSources } from '../src/setupZoneReuse.js'
 import { zoneDrafts, tradeZoneEdits, zoneInputs } from '../src/tradeZones.js'
 
@@ -14,6 +14,35 @@ const source = {
   ],
 }
 const draft = () => setupEditForm({ entry: { direction: 'long', title: 'Independent setup', zones: [] } })
+
+test('trade lookups use a timezone-aware historical cutoff and preserve the frozen cutoff exactly', () => {
+  const local = '2026-11-03T09:30'
+  assert.equal(setupZoneCutoff(null, 'historical', local), new Date(local).toISOString())
+  assert.equal(setupZoneCutoff(null, 'historical', ''), null)
+  assert.equal(setupZoneCutoff(null, 'live', local), null)
+  const snapshot = { cutoff_at:'2026-11-01T01:30:15.123456-05:00' }
+  assert.equal(setupZoneCutoff(snapshot, 'live', local), snapshot.cutoff_at)
+})
+
+test('new and edited setups can copy a trade zone once its edit is available, without copying trade evidence', () => {
+  const level = { ...source.zones[0], critical:true }
+  const trade = { id:'trade', cutoff_at:source.cutoff_at, zones:[
+    { ...level, available_at:cutoff, role_history:{role:'resistance'}, patterns:{}, history:{}, score:3 },
+    { ...source.zones[1], available_at:'2026-11-04T00:00Z' },
+  ] }
+  const earlier = '2026-11-03T21:59:59Z'
+  assert.deepEqual(zoneSources([trade], earlier, null), [])
+  const [eligible] = zoneSources([trade], cutoff, null)
+  assert.equal(eligible.zones.length, 1)
+  const form = draft()
+  form.zones = copySetupZones(eligible, [], [0])
+  const preview = { id:'preview', selection:{ mode:'live', as_of:null, include_quote:false }, snapshot:{ cutoff_at:cutoff } }
+  assert.deepEqual(setupRequest({ ...form, mode:'live', includeQuote:false }, 'new', preview).zones, [level])
+  assert.deepEqual(setupEditRequest(form, 'edit', cutoff).zones, [level])
+  assert.equal(setupChartZones(form.zones, cutoff)[0].originAt, level.origin_at)
+  assert.deepEqual(setupChartZones(form.zones, earlier), [])
+  assert.throws(() => setupEditRequest(form, 'edit', earlier), /later setup or trade/)
+})
 
 test('a critical designation survives copying, trade review and edits, and can be cleared independently', () => {
   const critical = structuredClone(source)

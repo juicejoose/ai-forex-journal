@@ -59,7 +59,7 @@ export function tradeEditRequest(record, form, exitForm, now = Date.now()) {
     exit = exitRequest({...exitForm, at: keepExitTime ? originalExit : exitForm.at}, entry.entry_at, now)
     if (keepExitTime) exit.exit_at = originalExit
   }
-  return {expected_revision: record.revision, entry, exit, ...tradeZoneEdits(record.context, form, entry.entry_at, now)}
+  return {expected_revision: record.revision, entry, exit, ...tradeZoneEdits(record.context, form, entry.entry_at, now, exit?.exit_at)}
 }
 export function reviewChanged(draft, saved) {
   return draft.discipline !== saved.discipline || draft.notes.trim() !== saved.notes

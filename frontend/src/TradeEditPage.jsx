@@ -96,8 +96,9 @@ export default function TradeEditPage({ record, zonesOnly, active, timeline, gui
     } catch (err) { setError(err.message) }
   }
 
+  const exitAt = closed && exit.at === localInputTime(closed.exit_at) ? closed.exit_at : exit?.at
   const zoneFields = <TradeZoneFields editing originPicker={originPicker} zones={form.reviewZones} linkedZones={setup}
-    otherCount={form.entryZoneCorrections.filter(Boolean).length} onAdd={cancelPicker}
+    entryZones={form.entryZoneCorrections} tradeId={record.id} reuseCutoff={exitAt} onAdd={cancelPicker}
     maxOrigin={localInputTime(new Date().toISOString())}
     onChange={zones=>edit({reviewZones:zones, zonesEdited:true, zoneBoundary:null})}>
     {originals.map((original,index)=><EntryZoneRow key={original.label} original={original}
@@ -122,7 +123,7 @@ export default function TradeEditPage({ record, zonesOnly, active, timeline, gui
       <div className="trade-edit-layout">
         <TradeEntryChart active={active} guideRuleSet={guideRuleSet} form={form} {...chartProps}
           cutoff={entry.entry_at} linkedZones={setup} disabled={pending} initialTimeline={timeline}
-          editing zonesOnly={zonesOnly} exitAt={closed && exit.at === localInputTime(closed.exit_at) ? closed.exit_at : exit?.at} />
+          editing zonesOnly={zonesOnly} exitAt={exitAt} />
         <form className="trade-form" onSubmit={submit} aria-label={zonesOnly ? 'Edit chart zones' : 'Edit trade'}>
           <fieldset disabled={pending}>
             {zonesOnly ? zoneFields : <div className="trade-fields">

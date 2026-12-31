@@ -41,7 +41,7 @@
 }
 .se-map-heading span { display: block; color: var(--text); font-size: .69rem; }
 .se-map-heading button { min-height: 34px; padding: .3rem .55rem; }
-.se-map-plot { position: relative; height: clamp(200px, 26dvh, 300px); }
+.se-map-plot { position: relative; height: calc(clamp(200px, 26dvh, 300px) + 24px); }
 .se-map-plot > :first-child { height: 100%; }
 .se-map-highlight {
   position: absolute; top: 0; z-index: 2; pointer-events: none;

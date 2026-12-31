@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { API } from './api.js'
 import { chartStamp, chartTime } from './marketChartData.js'
 import { drawnZone, localInputTime } from './setupDrawing.js'
-import { chartZones, draftOrigin } from './tradeZones.js'
+import { tradeCopyAvailable, tradeCopyCutoff, tradeZoneChoices } from './tradeZones.js'
 import { entryChartFields, entryChartPosition, entryChartWindow, exitChartPosition, tradeEditWindow, previewTradeExit, pickTradeField, pickTradeOrigin, tradePriceLevels } from './tradeEntryChart.js'
 
 const MarketChart = lazy(() => import('./MarketChart.jsx'))
@@ -32,10 +32,10 @@ export default function TradeEntryChart({active, guideRuleSet, form, onEdit, cut
   const candle = chart?.candles.find(row=>chartTime(row.open_time)===selected)
   const setSelected = time => setSelection({time,entryAt})
   const loadEntry = entry?.outside && request.entryAt !== entryAt && Boolean(chart || error)
-  const allZones = useMemo(() => {
-    const drafts = [...(form.entryZoneCorrections ?? []).filter(Boolean), ...zones]
-    return [...chartZones(linkedZones), ...drafts.map(z=>({...z, originAt:draftOrigin(z)}))]
-  }, [linkedZones, form.entryZoneCorrections, zones])
+  const allZones = useMemo(() => tradeZoneChoices(linkedZones, form.entryZoneCorrections ?? [], zones),
+    [linkedZones, form.entryZoneCorrections, zones])
+  const copyCutoff = tradeCopyCutoff(editing, fillTime, exitAt)
+  const visibleZones = useMemo(() => allZones.filter(zone => tradeCopyAvailable(zone, copyCutoff)), [allZones, copyCutoff])
   const originZone = originKey && allZones.find(zone => zone.key === originKey)
   const entryOrigin = originKey && (!editing || form.entryZoneCorrections.some(zone => zone?.key === originKey))
   const zoneTool = tool === 'support' || tool === 'resistance'
@@ -148,7 +148,7 @@ export default function TradeEntryChart({active, guideRuleSet, form, onEdit, cut
       </>}
       <p className="trade-pick-feedback" role="status">{feedback}</p>
       {chart && active && <Suspense fallback={<p role="status">Opening chart…</p>}>
-        <MarketChart snapshot={chart} guideRuleSet={guideRuleSet} selectedTime={chosenTime} defaultTime={selected} onSelect={setSelected} entryPosition={entry} exitPosition={exit} compactMarkers={editing} priceLevels={levels} draftZones={allZones}
+        <MarketChart snapshot={chart} guideRuleSet={guideRuleSet} selectedTime={chosenTime} defaultTime={selected} onSelect={setSelected} entryPosition={entry} exitPosition={exit} compactMarkers={editing} priceLevels={levels} draftZones={visibleZones}
           drawing={tool && !disabled ? {kind:tool,first:zoneBoundary} : null} onDrawingPoint={applyPoint} />
         {tool && candle && <div className="trade-pick-tools" role="group" aria-label="Use selected candle">
           {originKey ? <button type="button" disabled={disabled} onClick={()=>applyPoint({candle})}>Use selected candle as origin</button>

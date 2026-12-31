@@ -1,4 +1,4 @@
-import { CriticalZoneInput } from './ZoneCard.jsx'
+import TradeZoneFields from './TradeZoneFields.jsx'
 import { useEffect,useRef,useState } from 'react'
 import { savedTradeZones } from './tradeZones.js'
 import { API } from './api.js'
@@ -183,13 +183,8 @@ export default function TradeCoach({record,active,latestClose,onBusyChange,onDir
           <label><span>Current observations (optional)</span><textarea rows={3} maxLength={5000} value={form.observations} onChange={e=>edit({observations:e.target.value})} placeholder="What changed or concerns you? These notes are separate from entry reasoning." /></label>
           <label className="coach-checkbox"><input type="checkbox" checked={form.inherit} onChange={e=>edit({inherit:e.target.checked})} />Use zones saved with trade ({savedTradeZones(record.context).length})</label>
           {!form.inherit && <><p className="trade-help">These zones apply to this review only. Add an origin for historical patterns. Without one, critical zones use every completed close since entry.</p>
-            {form.zones.map((zone,index)=><div className="coach-zone" key={zone.key}><label>Name<input maxLength={80} value={zone.label} onChange={e=>edit({zones:form.zones.map((z,i)=>i===index ? {...z,label:e.target.value}:z)})} /></label>
-              <label>Type<select value={zone.kind} onChange={e=>edit({zones:form.zones.map((z,i)=>i===index ? {...z,kind:e.target.value}:z)})}><option value="support">Support</option><option value="resistance">Resistance</option></select></label>
-              {['lower','upper'].map(key=><label key={key}>{key==='lower' ? 'Lower price':'Upper price'}<input inputMode="decimal" value={zone[key]} onChange={e=>edit({zones:form.zones.map((z,i)=>i===index ? {...z,[key]:e.target.value}:z)})} /></label>)}
-              <label>Origin · {Intl.DateTimeFormat().resolvedOptions().timeZone}<input type="datetime-local" value={zone.originAt} onChange={e=>edit({zones:form.zones.map((z,i)=>i===index ? {...z,originAt:e.target.value}:z)})} /></label>
-              <CriticalZoneInput zone={zone} onChange={patch=>edit({zones:form.zones.with(index, {...zone, ...patch})})} />
-              <button type="button" onClick={()=>edit({zones:form.zones.filter((_,i)=>i!==index)})}>Remove zone</button></div>)}
-            <button type="button" disabled={form.zones.length>=8} onClick={()=>edit({zones:[...form.zones,{key:crypto.randomUUID(),label:'',kind:'support',timeframe:'H4',lower:'',upper:'',originAt:''}]})}>Add zone</button></>}
+            <TradeZoneFields reviewOnly tradeId={id} zones={form.zones} onChange={zones=>edit({zones})} />
+          </>}
           <p className="trade-help">Recorded stop and target are initial levels, not confirmed current levels. The coach cannot infer a stop change from price movement.</p>
           <button type="submit" className="trade-primary" disabled={loading}>{generating ? 'Reviewing…' : 'Review trade'}</button>
         </fieldset></form>}

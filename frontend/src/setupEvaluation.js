@@ -102,6 +102,13 @@ export function setupZoneOrigin(zone) {
   return zone.originalOrigin && zone.originAt === localInputTime(zone.originalOrigin) ? zone.originalOrigin : zone.originAt
 }
 
+export function setupZoneCutoff(snapshot, mode, asOf) {
+  // Trade sources need a timezone even while the historical preview is loading.
+  if (snapshot?.cutoff_at) return snapshot.cutoff_at
+  if (mode !== 'historical' || !Number.isFinite(Date.parse(asOf))) return null
+  return new Date(asOf).toISOString()
+}
+
 export function setupChartZones(zones, cutoffAt) {
   // A user can change the historical cutoff after copying a level.
   const cutoff = Date.parse(cutoffAt)
@@ -114,7 +121,7 @@ export function setupEditRequest(form, requestId, cutoffAt) {
   const labels = new Set()
   const zones = form.zones.map(zone => {
     if (zone.copiedFromCutoff && !(Date.parse(zone.copiedFromCutoff) <= cutoff)) {
-      throw new Error(`“${zone.label}” was copied from a later setup. Remove the zone or choose a later cutoff.`)
+      throw new Error(`“${zone.label}” was copied from a later setup or trade. Remove the zone or choose a later cutoff.`)
     }
     if (zone.observedAt && !(Date.parse(zone.observedAt) <= cutoff)) {
       throw new Error('Each zone observation must be at or before the evaluation cutoff.')

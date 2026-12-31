@@ -70,6 +70,34 @@ class TradeEditTests(unittest.TestCase):
         before_origin = (datetime.fromisoformat(ENTERED) - timedelta(hours=1)).isoformat()
         self.post(updated,'/edits',self.body(updated,{'entry_at':before_origin}),422)
 
+    def test_zone_sources_use_current_levels_only_from_their_own_edit_time(self):
+        floor = {'label':'Floor', 'kind':'support', 'lower':'1.09', 'upper':'1.10'}
+        levels = [floor, {**floor,'label':'Remove'}, {**floor,'label':'Keep'}]
+        record = self.create(entry_zones=levels)
+        first = self.post(record, '/edits', {**self.body(record),
+            'entry_zone_corrections':[{**floor,'label':'Corrected'}, None, levels[2]],
+            'review_zones':[{**floor,'label':'Review'}]})
+        second = self.post(first, '/edits', {**self.body(first, {'title':'Changed'}),
+            'review_zones':[*first['context']['review_zones'], {**floor,'label':'Latest'}]})
+
+        def sources(at):
+            result = self.client.get('/trade-zone-sources', params={'cutoff_at':at})
+            self.assertEqual(result.status_code, 200, result.text)
+            return result.json()['items']
+
+        def levels_at(at):
+            return {zone['label']:zone.get('available_at') for zone in sources(at)[0]['zones']}
+
+        old = {'Keep':None}
+        self.assertEqual(levels_at(ENTERED), old)
+        known = {**old, 'Corrected':first['edited_at'], 'Review':first['edited_at']}
+        self.assertEqual(levels_at(first['edited_at']), known)
+        self.assertEqual(levels_at(second['edited_at']), {**known, 'Latest':second['edited_at']})
+        later = (datetime.fromisoformat(ENTERED)+timedelta(minutes=1)).isoformat()
+        self.post(second, '/edits', self.body(second, {'entry_at':later}))
+        self.assertEqual(sources(ENTERED), [])
+        self.assertEqual(levels_at(later), old)
+
     def test_saved_review_zones_survive_other_edits_and_never_become_entry_evidence(self):
         floor = {'label':'Entry floor','kind':'support','lower':'1.09','upper':'1.10'}
         ceiling = {'label':'Later ceiling','kind':'resistance','lower':'1.12','upper':'1.13'}

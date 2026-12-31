@@ -46,7 +46,7 @@ export default function SetupChartEditor({ preview, calendar, editing = false, z
     {preview.snapshot.market_closure && <p className="se-notice">Market closed at cutoff — {preview.snapshot.market_closure.name}. Completed data through {setupTime(preview.snapshot.data_through)}.</p>}
     {preview.snapshot.prior_session_context && <p className="se-help">No candle has closed in this session. The chart and scores show the previous completed session.</p>}
     {visibleZones.length < zones.length && <p className="se-error" role="alert">
-      Zones copied from later setups are hidden. Remove those zones or choose a later cutoff before saving.
+      Zones from later setups or trades are hidden. Remove those zones or choose a later cutoff before saving.
     </p>}
     {editing && extra.loading && <p className="se-help" role="status">Loading earlier indicators…</p>}
     {editing && extra.error && !extra.loading && <div className="se-row">

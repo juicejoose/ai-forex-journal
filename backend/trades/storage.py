@@ -6,6 +6,7 @@ from uuid import uuid4
 import database as db
 import assessment_inputs
 from setups import storage as sd
+from setups.models import SetupZone
 from events.economic_calendar import read_calendar
 from trades.calculations import entry_context, entry_zone_values, past_time, utc, trade_outcome, TradeInputError, validate_entry_zone_times
 
@@ -111,7 +112,7 @@ def _hash(entry, context):
     return hashlib.sha256(sd.canonical({'entry':entry,'context':context}).encode()).hexdigest()
 
 
-def _record(con, identifier, *, detail=True):
+def _record(con, identifier, *, detail=True, include_context=False):
     row=con.execute('SELECT * FROM trades WHERE id=?',(str(identifier),)).fetchone()
     if row is None:
         raise TradeNotFound('Trade not found.')
@@ -127,8 +128,9 @@ def _record(con, identifier, *, detail=True):
         'review':history[0] if history else {'discipline':'not_reviewed','notes':'','revision':0},
         'context_timing':context['timing'], 'evidence_hash':row['evidence_hash']}
     from trades.edits import apply_latest
-    apply_latest(con, record, context, detail)
-    if detail: record.update(context=context, reviews=history, strategy_analyses=_analyses(con,record))
+    apply_latest(con, record, context, detail or include_context)
+    if detail or include_context: record['context'] = context
+    if detail: record.update(reviews=history, strategy_analyses=_analyses(con,record))
     return record
 
 
@@ -218,13 +220,66 @@ def fetch_trade(identifier):
     with db.get_connection() as con: return _record(con,identifier)
 
 
+_CURRENT_ENTRY = 'COALESCE((SELECT entry_at FROM trade_edits WHERE trade_id=t.id ORDER BY revision DESC LIMIT 1),t.entry_at)'
+
+
 def list_trades(status='all',limit=20,offset=0):
     clause={'all':'','open':' WHERE e.trade_id IS NULL','closed':' WHERE e.trade_id IS NOT NULL'}[status]
     source=' FROM trades t LEFT JOIN trade_exits e ON e.trade_id=t.id'+clause
     with db.get_connection() as con:
         total=con.execute('SELECT COUNT(*)'+source).fetchone()[0]
-        rows=con.execute('SELECT t.id'+source+' ORDER BY COALESCE((SELECT entry_at FROM trade_edits WHERE trade_id=t.id ORDER BY revision DESC LIMIT 1),t.entry_at) DESC,t.id DESC LIMIT ? OFFSET ?',(limit,offset)).fetchall()
+        rows=con.execute('SELECT t.id'+source+f' ORDER BY {_CURRENT_ENTRY} DESC,t.id DESC LIMIT ? OFFSET ?',(limit,offset)).fetchall()
         return {'items':[_record(con,row['id'],detail=False) for row in rows], 'total':total,'limit':limit,'offset':offset}
+
+
+def _zone_source(record, cutoff):
+    """Project active zone inputs only. The destination rebuilds its own evidence."""
+    entry, context = record['entry'], record['context']
+    zones = []
+
+    def append(zone, edited_group=None, slot=None):
+        if any(zone.get(key) and datetime.fromisoformat(zone[key]) > cutoff for key in ('origin_at', 'observed_at')):
+            return
+        level = {key: zone[key] for key in SetupZone.model_fields if key in zone}
+        if edited_group:
+            # Edits are newest first. Entry corrections have fixed slots.
+            # Review zones can move when another level is removed.
+            for edit in record['edits']:
+                change = edit['changes'].get(edited_group)
+                if not change:
+                    continue
+                before = change['before']
+                if (before[slot] != zone if slot is not None else zone not in before):
+                    level['available_at'] = edit['at']
+                    break
+            if 'available_at' not in level or datetime.fromisoformat(level['available_at']) > cutoff:
+                return
+        zones.append(level)
+
+    if context['setup']:
+        for zone in context['setup']['snapshot']['zones']:
+            append(zone)
+    original = context.get('entry_zones', [])
+    current = context.get('entry_zone_corrections', original)
+    for slot, zone in enumerate(current):
+        if zone is not None:
+            append(zone, 'entry_zone_corrections' if zone != original[slot] else None, slot)
+    for zone in context.get('review_zones', []):
+        append(zone, 'review_zones')
+    return {'id': record['id'], 'title': entry['title'], 'direction': entry['direction'],
+            'cutoff_at': entry['entry_at'], 'zones': zones}
+
+
+def list_zone_sources(cutoff, limit=25, offset=0):
+    # Paginate all eligible trades, including empty ones, before projecting levels.
+    source = f' FROM trades t WHERE {_CURRENT_ENTRY} <= ?'
+    stamp = utc(cutoff)
+    with db.get_connection() as con:
+        total = con.execute('SELECT COUNT(*)' + source, (stamp,)).fetchone()[0]
+        rows = con.execute('SELECT t.id' + source + f' ORDER BY {_CURRENT_ENTRY} DESC,t.id DESC LIMIT ? OFFSET ?',
+                           (stamp, limit, offset)).fetchall()
+        items = [_zone_source(_record(con, row['id'], detail=False, include_context=True), cutoff) for row in rows]
+        return {'items': items, 'total': total, 'limit': limit, 'offset': offset}
 
 
 def _analyses(con, trade_row):

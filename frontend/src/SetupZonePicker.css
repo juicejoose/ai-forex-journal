@@ -13,6 +13,13 @@
 .se-zone-picker::backdrop { background: rgb(0 0 0 / .6); }
 .se-zone-picker h2 { margin: 0; font-size: 1.1rem; }
 .se-zone-picker p { margin: .65rem 0; }
+.se-zone-picker .se-row { display: flex; gap: .65rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.se-zone-picker .se-help { font-size: .7rem; }
+.se-zone-picker .se-error { padding: .65rem; border: 1px solid var(--border); border-radius: 8px; }
+.se-pick-tabs { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .4rem; margin-bottom: .7rem; }
+.se-pick-tabs button[aria-pressed="true"], .se-zone-picker .se-pick-apply {
+  color: var(--accent); font-weight: 600; background: var(--accent-bg); border-color: var(--accent-border);
+}
 .se-pick-source, .se-pick-option > span { display: grid; gap: .15rem; min-width: 0; }
 .se-pick-source { color: var(--text-h); margin-bottom: .5rem; }
 .se-pick-source select {

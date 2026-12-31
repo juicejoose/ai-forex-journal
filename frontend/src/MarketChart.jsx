@@ -18,6 +18,10 @@ const colors = { up: '#249c79', down: '#d65e70', ema: '#598cec', sma: '#249c79',
 const momentumColors = { lime: '#2bbf91', green: '#217e68', red: '#e36578', maroon: '#9e4a63' }
 const directions = { bullish: 'Bullish lean', bearish: 'Bearish lean', mixed: 'Mixed', neutral: 'Neutral', insufficient_data: 'Insufficient data' }
 const points = value => Number.isFinite(value) ? String(value) : '—'
+// Use the same target heights for the chart proportions and the overlay labels.
+const priceHeight = 450
+const indicatorHeight = 134
+const paneSizes = { '--mc-price-height': priceHeight + 'px', '--mc-indicator-height': indicatorHeight + 'px' }
 
 function positionShade(overlay, bounds) {
   if (!overlay) return
@@ -171,9 +175,9 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
     // Set price padding after creating the panes so the indicators keep their own scales.
     candles.priceScale().applyOptions({ scaleMargins: { top: 0.14, bottom: 0.08 } })
     momentum.createPriceLine({ price: 0, color: '#87919d', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false })
-    chart.panes()[0].setStretchFactor(3)
-    chart.panes()[1].setStretchFactor(1)
-    chart.panes()[2].setStretchFactor(1)
+    chart.panes()[0].setStretchFactor(priceHeight)
+    chart.panes()[1].setStretchFactor(indicatorHeight)
+    chart.panes()[2].setStretchFactor(indicatorHeight)
     const markers = createSeriesMarkers(candles, [])
     const zoneBands = new ZoneBands()
     candles.attachPrimitive(zoneBands)
@@ -419,7 +423,7 @@ export default function MarketChart({ snapshot, evaluation, guideRuleSet, select
         {chartControls}
       </div>
     ) : candleDetails}
-    <div className="mc-plot-wrap">
+    <div className="mc-plot-wrap" style={paneSizes}>
       <div ref={hostRef} className="mc-plot" aria-label="Interactive price, RSI and momentum chart. Use the candle selector below for keyboard access." />
       <div ref={shadeRef} className="mc-period-shade" aria-hidden="true" />
       {hasFutureContext && <div ref={futureShadeRef} className="mc-period-shade mc-future-shade" aria-hidden="true" />}

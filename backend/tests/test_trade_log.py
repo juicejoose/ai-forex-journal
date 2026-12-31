@@ -92,6 +92,28 @@ class TradeLogTests(unittest.TestCase):
             self.assertEqual(response.status_code,422,response.text)
         self.assertEqual(td.list_trades()['total'],0)
 
+    def test_zone_sources_paginate_at_entry_and_copy_only_inputs(self):
+        linked = self.setup()
+        level = {'label':'Floor', 'kind':'support', 'lower':'1.09', 'upper':'1.10', 'timeframe':'W1',
+                 'critical':True, 'origin_at':NOW.isoformat(), 'observed_at':NOW.isoformat()}
+        original = self.create(trade(setup_id=linked['id'], entry_zones=[level]))
+        self.client.post(self.url(original)+'/close', json=full_exit())
+        boundary = NOW + timedelta(minutes=2)
+        empty = self.create(trade(entry_at=boundary.isoformat()))
+        self.create(trade(entry_at=(boundary+timedelta(microseconds=1)).isoformat()))
+        url = '/trade-zone-sources'
+        query = {'cutoff_at':boundary.astimezone(timezone(timedelta(hours=-4))).isoformat(), 'limit':1}
+        page = self.client.get(url, params=query).json()
+        self.assertEqual((page['total'], page['limit'], page['offset']), (2,1,0))
+        self.assertEqual((page['items'][0]['id'], page['items'][0]['zones']), (empty['id'],[]))
+        second = self.client.get(url, params={**query, 'offset':1}).json()
+        self.assertEqual(second['items'], [{'id':original['id'], 'title':'Manual fixture', 'direction':'long',
+            'cutoff_at':original['entry']['entry_at'], 'zones':[*linked['snapshot']['entry']['zones'], level]}])
+        self.assertEqual(self.client.delete(self.url(original)).status_code, 204)
+        self.assertEqual(self.client.get(url, params=query).json()['total'], 1)
+        for invalid in ({}, {'cutoff_at':'2026-10-20T12:00:00'}, {**query,'limit':101}, {**query,'offset':-1}):
+            self.assertEqual(self.client.get(url, params=invalid).status_code, 422)
+
     def test_linked_copy_retains_strategy_plan_and_zones_after_source_deletion(self):
         source=self.setup(snapshot(trade_plan={'entry_price':'1.1','stop_loss':'1.098','take_profit':'1.104'}))
         body=trade(setup_id=source['id']); record=self.create(body)
